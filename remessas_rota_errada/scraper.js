@@ -1125,10 +1125,22 @@ class Conferente {
     try {
       const seg = pend.length ? await this.buscarSegmentos(d, v, item.n) : {consultadas: 0, pendentes: 0};
       let bipe = '';
-      if (this.cfg.buscarLogin) bipe = await this.quemBipou(d, v, env, podeJms);
-      Object.assign(env, {estado: 'pronto', msg: ''});
-      if (seg.consultadas) Object.assign(e, {auth: false, authMsg: ''});
-      msg = 'Envio ' + item.n + ' (ID ' + v.id + ', ' + v.rota + '): ' + seg.consultadas + ' remessas consultadas na Gestão de pedido' +
+      if (seg.semResultado) {
+        // A consulta automática não trouxe nada: o envio passa para a importação do JMS (que aceita até 50.000 e não depende do período).
+        env.modo = 'importacao';
+        env.avisos.push('A consulta automática (1.000 por vez) não funcionou no JMS (' + seg.semResultado + '): o envio passou para a importação do JMS. ' +
+          'Baixe a planilha abaixo e faça a importação no JMS.');
+        this.armazem.set('automaticaSemResultado', Date.now());
+        Object.assign(env, {estado: 'importacao', msg: ''});
+        log('aviso', 'Envio ' + item.n + ': a consulta automática não trouxe o 3 Segmentos (' + seg.semResultado + '); passou para a importação do JMS.');
+      } else {
+        if (this.cfg.buscarLogin) bipe = await this.quemBipou(d, v, env, podeJms);
+        Object.assign(env, {estado: 'pronto', msg: ''});
+        if (seg.achadas) this.armazem.set('automaticaSemResultado', 0);
+      }
+      if (seg.consultadas && !seg.semResultado) Object.assign(e, {auth: false, authMsg: ''});
+      msg = 'Envio ' + item.n + ' (ID ' + v.id + ', ' + v.rota + '): ' + (seg.semResultado ? 'consulta automática sem resultado, passou para a importação do JMS · ' : '') +
+        seg.consultadas + ' remessas consultadas na Gestão de pedido' +
         (seg.pendentes ? ', ' + seg.pendentes + ' sem resposta' : '') + (bipe ? ' · ' + bipe : '') + ' · ' + (this.jms.consultas - c0) + ' consultas ao JMS em ' +
         Math.round((Date.now() - t0) / 1000) + ' s';
     } catch (err) {
@@ -1170,7 +1182,7 @@ class Conferente {
   }
   async buscarSegmentos(d, v, n) {
     const e = this.estado, cfg = this.cfg, pausa = cfg.segundosEntreConsultas * 1000;
-    let fila = this.pendentes(d, v), consultadas = 0;
+    let fila = this.pendentes(d, v), consultadas = 0, achadas = 0;
     const total = fila.length;
     while (fila.length) {
       const lote = fila.slice(0, cfg.remessasPorConsulta);
@@ -1179,7 +1191,15 @@ class Conferente {
       e.progresso = {feito: consultadas, total};
       let r;
       try { r = await this.jms.gestao(lote); }
-      catch (err) { if (err && err.message && !/^Gestão de pedido/.test(err.message)) err.message = 'Gestão de pedido: ' + err.message; throw err; }
+      catch (err) {
+        // O JMS ignorou o filtro das remessas logo na 1ª consulta: a consulta automática não funciona (a importação sim).
+        if (err && err.semFiltro && !achadas) return {consultadas, achadas: 0, semResultado: 'o JMS ignorou o filtro das remessas'};
+        if (err && err.message && !/^Gestão de pedido/.test(err.message)) err.message = 'Gestão de pedido: ' + err.message;
+        throw err;
+      }
+      // Nenhuma remessa com resposta (e nenhuma antes): não marca como "não encontrada" (o JMS pode exigir o período da tela).
+      if (!r.achados.size && !achadas) return {consultadas: consultadas + lote.length, achadas: 0, semResultado: 'o JMS não devolveu o 3 Segmentos de nenhuma remessa'};
+      achadas += r.achados.size;
       const agora = Date.now();
       r.achados.forEach((s, w) => d.seg.set(w, {c: this.armazem.unico(d, s.c), o: s.o, e: this.armazem.unico(d, s.e), t: agora, f: '', n: 0}));
       r.faltando.forEach(w => { const a = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nf', n: (a && a.n || 0) + 1}); });
@@ -1188,7 +1208,7 @@ class Conferente {
       this.armazem.marcar(d);
       if (pausa && fila.length) await new Promise(res => setTimeout(res, pausa));
     }
-    return {consultadas, pendentes: this.pendentes(d, v).length};
+    return {consultadas, achadas, pendentes: this.pendentes(d, v).length};
   }
   /** Quem bipou as remessas erradas sem "Digitalizado por": o bipe de carregamento da base desse ID no JMS. → resumo */
   async quemBipou(d, v, env, podeJms) {
@@ -1695,7 +1715,8 @@ function criarApp(cfg) {
   function estadoPublico() {
     const e = conferente.estado, R = rotas(), c = credenciais();
     return {versao: VERSAO, base: cfg.nomeBase, hoje: hojeSp(), agora: Date.now(), maxDiasPeriodo: cfg.maxDiasPeriodo, buscarLogin: cfg.buscarLogin,
-      maxRemessasPorEnvio: cfg.maxRemessasPorEnvio, limiteImportacao: LIMITE_IMPORTACAO, operador: !!armazem.get('codigoOperador'), rodando: e.rodando, etapa: e.etapa, progresso: e.progresso, envio: e.envio, fila: e.fila, ultimo: e.ultimo,
+      maxRemessasPorEnvio: cfg.maxRemessasPorEnvio, limiteImportacao: LIMITE_IMPORTACAO, operador: !!armazem.get('codigoOperador'),
+      automaticaSemResultado: Number(armazem.get('automaticaSemResultado')) || 0, rodando: e.rodando, etapa: e.etapa, progresso: e.progresso, envio: e.envio, fila: e.fila, ultimo: e.ultimo,
       auth: e.auth, authMsg: e.authMsg, pausaAte: e.pausaAte > Date.now() ? e.pausaAte : 0, token: c.fonte,
       rotas: {ok: !!R, erro: ROTAS.erro, avisos: R ? R.avisos : [], atualizacao: R ? R.atualizacao : {}, total: R ? R.lista.length : 0},
       avisosConfig: AVISOS_CONFIG};
@@ -1854,6 +1875,10 @@ function criarApp(cfg) {
             : enviarJson(res, 200, {ok: true, msg: 'O envio ' + n + ' já está sendo consultado.'});
         }
         if (acao) e.modo = acao;
+        if (acao === 'importacao') {
+          const m = d.linhas.get(e.viagem);
+          if (m) m.forEach(x => { const s0 = x.en === n && d.seg.get(x.r); if (s0 && s0.f === 'nf') d.seg.delete(x.r); });
+        }
         Object.assign(e, {estado: 'aguardando', msg: ''});
         armazem.marcar(d);
         conferente.pedir(dia, n).catch(err => log('erro', 'Fila: ' + err.message));

@@ -227,6 +227,7 @@
   }
   function desenharSync(e) {
     if (!e) return;
+    $('eAutoAviso').textContent = e.automaticaSemResultado ? '· não funcionou no último envio (' + diaBr(new Date(e.automaticaSemResultado).toISOString().slice(0, 10)) + ' ' + hora(e.automaticaSemResultado) + ')' : '';
     const barra = $('progresso');
     if (e.rodando) {
       marcarSync('rodando', e.etapa || 'Consultando o JMS…');
@@ -323,7 +324,7 @@
     res.textContent = 'Enviando as remessas…';
     try {
       const modoEl = document.querySelector('input[name="eModo"]:checked'), modo = modoEl ? modoEl.value : 'automatico';
-      guardar('rre_modo', modo);
+      guardar('rre_modo2', modo);
       const corpo = {viagem, rota, modo};
       if (arq) { corpo.arquivo = base64(await arq.arrayBuffer()); corpo.nomeArquivo = arq.name; }
       else corpo.texto = textoColado;
@@ -1055,7 +1056,7 @@
     montarCabecalho();
     ligar();
     sincronizarCampos();
-    const modoSalvo = lembrar('rre_modo'), radio = modoSalvo && document.querySelector('input[name="eModo"][value="' + (modoSalvo === 'importacao' ? 'importacao' : 'automatico') + '"]');
+    const modoSalvo = lembrar('rre_modo2'), radio = modoSalvo && document.querySelector('input[name="eModo"][value="' + (modoSalvo === 'importacao' ? 'importacao' : 'automatico') + '"]');
     if (radio) radio.checked = true;
     const ultimo = lembrar('rre_ultimo');
     if (ultimo && ultimo.viagem) $('eViagem').value = ultimo.viagem;

@@ -58,8 +58,8 @@
         </div>
         <fieldset class="modo-consulta">
           <legend>Como consultar o 3 Segmentos</legend>
-          <label class="opcao"><input type="radio" name="eModo" value="automatico" checked><span><b>Automática</b> · o app consulta a Gestão de pedido de 1.000 em 1.000</span></label>
-          <label class="opcao"><input type="radio" name="eModo" value="importacao"><span><b>Importação do JMS</b> · até 50.000 de uma vez: você baixa a planilha, importa no JMS e envia o resultado aqui</span></label>
+          <label class="opcao"><input type="radio" name="eModo" value="importacao" checked><span><b>Importação do JMS</b> (recomendado) · até 50.000 de uma vez: você baixa a planilha, importa no JMS e o app pega o resultado na Central de Downloads</span></label>
+          <label class="opcao"><input type="radio" name="eModo" value="automatico"><span><b>Automática</b> · o app consulta a Gestão de pedido de 1.000 em 1.000 (se o JMS não devolver, o envio passa para a importação) <em class="apagado" id="eAutoAviso"></em></span></label>
         </fieldset>
         <div class="envio-acoes">
           <span class="apagado" id="eContagem">Nenhuma remessa colada.</span>

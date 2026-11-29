@@ -414,8 +414,11 @@ async function testarApp() {
     igual(q.tabela.total, 70, 'filtro ID (minúsculas)');
     q = (await http(porta, '/api/painel?linha=secundaria')).corpo;
     igual(q.kpis.incorretas, 7, 'filtro linha secundária (SRTR900 e o DKGX777, que agora é DC BAU-SP, da tabela secundária)');
-    q = (await http(porta, '/api/painel?turno=T2&viagem=DKGX900')).corpo;
+    // (a errada sem bipe tem o turno pela hora do envio: o teste olha só as da ANA, que têm o horário do bipe)
+    q = (await http(porta, '/api/painel?turno=T2&viagem=DKGX900&login=' + encodeURIComponent('ANA SOUZA'))).corpo;
     igual(q.kpis.incorretas, 11, 'filtro turno T2');
+    q = (await http(porta, '/api/painel?turno=T1&viagem=DKGX900&login=' + encodeURIComponent('ANA SOUZA'))).corpo;
+    igual(q.kpis.incorretas, 0, 'filtro turno T1 (nenhuma da ANA)');
     q = (await http(porta, '/api/painel?ordem=__proto__&situacao=qualquer&tamanho=7&envio=abc')).corpo;
     igual([q.f.ordem, q.f.situacao, q.f.tamanho], ['', 'incorreta', 50], 'parâmetros inválidos ignorados');
     q = (await http(porta, '/api/painel?ini=2020-01-01&fim=' + hoje)).corpo;
@@ -555,6 +558,27 @@ async function testarApp() {
       'achou sozinho, na Central de Downloads, o arquivo deste envio (e pulou o de outra importação)');
     ok(/Resultado achado na Central de Downloads/.test(ev.envio.central.msg), 'mensagem da Central de Downloads no envio');
     ok(jms.chamadas.blob >= 2 && jms.chamadas.blobComToken === 0, 'baixa pelo link assinado, sem mandar o AuthToken para o armazenamento');
+
+    // ---------------------------------------------------------------- consulta automática sem resultado → passa para a importação
+    jms.estado.gestaoVazia = true;
+    const g0 = jms.chamadas.gestao;
+    r = await conferir({viagem: 'DKGX970', rota: 'SP BRE', texto: lista('888700', 26, 30).join('\n'), modo: 'automatico'});
+    ev = await esperarEstado(porta, hoje, r.corpo.n, ['importacao', 'pronto', 'erro']);
+    igual([ev.envio.estado, ev.envio.modo, ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.situacoes.sem_segmento || 0], ['importacao', 'importacao', 5, 5, 0],
+      'automática sem nenhum 3 Segmentos: passa para a importação, sem marcar "não encontrada"');
+    ok(ev.envio.avisos.some(a => /não funcionou no JMS/.test(a)), 'aviso da troca para a importação');
+    igual(jms.chamadas.gestao - g0, 1, 'para na 1ª consulta sem resultado');
+    ok((await http(porta, '/api/estado')).corpo.estado.automaticaSemResultado > 0, 'a tela sabe que a automática não funcionou');
+    jms.estado.gestaoVazia = false;
+    // envio com uma remessa que o JMS não tem (fica "não encontrada"); trocar para a importação põe ela na planilha de novo
+    r = await conferir({viagem: 'DKGX971', rota: 'SP BRE', texto: [R('888700', 30), R('888700', 31)].join('\n'), modo: 'automatico'});
+    const nNf = r.corpo.n;
+    ev = await esperarEnvio(porta, hoje, nNf);
+    igual([ev.envio.estado, ev.envio.situacoes.sem_segmento], ['pronto', 1], 'uma achada e uma "não encontrada"');
+    ok(!(await http(porta, '/api/estado')).corpo.estado.automaticaSemResultado, 'automática voltou a funcionar: some o aviso');
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nNf, {method: 'POST', json: {acao: 'importacao'}});
+    ev = await esperarEstado(porta, hoje, nNf, ['importacao']);
+    igual(ev.faltam, 1, 'na importação, a "não encontrada" volta para a planilha');
   } catch (e) {
     if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
     throw e;

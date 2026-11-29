@@ -1,4 +1,4 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.2
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.3
 ================================================================================================
 
 O que faz
@@ -16,8 +16,9 @@ turno, por segmento e QUEM FEZ MAIS ERROS.
      digitalização…), OU envie a planilha exportada (.xlsx, .csv ou .txt).
    - Clique em "Conferir remessas". O resultado aparece logo abaixo e vai se completando enquanto o JMS responde.
 2. Como consultar o 3 Segmentos (escolha no envio):
-   - Automática: o app consulta a Gestão de pedido de 1.000 em 1.000 (50.000 remessas = 50 consultas seguidas).
-   - Importação do JMS (até 50.000 de uma vez, sem as 50 consultas): veja "Importação do JMS" abaixo.
+   - Importação do JMS (o padrão, recomendado): até 50.000 de uma vez; veja "Importação do JMS" abaixo.
+   - Automática: o app consulta a Gestão de pedido de 1.000 em 1.000. Se o JMS não devolver o 3 Segmentos de nenhuma
+     remessa (a tela da Gestão de pedido pode exigir o período), o envio passa sozinho para a importação, com aviso.
    Remessa que já foi consultada não vai de novo. Guarda só o 3 Segmentos, o horário da última operação e a base de
    entrega. Nada de nome, endereço, telefone ou CPF. No máximo 50.000 remessas por envio (o limite da importação).
 3. Conferência (tabela de rotas do SC):
@@ -143,4 +144,4 @@ scraper.js (servidor, JMS, leitura das remessas, conferência e somas), dashboar
 rotas.json.
 node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura das remessas, envios, quem bipou, histórico,
                       planilha, AuthToken, senha, segurança, gravação e bloqueio)
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_2_0.zip)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_3_0.zip)

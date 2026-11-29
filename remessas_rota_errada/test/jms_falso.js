@@ -121,6 +121,7 @@ function criar() {
       const form = await new Request('http://x', {method: 'POST', headers: {'content-type': req.headers['content-type']}, body: corpo}).formData();
       const pedidas = String(form.get('waybillNos') || '').split(',').filter(Boolean);
       chamadas.gestaoRemessas += pedidas.length;
+      if (estado.gestaoVazia) return responder(res, ok([])); // como o JMS sem o período da tela: não devolve nada
       const data = pedidas.filter(w => dados.remessas.has(w) && dados.remessas.get(w) !== null).slice(0, 100).map(w => ({
         waybillNo: w, terminalDispatchCode: dados.remessas.get(w), latestScanTime: estado.dia + ' 07:19:16', latestScanTypeName: 'Envio do centro',
         dispatchNetworkName: 'F BASE-SP', receiverName: 'NOME SIGILOSO DO CLIENTE', receiverMobilePhone: '11999998888'}));
