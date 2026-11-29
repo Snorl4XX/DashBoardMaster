@@ -1,7 +1,8 @@
 /* =====================================================================================================================
    J&T · Conferência de remessas na rota errada · SP GRU — tela (dashboard.js)
-   - Envio: ID de viagem + rota + remessas (texto ou planilha) → /api/conferir. O resultado aparece na hora e vai se
-     completando enquanto o servidor consulta o JMS (a cada 2,5 s).
+   - Envio: ID de viagem + rota + remessas (texto ou planilha) → /api/conferir → a planilha modelo do JMS baixa na hora
+     (/api/modelo). O 3 Segmentos vem só da importação do JMS (Central de Downloads ou arquivo enviado): nada de busca
+     remessa por remessa. O resultado se completa sozinho quando o resultado da importação chega.
    - Histórico: /api/painel (o servidor já confere e soma tudo): filtros, cartões, gráficos (Chart.js), envios e remessas.
    - Um pedido por vez (o anterior é cancelado); resposta atrasada é descartada; para quando a aba fica escondida.
    - Gráficos criados uma vez e só atualizados (sem vazar memória). Sem internet para o Chart.js: listas no lugar.
@@ -328,9 +329,13 @@
       const j = await pedirJson('api/conferir', {method: 'POST', json: corpo});
       if (!j.ok) { erro(j.erro || 'Não consegui enviar.'); return; }
       guardar('rre_ultimo', {viagem: j.viagem, rota: j.rota});
+      const faltam = Number(j.faltam) || 0;
+      if (faltam > 0) baixarModelo(j.dia, j.n);
       res.className = 'resultado ok';
-      res.textContent = 'Envio nº ' + j.n + ' recebido: ' + fmt(j.lidas) + ' remessa(s)' + (j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '') +
-        (j.ignoradas ? ' · ' + fmt(j.ignoradas) + ' texto(s) ignorado(s)' : '') + '. Agora baixe a planilha para a importação do JMS (no resultado, abaixo).';
+      res.textContent = 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s)' + (j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '') +
+        (j.ignoradas ? ' · ' + fmt(j.ignoradas) + ' texto(s) ignorado(s)' : '') + '. ' +
+        (faltam > 0 ? 'A planilha do JMS com ' + fmt(Math.min(faltam, j.limiteImportacao || 50000)) + ' remessa(s) está baixando: no JMS, Consultas por importação › Fazer upload de arquivo › Confirmação de importação. O app pega o resultado sozinho.'
+          : 'Todas já têm o 3 Segmentos de outro envio de hoje: conferido sem importação.');
       res.dataset.envio = String(j.n);
       $('eRemessas').value = '';
       $('eArquivo').value = '';
@@ -340,8 +345,21 @@
     finally {
       st.enviando = false;
       $('eEnviar').disabled = false;
-      $('eEnviar').textContent = 'Conferir remessas';
+      $('eEnviar').textContent = 'Gerar a planilha do JMS';
     }
+  }
+  /** Baixa a planilha modelo do JMS (Consultas por importação) do envio; a partir daí o app procura o resultado na Central de Downloads. */
+  function baixarModelo(dia, n) {
+    try {
+      const a = document.createElement('a');
+      a.href = 'api/modelo?dia=' + encodeURIComponent(dia) + '&n=' + encodeURIComponent(n);
+      a.download = '';
+      a.hidden = true;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) { /* o botão "Baixar a planilha para o JMS" do resultado continua lá */ }
+    setTimeout(ciclo, 1500);
   }
   function abrirEnvio(dia, n, rolar) {
     st.envioAtual = {dia, n};

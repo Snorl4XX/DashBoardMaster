@@ -34,8 +34,9 @@
     <!-- ===================================================================================== conferir -->
     <section class="card envio-form" aria-labelledby="tituloConferir">
       <div class="secao-titulo">
-        <h2 id="tituloConferir">Conferir remessas</h2>
-        <p>Digite o ID de viagem, escolha a rota desse ID e cole as remessas (ou envie a planilha). Cada envio fica guardado no histórico.</p>
+        <h2 id="tituloConferir">Conferir remessas pelo modelo do JMS</h2>
+        <p>Digite o ID de viagem, escolha a rota desse ID e cole as remessas (ou envie a planilha). O app monta a planilha modelo da
+          Consultas por importação com elas: o 3 Segmentos vem só dessa importação. Cada envio fica guardado no histórico.</p>
       </div>
       <form id="formEnvio" autocomplete="off">
         <div class="envio-grade">
@@ -56,13 +57,14 @@
           <label for="eRemessas">Remessas</label>
           <textarea id="eRemessas" rows="7" spellcheck="false" placeholder="Uma remessa por linha (ou separadas por vírgula).&#10;Ou cole as colunas copiadas da Digitalização de carregamento do JMS, com o cabeçalho (Número de pedido JMS, Digitalizado por, Tempo de digitalização…): assim o painel já sabe quem bipou."></textarea>
         </div>
-        <p class="como-funciona">Como funciona: clique em <b>Conferir remessas</b> › no resultado, <b>Baixar a planilha para o JMS</b> › no JMS, <b>Consultas por importação</b> ›
-          <b>Fazer upload de arquivo</b> › <b>Confirmação de importação</b>. O app pega o resultado na Central de Downloads (até 50.000 remessas por envio).</p>
+        <p class="como-funciona">Como funciona: clique em <b>Gerar a planilha do JMS</b> (ela baixa na hora) › no JMS, <b>Gestão de pedido JMS de remessa</b> ›
+          <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> › <b>Confirmação de importação</b>. O app pega o resultado na Central de Downloads
+          e mostra as remessas na rota errada (até 50.000 remessas por envio).</p>
         <div class="envio-acoes">
           <span class="apagado" id="eContagem">Nenhuma remessa colada.</span>
           <span class="sep"></span>
           <button type="button" class="btn" id="eLimpar">Limpar</button>
-          <button type="submit" class="btn btn-primario btn-grande" id="eEnviar">Conferir remessas</button>
+          <button type="submit" class="btn btn-primario btn-grande" id="eEnviar">Gerar a planilha do JMS</button>
         </div>
         <div class="resultado" id="eResultado" role="status"></div>
       </form>
@@ -95,7 +97,7 @@
         </ol>
         <div class="imp-manual">
           <span>Ou envie você mesmo o arquivo da Central de Downloads (Consultar › Baixar na coluna Operação):</span>
-          <input type="file" id="impArquivo" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain">
+          <input type="file" id="impArquivo" accept=".xlsx,.csv,.txt,.zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,application/zip">
           <button type="button" class="btn btn-primario btn-p" id="impEnviar" disabled>Enviar o resultado do JMS</button>
         </div>
         <div class="resultado" id="impResultado" role="status"></div>

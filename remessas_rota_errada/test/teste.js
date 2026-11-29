@@ -197,6 +197,32 @@ function testarLeitura() {
   assert.throws(() => app.lerResultadoJms(planilha([['qualquer'], ['coisa']])), /Não achei as colunas/);
   assert.throws(() => app.lerResultadoJms(Buffer.alloc(0)), /vazio/);
   verificacoes += 3;
+
+  // Planilhas "difíceis" do resultado (o JMS de verdade pode gerar qualquer uma delas)
+  const {zip} = require('../gerar-zip.js');
+  const xlsxCru = linhasXml => zip([
+    {name: 'xl/workbook.xml', data: Buffer.from('<workbook><sheets><sheet name="Export" sheetId="1" r:id="rId1"/></sheets></workbook>')},
+    {name: 'xl/_rels/workbook.xml.rels', data: Buffer.from('<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>')},
+    {name: 'xl/worksheets/sheet1.xml', data: Buffer.from('<worksheet><sheetData>' + linhasXml + '</sheetData></worksheet>')}]);
+  const cel = v => '<c t="inlineStr"><is><t>' + v + '</t></is></c>';
+  let x = app.lerResultadoJms(xlsxCru('<row>' + cel('Número de pedido JMS') + cel('3 Segmentos') + '</row><row>' + cel('888700000001') + cel('SP,397-00,1') +
+    '</row><row/><row>' + cel('888700000002') + '<c/>' + '</row>'));
+  igual([x.mapa.get('888700000001').c, x.mapa.get('888700000002').c, x.linhas], ['SP,397-00,1', '', 2], 'células e linhas sem a posição (r="…")');
+  x = app.lerResultadoJms(planilha([['单号', '目的地', '分拣码'], ['888700000001', 'X', 'BAU,412-02,015'], ['888700000002', 'Y', 'GRU,404-06,1']]));
+  igual([x.mapa.get('888700000001').c, x.como], ['BAU,412-02,015', 'conteúdo'], 'cabeçalho em outra língua: acha as colunas pelo conteúdo');
+  x = app.lerResultadoJms(planilha([['888700000001', 'SP,397-00,1'], ['888700000002', 'VCP,362-28,203']]));
+  igual(x.mapa.size, 2, 'sem cabeçalho: acha pelo conteúdo');
+  x = app.lerResultadoJms(planilha([['Número de pedido JMS', '3 Segmentos', 'Outro'], ['888700000001', 'Sim', 'SP,397-00,1'], ['888700000002', 'Não', 'GRU,404-06,1']]));
+  igual(x.mapa.get('888700000002').c, 'GRU,404-06,1', 'cabeçalho "3 Segmentos" na coluna errada: vale o conteúdo');
+  x = app.lerResultadoJms(Buffer.from('Número de pedido JMS,3 Segmentos,Base de entrega\r\n888700000001,"SP,397-00,1",F A\r\n888700000002,"LDB,E311-00,001",F B\r\n'));
+  igual([x.mapa.get('888700000001').c, x.mapa.get('888700000002').c, x.mapa.get('888700000002').e], ['SP,397-00,1', 'LDB,E311-00,001', 'F B'], 'CSV com vírgula dentro das aspas');
+  x = app.lerResultadoJms(zip([{name: 'export/寄件运单导入查询导出.xlsx', data: planilha([['运单号', '三段码'], ['888700000001', 'SP,397-00,1']])}]));
+  igual(x.mapa.get('888700000001').c, 'SP,397-00,1', 'planilha dentro de um .zip');
+  assert.throws(() => app.lerResultadoJms(Buffer.from('<!DOCTYPE html><html><body>login</body></html>')), /página \(HTML\)/);
+  verificacoes++;
+  let msgErro = '';
+  try { app.lerResultadoJms(planilha([['Pedido do cliente', 'Valor'], ['ABC', '10']])); } catch (e) { msgErro = e.message; }
+  ok(/Começo da planilha: "Remessas": \[Pedido do cliente\] \[Valor\]/.test(msgErro), 'erro mostra o começo da planilha (para achar o problema)');
 }
 /** Planilha .xlsx mínima (texto como inlineStr, número como número). */
 function planilha(linhas) {
@@ -343,6 +369,7 @@ async function testarApp() {
     const ids1 = lista('888500', 1, 60);
     r = await conferir({viagem: ' dkgx900 ', rota: 'SP BRE', texto: ids1.join('\n')});
     ok(r.status === 200 && r.corpo.ok && r.corpo.n === 1 && r.corpo.viagem === 'DKGX900', 'envio 1 recebido (ID em minúsculas e com espaço)');
+    igual(r.corpo.faltam, 60, 'o envio já diz quantas vão na planilha do JMS (a tela baixa a planilha na hora)');
     igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [60, 60, 0], 'envio 1: 60 remessas novas');
     let ev = await esperarEstado(porta, hoje, 1, ['importacao']);
     igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando], ['importacao', 60, 60], 'envio 1 espera a importação do JMS (não precisa de AuthToken)');
@@ -352,6 +379,7 @@ async function testarApp() {
     ok(r.corpo.ok === false && r.corpo.salvo && /recusou/.test(r.corpo.erro), 'AuthToken errado: salvo, mas o teste avisa');
     r = await http(porta, '/api/token', {json: {token: 'authToken: ' + falso.TOKEN_BOM}});
     ok(r.corpo.ok === true, 'AuthToken certo aceito');
+    ok(jms.chamadas.pageBalance.length >= 1, 'o AuthToken é testado na Central de Downloads (a consulta da importação)');
     const imp1 = await importar(1);
     ev = imp1.envio;
     igual(imp1.modelo.length, 60, 'planilha do envio 1 com as 60 remessas');
@@ -369,7 +397,7 @@ async function testarApp() {
     igual([bau.destinoCorreto, bau.docaCorreta, bau.segmento, bau.turno, bau.horario.slice(11, 16)], ['DC BAU-SP', '22', 'BAU', 'T2', '15:59'], 'BAU no SP BRE (2º volume: bipe mais recente)');
     const gru = ev.erradas.find(l => l.remessa === R('888500', 3));
     igual([gru.destinoCorreto, gru.docaCorreta, gru.turno, gru.login], ['F S-PENHA 03-SP', '13', 'T1', 'BRUNO LIMA'], 'GRU,404-06 no SP BRE');
-    igual(jms.chamadas.gestaoRemessas, 1, 'a Gestão de pedido só é usada para testar o AuthToken (nenhuma consulta de 1.000 em 1.000)');
+    igual([jms.chamadas.gestaoTentativas || 0, jms.chamadas.gestaoRemessas], [0, 0], 'nenhuma busca remessa por remessa na Gestão de pedido (nem para testar o AuthToken)');
     igual(ev.erradas.length + ev.envio.situacoes.correta + ev.envio.situacoes.fora_tabela + ev.envio.situacoes.sem_segmento, 60, 'todas as 60 com situação');
 
     // ---------------------------------------------------------------- envio 2: colunas do JMS com "Digitalizado por" (não busca o bipe)
@@ -540,7 +568,7 @@ async function testarApp() {
     const nC = r.corpo.n;
     await esperarEstado(porta, hoje, nC, ['importacao']);
     r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC, {method: 'POST', json: {acao: 'central'}});
-    ok(!r.corpo.ok && /Nenhum arquivo da importação/.test(r.corpo.erro), 'Central de Downloads sem arquivo: avisa');
+    ok(!r.corpo.ok && /veio vazia.*código do seu usuário/.test(r.corpo.erro), 'Central de Downloads vazia e sem o código do usuário: pede o código');
     igual(jms.chamadas.pageBalance.slice(-1)[0], '', 'sem o código do usuário: pede sem operatorCode');
     r = await http(porta, '/api/operador', {json: {codigo: ' 0201teste '}});
     ok(r.corpo.ok, 'código do usuário do JMS salvo');
@@ -575,9 +603,35 @@ async function testarApp() {
     ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC)).corpo;
     igual([ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.situacoes.sem_segmento || 0], [2, 2, 0],
       '"não encontrada" da consulta automática antiga volta a faltar (esperando a importação)');
-    const impL = await importar(nC);
-    igual(impL.modelo.slice().sort(), [ids10[1], ids10[2]].sort(), 'a planilha leva só as 2 que faltam');
-    igual([impL.envio.faltam, impL.envio.envio.situacoes.aguardando || 0], [0, 0], 'conferidas pela importação');
+    igual(ev.envio.estado, 'importacao', 'envio antigo "Conferido" com remessas faltando volta a "Esperando a importação"');
+    const bruto3 = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nC)).arrayBuffer());
+    igual(app.lerXlsx(bruto3)[0].linhas.slice(1).map(l => l[0]).sort(), [ids10[1], ids10[2]].sort(), 'a planilha leva só as 2 que faltam');
+    // o arquivo da importação foi gerado ANTES (meia hora atrás) e o código do usuário não está salvo: o app acha e aprende o código
+    await http(porta, '/api/operador', {json: {codigo: ''}});
+    const horaSp = ms => new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit',
+      minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).format(ms);
+    jms.estado.blobs.set('pasta/legado-0201AUTO.xlsx', planilha([['运单号Número de pedido JMS', '三段码3 Segmentos'], [ids10[1], 'SP,397-00,1'], [ids10[2], 'MG,555-01,010']]));
+    jms.estado.exportacoes = [{id: 'L1', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 1, createTime: horaSp(Date.now() - 30 * 60000),
+      fileUrl: 'pasta/legado-0201AUTO.xlsx', jobName: 'EXP_LEGADO'}];
+    await parar(filho);
+    filho = await subir(Object.assign({}, env, {RRE_CENTRAL_SEGUNDOS: '1'}), porta);
+    ev = await esperarEstado(porta, hoje, nC, ['pronto'], 15000);
+    igual([ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.resultado.arquivo], [0, 0, 'EXP_LEGADO'], 'achou sozinho o arquivo de antes, na Central de Downloads');
+    igual((await http(porta, '/api/config')).corpo.codigoOperador, '0201AUTO', 'aprendeu o código do usuário pelo nome do arquivo');
+
+    // ---------------------------------------------------------------- um arquivo com remessas de dois envios: os dois são conferidos
+    r = await conferir({viagem: 'DKGX980', rota: 'SP BRE', texto: [R('888700', 40), R('888700', 41)].join('\n')});
+    const nA = r.corpo.n;
+    r = await conferir({viagem: 'DKGX981', rota: 'DC BAU-SP', texto: [R('888700', 42), R('888700', 43)].join('\n')});
+    const nB = r.corpo.n;
+    await esperarEstado(porta, hoje, nA, ['importacao']);
+    await esperarEstado(porta, hoje, nB, ['importacao']);
+    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nA, nomeArquivo: 'dois.xlsx', arquivo: planilha([['Número de pedido JMS', '3 Segmentos'],
+      [R('888700', 40), 'BAU,412-02,015'], [R('888700', 41), 'SP,397-00,1'], [R('888700', 42), 'BAU,412-02,015'], [R('888700', 43), 'SP,397-00,1']]).toString('base64')}});
+    ok(r.corpo.ok, 'resultado com remessas dos dois envios');
+    const evA = await esperarEnvio(porta, hoje, nA), evB = await esperarEnvio(porta, hoje, nB);
+    igual([evA.envio.estado, evA.envio.incorretas, evB.envio.estado, evB.envio.incorretas], ['pronto', 1, 'pronto', 1],
+      'os dois envios conferidos (BAU errada no SP BRE; SP errada no DC BAU-SP)');
   } catch (e) {
     if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
     throw e;
