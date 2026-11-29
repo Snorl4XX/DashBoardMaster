@@ -40,7 +40,8 @@ Para lotes grandes, ou quando a consulta automática parou (AuthToken vencido, J
    estão sem o 3 Segmentos na coluna "运单号Número de pedido JMS" (como texto, a partir da linha 2; até 50.000).
 2. No JMS, em Gestão de pedido JMS de remessa: Consultas por importação › Fazer upload de arquivo (escolha a planilha
    baixada) › Confirmação de importação.
-3. Abra a Central de Downloads, espere o arquivo ficar pronto e baixe.
+3. Clique em Central de Downloads: na janela "Download documento exportado", clique em Consultar, espere o Estado do
+   arquivo ficar pronto e baixe pela coluna Operação (o JMS guarda os arquivos dos últimos 7 dias).
 4. "Escolher arquivo" › o arquivo baixado › "Enviar o resultado do JMS". O app lê a coluna 3 Segmentos e confere tudo
    na hora, sem consultar a Gestão de pedido de 1.000 em 1.000. Não precisa de AuthToken para isso (só para procurar
    quem bipou, quando a lista não tem "Digitalizado por").
