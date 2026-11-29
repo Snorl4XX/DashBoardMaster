@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Teste do app (sem JMS de verdade): regras da tabela de rotas, coleta completa contra o JMS de mentira, painel, filtros,
- * planilha, AuthToken, senha, segurança, gravação no disco, troca da tabela e bloqueio do JMS.
+ * Teste do app (sem JMS de verdade): regras da tabela de rotas, leitura das remessas enviadas (lista, colunas do JMS, .xlsx),
+ * envios contra o JMS de mentira (3 Segmentos, quem bipou, remessas repetidas, rota trocada, apagar), histórico, filtros,
+ * planilha, AuthToken, senha, segurança, gravação no disco e bloqueio do JMS.
  * Uso: node test/teste.js
  */
 const assert = require('assert');
@@ -127,9 +128,6 @@ function testarRegras() {
   igual(app.limparToken('{"authToken":"xyz"}'), 'xyz', 'AuthToken em JSON');
   igual(app.paginaJms({data: null}).registros, [], 'data null vira lista vazia');
   igual(app.paginaJms({data: {records: [null, {a: 1}], pages: '2', total: '5'}}), {registros: [{a: 1}], paginas: 2, total: 5}, 'página com item nulo');
-  igual(app.statusDe(4, app.codigosStatus({concluido: [4], emTransito: [3]})), 'concluido', 'status 4');
-  igual(app.statusDe('3', app.codigosStatus({})), 'em_transito', 'status 3');
-  igual(app.statusDe(1, app.codigosStatus({})), '', 'status 1 fora');
   igual(app.listaDias('2026-11-28', '2026-12-01'), ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01'], 'dias do período');
   ok(!app.diaValido('2026-02-30') && app.diaValido('2026-02-28'), 'data inválida');
   // Tabela com erro: mensagem clara
@@ -146,7 +144,58 @@ function testarRegras() {
   igual(juntas.lista[0].docas, ['21', '22'], 'docas das duas linhas');
 }
 
-// ============================================================================================ 2. app rodando contra o JMS de mentira
+// ============================================================================================ 2. leitura das remessas enviadas
+function testarLeitura() {
+  let r = app.lerTexto('888500000001\n888500000002\n\n888500000001\n888500000003-001\n');
+  igual(r.itens.map(i => i.remessa), ['888500000001', '888500000002', '888500000003'], 'lista uma por linha (repetida e volume)');
+  igual(r.repetidas, 1, 'repetida contada');
+  r = app.lerTexto('888500000001, 888500000002;888500000003 888500000004');
+  igual(r.itens.length, 4, 'lista com vírgula, ponto e vírgula e espaço');
+  r = app.lerTexto('8,88003E+14\n888500000001');
+  igual([r.itens.length, r.cientificas], [1, 1], 'número cortado pelo Excel');
+  const jms = 'Nº\tNúmero de pedido JMS\tNúmero do lote\tBase de escaneamento\tPróxima parada\tUnidade de destino\tMunicípio de Destino\tEstação de saída\tPreparação das saídas de saída\tTipo de bipagem\tDigitalizado por\tTempo de digitalização\n' +
+    '1\t888600000001\tBR10536563765\tSP GRU\tF S-PENHA 03-SP\tF JES-RJ\tCabo Frio\t--\t--\tBipe de carregamento\tStefania Teresa da Silva\t2026-11-13 03:24:47\n' +
+    '2\t888600000002\t--\tSP GRU\tF S-PENHA 03-SP\tILH -BA\tIlhéus\t--\t--\tBipe de carregamento\tJULIANA PEREIRA\t13/11/2026 15:37\n';
+  r = app.lerTexto(jms);
+  igual(r.itens.map(i => [i.remessa, i.login, i.horario, i.saca, i.proxima, i.destino]), [
+    ['888600000001', 'Stefania Teresa da Silva', '2026-11-13 03:24:47', 'BR10536563765', 'F S-PENHA 03-SP', 'F JES-RJ'],
+    ['888600000002', 'JULIANA PEREIRA', '2026-11-13 15:37:00', '', 'F S-PENHA 03-SP', 'ILH -BA']], 'colunas copiadas da Digitalização de carregamento');
+  ok(r.colunas.indexOf('login') >= 0 && r.colunas.indexOf('horario') >= 0, 'colunas reconhecidas');
+  r = app.lerTexto('DKGX900\t888500000001\tBR1\nDKGX900\t888500000002\tBR1\nDKGX900\t888500000003\tBR2\n');
+  igual(r.itens.map(i => i.remessa), ['888500000001', '888500000002', '888500000003'], 'colunas sem cabeçalho: a coluna com mais remessas diferentes');
+  r = app.lerTexto('Remessa;Digitalizado por\n888500000001;ANA\n');
+  igual([r.itens[0].remessa, r.itens[0].login], ['888500000001', 'ANA'], 'CSV com ;');
+  r = app.lerTexto('texto qualquer sem remessa');
+  igual(r.itens.length, 0, 'texto sem remessa');
+  igual(app.horarioNorm('29/11/2026 23:10'), '2026-11-29 23:10:00', 'data brasileira');
+  igual(app.horarioNorm(46355.5), '2026-11-29 12:00:00', 'data do Excel');
+  igual(app.horarioNorm('ontem'), '', 'texto que não é data');
+  // Planilha .xlsx (texto e número na célula)
+  const xlsx = planilha([['Número de pedido JMS', 'Digitalizado por', 'Tempo de digitalização'], ['888600000001', 'ANA', '2026-11-29 08:00:00'], [888600000002, 'BRUNO', 46355.5]]);
+  r = app.lerArquivo(xlsx);
+  igual(r.itens.map(i => [i.remessa, i.login, i.horario]), [['888600000001', 'ANA', '2026-11-29 08:00:00'], ['888600000002', 'BRUNO', '2026-11-29 12:00:00']], 'planilha .xlsx');
+  assert.throws(() => app.lerArquivo(Buffer.from([0xD0, 0xCF, 0x11, 0xE0])), /\.xls antiga/);
+  assert.throws(() => app.lerArquivo(Buffer.from('PK\u0003\u0004 quebrado')), /não é (um )?\.xlsx|danificado/);
+  verificacoes += 2;
+  igual(app.lerArquivo(Buffer.from('﻿888500000001\r\n888500000002', 'utf8')).itens.length, 2, 'arquivo .txt/.csv');
+}
+/** Planilha .xlsx mínima (texto como inlineStr, número como número). */
+function planilha(linhas) {
+  const {zip} = require('../gerar-zip.js');
+  const col = i => String.fromCharCode(65 + i);
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const xmlLinhas = linhas.map((l, r) => '<row r="' + (r + 1) + '">' + l.map((v, c) => typeof v === 'number'
+    ? '<c r="' + col(c) + (r + 1) + '"><v>' + v + '</v></c>'
+    : '<c r="' + col(c) + (r + 1) + '" t="inlineStr"><is><t>' + esc(v) + '</t></is></c>').join('') + '</row>').join('');
+  return zip([
+    {name: '[Content_Types].xml', data: Buffer.from('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')},
+    {name: 'xl/workbook.xml', data: Buffer.from('<?xml version="1.0"?><workbook xmlns:r="r"><sheets><sheet name="Remessas" sheetId="1" r:id="rId1"/></sheets></workbook>')},
+    {name: 'xl/_rels/workbook.xml.rels', data: Buffer.from('<?xml version="1.0"?><Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')},
+    {name: 'xl/worksheets/sheet1.xml', data: Buffer.from('<?xml version="1.0"?><worksheet><sheetData>' + xmlLinhas + '</sheetData></worksheet>')}
+  ]);
+}
+
+// ============================================================================================ 3. app rodando contra o JMS de mentira
 async function http(porta, caminho, opcoes) {
   const o = Object.assign({}, opcoes || {});
   o.headers = Object.assign({}, o.headers || {});
@@ -156,15 +205,15 @@ async function http(porta, caminho, opcoes) {
   const corpo = /json/.test(tipo) ? await r.json() : await r.text();
   return {status: r.status, corpo, headers: r.headers};
 }
-async function esperarBusca(porta, limiteMs) {
-  const fim = Date.now() + (limiteMs || 60000);
-  await esperar(300);
-  while (Date.now() < fim) {
-    const e = (await http(porta, '/api/estado')).corpo.estado;
-    if (!e.rodando && (!e.fila || !e.fila.length) && e.ultimo) return e;
-    await esperar(250);
+/** Espera o envio terminar (pronto ou erro). → resultado do envio */
+async function esperarEnvio(porta, dia, n, limiteMs) {
+  const fim = Date.now() + (limiteMs || 30000);
+  for (;;) {
+    const r = await http(porta, '/api/envio?dia=' + dia + '&n=' + n);
+    if (r.status === 200 && (r.corpo.envio.estado === 'pronto' || r.corpo.envio.estado === 'erro')) return r.corpo;
+    if (Date.now() > fim) throw new Error('O envio ' + n + ' não terminou a tempo: ' + JSON.stringify(r.corpo && r.corpo.envio));
+    await esperar(150);
   }
-  throw new Error('A busca não terminou a tempo.');
 }
 function subir(env, porta) {
   const filho = spawn(process.execPath, [path.join(PASTA_APP, 'scraper.js')], {env: Object.assign({}, process.env, env), stdio: ['ignore', 'pipe', 'pipe']});
@@ -186,6 +235,11 @@ async function parar(filho) {
   filho.kill('SIGTERM');
   await fim;
 }
+const contarSit = (esperado, lista) => {
+  const c = {correta: 0, incorreta: 0, fora_tabela: 0, sem_segmento: 0};
+  lista.forEach(r => { c[esperado[r]]++; });
+  return c;
+};
 
 async function testarApp() {
   const jms = falso.criar();
@@ -195,222 +249,218 @@ async function testarApp() {
   const porta = 39000 + Math.floor(Math.random() * 900);
   const rotasArq = path.join(tmp, 'rotas.json');
   fs.copyFileSync(path.join(PASTA_APP, 'rotas.json'), rotasArq);
-  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({porta, escutar: '127.0.0.1', dashmaster: 'nao', consultasPorSegundo: 20,
-    segundosEntreConsultas: 0, senha: 'segredo-123'}));
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({versaoConfig: 2, porta, escutar: '127.0.0.1', dashmaster: 'nao', consultasPorSegundo: 20,
+    segundosEntreConsultas: 0, senha: 'segredo-123', maxRemessasPorEnvio: 500}));
   const env = {RRE_DADOS: path.join(tmp, 'dados'), RRE_CONFIG: path.join(tmp, 'config.json'), RRE_ROTAS: rotasArq, RRE_JMS_URL: 'http://127.0.0.1:' + portaJms,
-    RRE_SEM_AGENDA: '1', RRE_SILENCIO: '1', RRE_TOKEN: ''};
+    RRE_SILENCIO: '1', RRE_TOKEN: ''};
+  const E = jms.dados.esperado, R = falso.R;
+  const lista = (prefixo, ini, fim) => Array.from({length: fim - ini + 1}, (_, k) => R(prefixo, ini + k));
   let filho = await subir(env, porta);
   try {
-    // ---------------------------------------------------------------- sem AuthToken
     let r = await http(porta, '/api/painel');
-    igual(r.status, 200, 'painel abre sem AuthToken');
-    igual(r.corpo.estado.token, '', 'sem AuthToken');
+    igual(r.status, 200, 'painel abre');
     const hoje = r.corpo.estado.hoje;
-    ok(r.corpo.periodo.faltando.indexOf(hoje) >= 0, 'hoje ainda não buscado');
-    igual(r.corpo.kpis.incorretas, 0, 'sem dados: zero erros');
-    r = await http(porta, '/api/atualizar', {method: 'POST'});
-    await esperar(400);
-    r = await http(porta, '/api/estado');
-    ok(r.corpo.estado.auth && /AuthToken/.test(r.corpo.estado.authMsg), 'sem AuthToken: aviso no painel');
+    jms.estado.dia = hoje;
+    igual(r.corpo.kpis.remessas, 0, 'sem envios');
+
+    // ---------------------------------------------------------------- validação do envio
+    const conferir = (corpo, extra) => http(porta, '/api/conferir', Object.assign({json: corpo}, extra || {}));
+    r = await conferir({viagem: '', rota: 'SP BRE', texto: '888500000001'});
+    ok(r.status === 400 && /ID de viagem/.test(r.corpo.erro), 'sem ID de viagem');
+    r = await conferir({viagem: 'DKGX900', rota: 'ROTA QUE NAO EXISTE', texto: '888500000001'});
+    ok(r.status === 400 && /rota/.test(r.corpo.erro), 'rota fora da tabela');
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: 'sem remessa nenhuma'});
+    ok(r.status === 400 && /Nenhuma remessa/.test(r.corpo.erro), 'texto sem remessa');
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: '8,88003E+14'});
+    ok(r.status === 400 && /cortou/.test(r.corpo.erro), 'número cortado pelo Excel');
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: lista('888800', 1, 501).join('\n')});
+    ok(r.status === 400 && /máximo por envio é 500/.test(r.corpo.erro), 'limite de remessas por envio');
+    r = await conferir({viagem: '<script>', rota: 'SP BRE', texto: '888500000001'});
+    igual(r.status, 400, 'ID com caracteres inválidos');
 
     // ---------------------------------------------------------------- segurança
-    r = await http(porta, '/api/token', {json: {token: falso.TOKEN_BOM}, headers: {'X-Forwarded-For': '10.0.0.9'}});
-    igual(r.status, 401, 'pelo link (sem senha) não troca o AuthToken');
     r = await http(porta, '/api/painel', {headers: {'X-Forwarded-For': '10.0.0.9'}});
     ok(r.status === 401 && r.corpo.senha, 'pelo link pede a senha');
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: '888500000001'}, {headers: {'X-Forwarded-For': '10.0.0.9'}});
+    igual(r.status, 401, 'pelo link, sem senha, não envia');
     r = await http(porta, '/api/entrar', {json: {senha: 'errada'}, headers: {'X-Forwarded-For': '10.0.0.9'}});
     igual(r.status, 401, 'senha errada');
     r = await http(porta, '/api/entrar', {json: {senha: 'segredo-123'}, headers: {'X-Forwarded-For': '10.0.0.9'}});
-    igual(r.status, 200, 'senha certa');
     const cookie = String(r.headers.get('set-cookie') || '').split(';')[0];
-    ok(/^rre_sessao=/.test(cookie), 'cookie da sessão');
+    ok(r.status === 200 && /^rre_sessao=/.test(cookie), 'senha certa: cookie');
     r = await http(porta, '/api/painel', {headers: {'X-Forwarded-For': '10.0.0.9', Cookie: cookie}});
     igual(r.status, 200, 'com a senha o painel abre pelo link');
     r = await http(porta, '/api/token', {json: {token: falso.TOKEN_BOM}, headers: {'X-Forwarded-For': '10.0.0.9', Cookie: cookie}});
-    igual(r.status, 403, 'mesmo com senha, o AuthToken só muda no computador do app');
+    igual(r.status, 403, 'AuthToken só muda no computador do app');
     for (const c of ['/scraper.js', '/config.json', '/rotas.json', '/dados/registro.log', '/../scraper.js', '/%2e%2e/scraper.js', '/package.json']) {
       igual((await http(porta, c)).status, 404, 'arquivo do servidor não é servido: ' + c);
     }
     r = await http(porta, '/');
-    ok(r.status === 200 && /<title>Rota Errada/.test(r.corpo), 'página inicial');
+    ok(r.status === 200 && /<title>Rota Errada/.test(r.corpo) && /formEnvio/.test(r.corpo), 'página inicial com o envio');
     ok(/script-src 'self' https:\/\/cdn.jsdelivr.net/.test(r.headers.get('content-security-policy') || ''), 'CSP');
-    igual((await http(porta, '/dashboard.js')).status, 200, 'dashboard.js');
-    igual((await http(porta, '/style.css')).status, 200, 'style.css');
 
-    // ---------------------------------------------------------------- AuthToken errado e certo
+    // ---------------------------------------------------------------- envio sem AuthToken: guardado, espera o AuthToken
+    const ids1 = lista('888500', 1, 60);
+    r = await conferir({viagem: ' dkgx900 ', rota: 'SP BRE', texto: ids1.join('\n')});
+    ok(r.status === 200 && r.corpo.ok && r.corpo.n === 1 && r.corpo.viagem === 'DKGX900', 'envio 1 recebido (ID em minúsculas e com espaço)');
+    igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [60, 60, 0], 'envio 1: 60 remessas novas');
+    let ev = await esperarEnvio(porta, hoje, 1);
+    ok(ev.envio.estado === 'erro' && /AuthToken/.test(ev.envio.msg), 'sem AuthToken: envio para e avisa');
+    igual(ev.envio.situacoes.aguardando, 60, 'remessas guardadas, aguardando consulta');
+    ok(ev.estado.auth, 'aviso de AuthToken no painel');
+
+    // ---------------------------------------------------------------- AuthToken certo: o envio é conferido sozinho
     r = await http(porta, '/api/token', {json: {token: 'TOKEN-ERRADO-000'}});
     ok(r.corpo.ok === false && r.corpo.salvo && /recusou/.test(r.corpo.erro), 'AuthToken errado: salvo, mas o teste avisa');
     r = await http(porta, '/api/token', {json: {token: 'authToken: ' + falso.TOKEN_BOM}});
-    ok(r.corpo.ok === true, 'AuthToken certo aceito (colado com o nome)');
-    let e = await esperarBusca(porta);
-    ok(e.ultimo.ok, 'busca terminou bem: ' + e.ultimo.msg);
-    ok(!e.auth, 'sem aviso de AuthToken');
-    igual(e.token, 'app', 'usa o AuthToken do app');
+    ok(r.corpo.ok === true && /1 envio/.test(r.corpo.msg), 'AuthToken certo: retoma o envio que esperava');
+    ev = await esperarEnvio(porta, hoje, 1);
+    igual(ev.envio.estado, 'pronto', 'envio 1 conferido');
+    const esp1 = contarSit(E.DKGX900, ids1);
+    igual([ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.fora_tabela, ev.envio.situacoes.sem_segmento],
+      [esp1.incorreta, esp1.correta, esp1.fora_tabela, esp1.sem_segmento], 'envio 1: certas, erradas, fora da tabela e sem 3 Segmentos');
+    igual(ev.totalErradas, esp1.incorreta, 'lista das erradas do ID');
+    const porLogin = {};
+    ev.erradas.forEach(l => { porLogin[l.login] = (porLogin[l.login] || 0) + 1; });
+    igual(porLogin, {'ANA SOUZA': 10, 'BRUNO LIMA': 9, 'Não informado': 1}, 'quem bipou (pelo bipe de carregamento do ID no JMS)');
+    ok(ev.erradas.every(l => l.login === 'Não informado' || l.loginFonte === 'Bipe de carregamento (JMS)'), 'origem do nome: bipe do JMS');
+    ok(ev.envio.avisos.some(a => /1 remessa\(s\) errada\(s\) não estão no bipe/.test(a)), 'aviso: errada fora do bipe');
+    const bau = ev.erradas.find(l => l.remessa === R('888500', 1));
+    igual([bau.destinoCorreto, bau.docaCorreta, bau.segmento, bau.turno, bau.horario.slice(11, 16)], ['DC BAU-SP', '22', 'BAU', 'T2', '15:59'], 'BAU no SP BRE (2º volume: bipe mais recente)');
+    const gru = ev.erradas.find(l => l.remessa === R('888500', 3));
+    igual([gru.destinoCorreto, gru.docaCorreta, gru.turno, gru.login], ['F S-PENHA 03-SP', '13', 'T1', 'BRUNO LIMA'], 'GRU,404-06 no SP BRE');
+    igual(jms.chamadas.gestaoRemessas, 60 + 1 + 1, 'Gestão: 60 remessas, +1 (a que não voltou, pedida de novo), +1 (teste do AuthToken)');
+    ok(jms.chamadas.gestao >= 3, 'a remessa que a Gestão não devolveu é pedida mais uma vez');
 
-    // ---------------------------------------------------------------- números
-    const esperado = {correta: 0, incorreta: 0, fora_tabela: 0, sem_segmento: 0};
-    const porTurno = {T1: 0, T2: 0, T3: 0}, porViagem = {}, todas = falso.remessas(hoje);
-    ['DKGX001', 'DKGX002', 'SRTR001', 'SRTR003'].forEach(id => todas[id].forEach(x => {
-      esperado[x.esperado]++;
-      if (x.esperado === 'incorreta') { porTurno[x.turno]++; porViagem[id] = (porViagem[id] || 0) + 1; }
-    }));
-    r = await http(porta, '/api/painel?situacao=todas&tamanho=200');
-    const k = r.corpo.kpis;
-    igual(k.bipadas, 300, 'remessas bipadas (sem volume repetido nem bipe de outra base)');
-    igual(k.incorretas, esperado.incorreta, 'remessas na rota errada');
-    igual(k.corretas, esperado.correta, 'remessas na rota certa');
-    igual(k.situacoes.fora_tabela, esperado.fora_tabela, 'código fora da tabela');
-    igual(k.situacoes.sem_segmento, esperado.sem_segmento, 'sem 3 Segmentos');
-    igual(k.situacoes.aguardando, 0, 'nada aguardando');
-    igual(k.conferidas, esperado.correta + esperado.incorreta, 'conferidas');
-    igual(k.viagensComErro, 4, 'viagens com erro');
-    igual(k.viagensConferidas, 4, 'viagens conferidas');
-    igual(r.corpo.graficos.turnos.map(t => t.n), [porTurno.T1, porTurno.T2, porTurno.T3], 'erros por turno');
-    igual(r.corpo.graficos.viagens.map(v => [v.k, v.n]).sort(), Object.keys(porViagem).map(id => [id, porViagem[id]]).sort(), 'erros por viagem');
-    igual(r.corpo.graficos.destinos[0].k, 'SP BRE', 'destino mais ofensor');
-    ok(r.corpo.graficos.segmentos.some(s => s.k === 'BAU' && s.extra === 'DC BAU-SP'), 'segmento BAU deveria ir para DC BAU-SP');
-    ok(r.corpo.graficos.segmentos.some(s => s.k === 'GRU,404-05' && s.extra === 'F S-PENHA-SP'), 'GRU,404-05 deveria ir para F S-PENHA-SP');
-    igual(r.corpo.graficos.horas.reduce((a, h) => a + h.n, 0), esperado.incorreta, 'erros por hora somam o total');
-    igual(r.corpo.periodo.faltando, [], 'hoje buscado');
-    igual(r.corpo.periodo.semRota, [{k: 'PA SHOPEE-GRU-SP', n: 1}], 'viagem com destino fora da tabela aparece no aviso');
-    ok(!jms.chamadas.bipes.DKGX005 && !jms.chamadas.paginas.DKGX005, 'viagem fora da tabela não vai ao JMS');
-    ok(!jms.chamadas.bipes.DKGX003 && !jms.chamadas.bipes.DKGX004 && !jms.chamadas.bipes.SRTR002, 'viagens de outra base / planejadas não vão ao JMS');
-    igual(r.corpo.tabela.total, 300, 'tabela com todas');
-    igual(r.corpo.tabela.linhas.length, 200, 'página de 200');
-    igual(r.corpo.tabela.paginas, 2, 'duas páginas');
+    // ---------------------------------------------------------------- envio 2: colunas do JMS com "Digitalizado por" (não busca o bipe)
+    const cab = 'Número de pedido JMS\tNúmero do lote\tPróxima parada\tDigitalizado por\tTempo de digitalização\n';
+    const ids2 = lista('888600', 1, 12);
+    r = await conferir({viagem: 'SRTR900', rota: 'F S-PENHA 03-SP', texto: cab + ids2.map(w => w + '\tBR77\tF S-PENHA 03-SP\tDIEGO\t29/11/2026 23:10').join('\n')});
+    ok(r.corpo.ok && r.corpo.n === 2 && r.corpo.colunas.indexOf('login') >= 0, 'envio 2 com as colunas do JMS');
+    ev = await esperarEnvio(porta, hoje, 2);
+    igual([ev.envio.incorretas, ev.envio.situacoes.correta], [6, 6], 'envio 2: 6 erradas e 6 certas');
+    ok(ev.erradas.every(l => l.login === 'DIEGO' && l.loginFonte === 'Lista enviada' && l.turno === 'T3'), 'quem bipou e turno pela lista enviada');
+    igual(jms.chamadas.bipes.SRTR900 || 0, 0, 'com "Digitalizado por" na lista, não vai ao bipe do JMS');
+    igual(ev.erradas.find(l => l.remessa === R('888600', 2)).destinoCorreto, 'DC TBT-SP', 'SP,402-01 → DC TBT-SP');
 
-    // Remessas específicas
-    const achar = async busca => (await http(porta, '/api/painel?situacao=todas&busca=' + encodeURIComponent(busca))).corpo.tabela.linhas;
-    let l = await achar('888000000005');
-    igual(l.length, 1, 'busca por remessa');
-    igual([l[0].situacao, l[0].destinoCorreto, l[0].docaCorreta, l[0].rota, l[0].doca, l[0].segmento], ['incorreta', 'DC BAU-SP', '22', 'SP BRE', '21, 22', 'BAU'], 'BAU no SP BRE');
-    igual(l[0].status, 'Concluído', 'status da viagem por nome');
-    l = await achar('888000000250');
-    igual([l[0].situacao, l[0].detalhe], ['sem_segmento', 'Não encontrada na Gestão de pedido'], 'remessa que a Gestão não devolveu');
-    l = await achar('888000000249');
-    igual([l[0].situacao, l[0].detalhe], ['sem_segmento', 'O JMS não tem o 3 Segmentos'], 'remessa sem 3 Segmentos');
-    l = await achar('888100000001');
-    igual(l[0].bipes, 2, 'dois volumes da mesma remessa = uma linha com 2 bipes');
-    igual(l[0].horario.slice(11), '03:01:30', 'vale o bipe mais recente');
-    l = await achar('888199999901');
-    igual(l.length, 0, 'bipe de outra base fica de fora');
-    l = await achar('888300000003');
-    igual([l[0].situacao, l[0].destinoCorreto, l[0].linha], ['incorreta', 'DC SSZ-SP', 'Secundária'], 'GRU,378-00 no DC GRU-SP (pelo "unloading")');
+    // ---------------------------------------------------------------- envio 3: mesmo ID, remessas repetidas + novas
+    const ids3 = lista('888500', 55, 70);
+    const gestaoAntes = jms.chamadas.gestaoRemessas, paginasAntes = jms.chamadas.paginas.DKGX900;
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: ids3.join(',')});
+    igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [16, 10, 6], 'envio 3: 10 novas, 6 já enviadas');
+    ok(r.corpo.avisos.some(a => /6 remessa\(s\) já tinham sido enviadas/.test(a)), 'aviso das já enviadas');
+    ev = await esperarEnvio(porta, hoje, 3);
+    igual([ev.envio.remessas, ev.envio.incorretas], [10, 1], 'envio 3: conta só as novas (1 errada: MG)');
+    igual(jms.chamadas.gestaoRemessas - gestaoAntes, 10, 'só as 10 novas vão à Gestão de pedido');
+    igual([ev.viagem.remessas, ev.viagem.incorretas, ev.viagem.envios], [70, 21, 2], 'o ID até agora: 70 remessas, 21 erradas, 2 envios');
+    ok((jms.chamadas.paginas.DKGX900 || 0) > paginasAntes, 'a errada nova não estava no bipe guardado: busca o bipe de novo');
+    igual(ev.erradas.find(l => l.remessa === R('888500', 65)).login, 'ANA SOUZA', 'quem bipou a errada nova');
 
-    // Dados pessoais da Gestão de pedido não são guardados
-    const arquivoDia = path.join(tmp, 'dados', 'dia-' + hoje + '.json');
-    await esperar(200);
-    await http(porta, '/api/atualizar', {method: 'POST'});
-    await esperarBusca(porta);
-    ok(fs.existsSync(arquivoDia), 'dia gravado no disco');
+    // ---------------------------------------------------------------- envio 4 e 5: rota trocada no mesmo ID (e ID que o JMS não tem)
+    r = await conferir({viagem: 'DKGX777', rota: 'SP BRE', texto: R('888500', 1) + '\n' + R('888500', 2)});
+    ev = await esperarEnvio(porta, hoje, 4);
+    igual(ev.envio.incorretas, 1, 'envio 4: BAU no SP BRE');
+    ok(ev.envio.avisos.some(a => /Quem bipou: o JMS não achou o ID DKGX777/.test(a)), 'ID que o JMS não tem: aviso, e "Não informado"');
+    r = await conferir({viagem: 'DKGX777', rota: 'DC BAU-SP', texto: R('888500', 1)});
+    ok(r.corpo.avisos.some(a => /estava com a rota SP BRE: agora todas as remessas dele são conferidas com DC BAU-SP/.test(a)), 'rota trocada: aviso');
+    ev = await esperarEnvio(porta, hoje, 5);
+    igual([ev.viagem.rota, ev.viagem.incorretas], ['DC BAU-SP', 1], 'rota trocada: o ID todo é conferido de novo (agora o VCP está errado)');
+    igual(ev.erradas.map(l => l.remessa), [R('888500', 2)], 'a errada agora é a VCP');
+
+    // ---------------------------------------------------------------- histórico (painel)
+    let p = (await http(porta, '/api/painel?situacao=todas&tamanho=200')).corpo;
+    const totalErradas = 21 + 6 + 1;
+    igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios, p.kpis.viagens, p.kpis.viagensComErro], [70 + 12 + 2, totalErradas, 5, 3, 3], 'cartões do histórico');
+    igual(p.graficos.logins.slice(0, 3).map(o => [o.k, o.n]), [['ANA SOUZA', 11], ['BRUNO LIMA', 9], ['DIEGO', 6]], 'quem fez mais erros');
+    const ana = p.graficos.logins.find(o => o.k === 'ANA SOUZA');
+    igual(ana.total, 11, 'ANA SOUZA: 11 erradas de 11 bipadas (o nome vem do bipe do ID para todas as remessas)');
+    igual(p.graficos.turnos.reduce((a, t) => a + t.n, 0), totalErradas, 'turnos somam o total');
+    igual(p.envios.map(e => e.n), [5, 4, 3, 2, 1], 'envios do mais novo para o mais velho');
+    igual(p.envios.find(e => e.n === 1).incorretas, 20, 'erradas do envio 1');
+    ok(p.opcoes.login.some(o => o.k === 'DIEGO'), 'filtro quem bipou');
+    let q = (await http(porta, '/api/painel?login=' + encodeURIComponent('BRUNO LIMA'))).corpo;
+    igual(q.kpis.incorretas, 9, 'filtro quem bipou');
+    q = (await http(porta, '/api/painel?envio=2')).corpo;
+    igual(q.kpis.incorretas, 6, 'filtro envio');
+    q = (await http(porta, '/api/painel?viagem=dkgx900&situacao=todas')).corpo;
+    igual(q.tabela.total, 70, 'filtro ID (minúsculas)');
+    q = (await http(porta, '/api/painel?linha=secundaria')).corpo;
+    igual(q.kpis.incorretas, 7, 'filtro linha secundária (SRTR900 e o DKGX777, que agora é DC BAU-SP, da tabela secundária)');
+    q = (await http(porta, '/api/painel?turno=T2&viagem=DKGX900')).corpo;
+    igual(q.kpis.incorretas, 11, 'filtro turno T2');
+    q = (await http(porta, '/api/painel?ordem=__proto__&situacao=qualquer&tamanho=7&envio=abc')).corpo;
+    igual([q.f.ordem, q.f.situacao, q.f.tamanho], ['', 'incorreta', 50], 'parâmetros inválidos ignorados');
+    q = (await http(porta, '/api/painel?ini=2020-01-01&fim=' + hoje)).corpo;
+    ok(/até 31 dias/.test(q.f.aviso), 'período longo limitado');
+
+    // ---------------------------------------------------------------- planilha
+    r = await http(porta, '/api/exportar');
+    igual(r.corpo.trim().split('\r\n').length, totalErradas + 1, 'planilha só com as erradas (+ cabeçalho)');
+    const bruto = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/exportar?viagem=DKGX900')).arrayBuffer());
+    ok(bruto[0] === 0xEF && bruto[1] === 0xBB && bruto[2] === 0xBF && /^Dia do envio;Envio nº;/.test(bruto.slice(3).toString('utf8')), 'planilha com BOM e cabeçalho');
+    ok(/Digitalizado por \(quem bipou\)/.test(bruto.toString('utf8')), 'planilha com quem bipou');
+
+    // ---------------------------------------------------------------- planilha .xlsx enviada
+    const xlsx = planilha([['Número de pedido JMS', 'Digitalizado por'], [R('888700', 1), 'ELIS'], [R('888700', 2), 'ELIS']]);
+    r = await conferir({viagem: 'DKGX300', rota: 'SP BRE', arquivo: xlsx.toString('base64'), nomeArquivo: 'remessas.xlsx'});
+    ok(r.corpo.ok && r.corpo.lidas === 2, 'envio por planilha .xlsx');
+    ev = await esperarEnvio(porta, hoje, 6);
+    ok(ev.envio.incorretas === 2 && ev.erradas.every(l => l.login === 'ELIS' && l.destinoCorreto === 'RJ SJM'), 'planilha: RJ no SP BRE, quem bipou da planilha');
+    igual(ev.envio.arquivo, 'remessas.xlsx', 'nome da planilha guardado');
+
+    // ---------------------------------------------------------------- apagar envio
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=3', {method: 'DELETE'});
+    ok(r.corpo.ok && /10 remessas/.test(r.corpo.msg), 'apagar envio 3');
+    ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=1')).corpo;
+    igual([ev.viagem.remessas, ev.viagem.incorretas], [60, 20], 'o ID volta ao que era antes do envio 3');
+    igual((await http(porta, '/api/envio?dia=' + hoje + '&n=3')).status, 404, 'envio apagado não existe mais');
+
+    // ---------------------------------------------------------------- dados pessoais e AuthToken fora do disco
+    await esperar(5600);
+    const arquivoDia = path.join(tmp, 'dados', 'envios-' + hoje + '.json');
+    ok(fs.existsSync(arquivoDia), 'envios gravados no disco');
     const gravado = fs.readFileSync(arquivoDia, 'utf8');
     ok(!/SIGILOSO|99999888/.test(gravado), 'nome e telefone do cliente não são gravados');
     ok(!/TOKEN-OK/.test(gravado) && !/TOKEN-OK/.test(fs.readFileSync(path.join(tmp, 'dados', 'registro.log'), 'utf8')), 'AuthToken fora dos dados e do registro');
 
-    // ---------------------------------------------------------------- filtros
-    const painel = async q => (await http(porta, '/api/painel?' + q)).corpo;
-    let p = await painel('rota=' + encodeURIComponent('SP BRE') + '&situacao=todas');
-    ok(p.tabela.total === 250 && p.kpis.incorretas === 50, 'filtro rota do caminhão');
-    p = await painel('seg1=GRU&seg2=404-05');
-    igual(p.kpis.incorretas, 3, 'filtro 1º e 2º segmento');
-    ok(p.opcoes.seg2.some(o => o.k === '404-05'), 'opções do 2º segmento seguem o 1º');
-    p = await painel('turno=T2');
-    igual(p.kpis.incorretas, porTurno.T2, 'filtro turno');
-    p = await painel('viagem=srtr001');
-    igual(p.kpis.incorretas, porViagem.SRTR001, 'filtro ID de viagem (minúsculas)');
-    p = await painel('linha=secundaria&situacao=todas');
-    igual(p.tabela.total, 20, 'filtro linha secundária');
-    p = await painel('correto=' + encodeURIComponent('DC TBT-SP'));
-    igual(p.kpis.incorretas, 3, 'filtro destino correto');
-    igual(p.opcoes.rota.map(o => o.k), ['F S-PENHA 03-SP'], 'opções de rota seguem os outros filtros (só o caminhão com remessas do DC TBT-SP)');
-    p = await painel('ordem=remessa&dir=asc&situacao=todas&tamanho=25');
-    igual(p.tabela.linhas[0].remessa, '888000000001', 'ordenação crescente');
-    p = await painel('ordem=remessa&dir=desc&situacao=todas&tamanho=25&pagina=99');
-    igual(p.tabela.pagina, 12, 'página além do fim vai para a última');
-    p = await painel('ini=2020-01-01&fim=' + hoje);
-    ok(/até 7 dias/.test(p.f.aviso), 'período longo é limitado');
-    p = await painel('ini=xx&fim=<script>');
-    igual([p.f.ini, p.f.fim], [hoje, hoje], 'datas inválidas viram hoje');
-    p = await painel('situacao=qualquer&tamanho=7&ordem=__proto__');
-    igual([p.f.situacao, p.f.tamanho, p.f.ordem], ['incorreta', 50, ''], 'parâmetros inválidos ignorados');
-
-    // ---------------------------------------------------------------- planilha
-    r = await http(porta, '/api/exportar');
-    ok(/attachment; filename="remessas_rota_errada_/.test(r.headers.get('content-disposition')), 'planilha com nome');
-    const linhasCsv = r.corpo.replace(/^﻿/, '').trim().split('\r\n');
-    igual(linhasCsv.length, esperado.incorreta + 1, 'planilha só com os erros (+ cabeçalho)');
-    const bruto = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/exportar')).arrayBuffer());
-    ok(bruto[0] === 0xEF && bruto[1] === 0xBB && bruto[2] === 0xBF && /^Dia;ID de viagem;/.test(bruto.slice(3).toString('utf8')), 'planilha com BOM (acentos no Excel) e cabeçalho');
-    r = await http(porta, '/api/exportar?situacao=todas');
-    igual(r.corpo.trim().split('\r\n').length, 301, 'planilha com todas');
-
-    // ---------------------------------------------------------------- segunda busca: não baixa de novo
-    const antes = JSON.parse(JSON.stringify(jms.chamadas));
-    await http(porta, '/api/atualizar', {method: 'POST'});
-    e = await esperarBusca(porta);
-    ok(e.ultimo.ok, 'segunda busca ok');
-    igual(jms.chamadas.paginas.DKGX001 || 0, antes.paginas.DKGX001 || 0, 'viagem concluída não baixa de novo');
-    igual(jms.chamadas.bipes.DKGX001 || 0, antes.bipes.DKGX001 || 0, 'viagem concluída nem consulta o bipe');
-    ok((jms.chamadas.bipes.DKGX002 || 0) > (antes.bipes.DKGX002 || 0), 'viagem em trânsito confere o número de bipes');
-    igual(jms.chamadas.paginas.DKGX002 || 0, antes.paginas.DKGX002 || 0, 'em trânsito com o mesmo número de bipes não baixa de novo');
-    igual(jms.chamadas.gestaoRemessas, antes.gestaoRemessas, 'remessa já consultada não vai à Gestão de pedido de novo');
-
-    // ---------------------------------------------------------------- tabela de rotas trocada (sem ir ao JMS)
-    const consultasAntes = JSON.stringify(jms.chamadas);
-    const t = JSON.parse(fs.readFileSync(rotasArq, 'utf8'));
-    t.rotas.find(x => x.rota === 'SP BRE').primeiro.push('BAU');
-    t.rotas.find(x => x.rota === 'DC BAU-SP').primeiro = ['BAUX'];
-    fs.writeFileSync(rotasArq, JSON.stringify(t));
-    const futuro = new Date(Date.now() + 2000);
-    fs.utimesSync(rotasArq, futuro, futuro);
-    await esperar(5600);
-    p = await painel('rota=' + encodeURIComponent('SP BRE'));
-    igual(p.kpis.incorretas, 25, 'tabela nova: BAU passa a ser do SP BRE (só o GRU,404-06 fica errado)');
-    igual(JSON.stringify(jms.chamadas), consultasAntes, 'trocar a tabela não consulta o JMS');
-    fs.writeFileSync(rotasArq, '{ "rotas": [ quebrado');
-    const futuro2 = new Date(Date.now() + 4000);
-    fs.utimesSync(rotasArq, futuro2, futuro2);
-    await esperar(5600);
-    p = await painel('rota=' + encodeURIComponent('SP BRE'));
-    ok(/não é um JSON válido/.test(p.estado.rotas.erro) && /tabela anterior/.test(p.estado.rotas.erro), 'tabela quebrada: aviso e continua com a anterior');
-    igual(p.kpis.incorretas, 25, 'tabela quebrada não derruba o painel');
-
-    // ---------------------------------------------------------------- gravação: reinicia e continua igual
+    // ---------------------------------------------------------------- reinicia: tudo continua
     await parar(filho);
-    fs.copyFileSync(path.join(PASTA_APP, 'rotas.json'), rotasArq);
     filho = await subir(env, porta);
-    p = await painel('situacao=todas');
-    igual([p.kpis.incorretas, p.kpis.bipadas, p.kpis.situacoes.sem_segmento], [esperado.incorreta, 300, esperado.sem_segmento], 'depois de reiniciar, os números continuam');
-    ok(p.estado.ultimo === null || p.estado.ultimo === undefined, 'reiniciado: ainda sem busca nova');
-    // arquivo do dia corrompido não derruba
-    await parar(filho);
-    fs.writeFileSync(arquivoDia, '{"formato":1, quebrado');
-    filho = await subir(env, porta);
-    p = await painel('situacao=todas');
-    igual(p.kpis.bipadas, 0, 'arquivo corrompido: dia vazio (será buscado de novo)');
-    ok(fs.readdirSync(path.join(tmp, 'dados')).some(f => /com-erro/.test(f)), 'arquivo corrompido separado');
+    p = (await http(porta, '/api/painel?situacao=todas')).corpo;
+    igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios], [60 + 12 + 2 + 2, 20 + 6 + 1 + 2, 5], 'depois de reiniciar, os números continuam');
+    r = await conferir({viagem: 'DKGX301', rota: 'SP BRE', texto: R('888700', 3)});
+    igual(r.corpo.n, 7, 'o número dos envios continua depois de reiniciar');
+    await esperarEnvio(porta, hoje, 7);
 
     // ---------------------------------------------------------------- JMS bloqueou (página em vez de dados)
     jms.estado.modo = 'html';
-    await http(porta, '/api/atualizar', {method: 'POST'});
-    e = await esperarBusca(porta);
-    ok(!e.ultimo.ok && /página em vez de dados/.test(e.ultimo.msg) && /Acesso negado/.test(e.ultimo.msg), 'bloqueio: mensagem com o título da página');
-    ok(e.pausaAte > Date.now() + 14 * 60000, 'bloqueio: pausa de 15 min');
-    r = await http(porta, '/api/painel');
-    igual(r.status, 200, 'painel continua no ar com o JMS bloqueado');
-    const ch = jms.chamadas.lista;
-    await http(porta, '/api/atualizar', {method: 'POST'});
-    await esperar(600);
-    igual(jms.chamadas.lista, ch, 'em pausa, não consulta o JMS');
+    r = await conferir({viagem: 'DKGX302', rota: 'SP BRE', texto: R('888700', 4)});
+    ev = await esperarEnvio(porta, hoje, 8);
+    ok(ev.envio.estado === 'erro' && /página em vez de dados/.test(ev.envio.msg) && /Acesso negado/.test(ev.envio.msg), 'bloqueio: mensagem com o título da página');
+    ok(ev.estado.pausaAte > Date.now() + 14 * 60000, 'bloqueio: pausa de 15 min');
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=8', {method: 'POST', json: {}});
+    ev = await esperarEnvio(porta, hoje, 8);
+    ok(/depois das/.test(ev.envio.msg), 'em pausa, "Tentar de novo" avisa até quando');
+    igual((await http(porta, '/api/painel')).status, 200, 'painel no ar com o JMS bloqueado');
 
-    // ---------------------------------------------------------------- AuthToken vencido
+    // ---------------------------------------------------------------- AuthToken vencido; arquivo do dia corrompido
     await parar(filho);
     jms.estado.modo = 'normal';
     fs.writeFileSync(path.join(tmp, 'dados', 'authtoken.json'), JSON.stringify({authToken: 'VENCIDO-123456'}));
     filho = await subir(env, porta);
-    await http(porta, '/api/atualizar', {method: 'POST'});
-    e = await esperarBusca(porta);
-    ok(e.auth && /AuthToken novo/.test(e.authMsg), 'AuthToken vencido: aviso para trocar');
+    await esperarEnvio(porta, hoje, 8);
+    r = await conferir({viagem: 'DKGX303', rota: 'SP BRE', texto: R('888700', 5)});
+    ev = await esperarEnvio(porta, hoje, r.corpo.n);
+    ok(ev.envio.estado === 'erro' && /AuthToken novo/.test(ev.envio.msg) && ev.estado.auth, 'AuthToken vencido: envio guardado e aviso');
+    await parar(filho);
+    fs.writeFileSync(arquivoDia, '{"formato":2, quebrado');
+    filho = await subir(env, porta);
+    p = (await http(porta, '/api/painel?situacao=todas')).corpo;
+    igual(p.kpis.remessas, 0, 'arquivo corrompido: o dia fica vazio (sem derrubar o painel)');
+    ok(fs.readdirSync(path.join(tmp, 'dados')).some(f => /com-erro/.test(f)), 'arquivo corrompido separado');
+  } catch (e) {
+    if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
+    throw e;
   } finally {
     await parar(filho);
     jms.servidor.close();
@@ -422,6 +472,8 @@ async function testarApp() {
   const t0 = Date.now();
   testarRegras();
   console.log('Regras: ok (' + verificacoes + ' verificações)');
+  testarLeitura();
+  console.log('Leitura das remessas: ok (' + verificacoes + ' verificações)');
   await testarApp();
   console.log('TUDO CERTO: ' + verificacoes + ' verificações em ' + Math.round((Date.now() - t0) / 1000) + ' s.');
 })().catch(e => { console.error('FALHOU:', e && e.stack || e); process.exit(1); });

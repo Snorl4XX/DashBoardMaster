@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Remessas na rota errada SP GRU (Node.js) - porta 3900
+title Conferencia de remessas na rota errada SP GRU (Node.js) - porta 3900
 cd /d "%~dp0"
 rem Se a empresa usa proxy para sair na internet, apague o "rem" das duas linhas abaixo e troque o endereco do proxy:
 rem set HTTPS_PROXY=http://proxy.da.empresa:8080

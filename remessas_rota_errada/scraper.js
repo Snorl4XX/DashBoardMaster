@@ -1,30 +1,31 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * J&T · REMESSAS NA ROTA ERRADA · SP GRU — servidor, coletor do JMS e conferência (scraper.js)
- * =============================================================================================
- * Roda no computador (Node.js 22.13 ou mais novo, sem instalar nada). Abre o painel em http://localhost:3900.
+ * J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU — servidor, consulta ao JMS e conferência (scraper.js)
+ * ==========================================================================================================
+ * Roda no computador (Node.js 22.13 ou mais novo, sem instalar nada). Abre em http://localhost:3900.
  *
- * A cada 15 minutos (o dia de hoje; antes das 06h também o de ontem):
- *   1. VIAGENS que SAEM do SP GRU (30001) com partida planejada no dia, só Concluído：已完成 e Em Trânsito：在途:
- *        troncal     GET  /transportation/tmsShipment/page                 (Consulta de Viagens)
- *        secundária  POST /transportation/tmsBranchTrackingDetail/page     (Consulta de Viagens Secundárias)
- *      Rota do caminhão = Unidade de destino da viagem (endName), procurada na tabela de rotas (rotas.json).
- *   2. Em cada viagem com rota na tabela: a linha "SP GRU · Bipe de carregamento" (Info de carga e descarga) e as remessas
- *      desse bipe (Digitalização de carregamento), 100 por página. Viagem concluída e já baixada não volta ao JMS.
- *   3. O "3 Segmentos" de cada remessa na Gestão de pedido JMS de remessa (POST /networkmanagement/omsWaybill/
- *      shippingWaybillList, formulário com waybillNos), até 1.000 remessas por consulta. Cada remessa vai uma vez só.
- *      Só o 3 Segmentos, o horário da última operação e a base de entrega são guardados (nada de nome, endereço ou CPF).
- *   4. Conferência na tabela de rotas do SC:
+ * Cada ENVIO (lote de remessas):
+ *   1. A pessoa digita o ID de viagem, escolhe a rota desse ID (tabela de rotas do SC, rotas.json) e cola as remessas
+ *      (uma por linha, separadas por vírgula, ou as colunas copiadas do JMS com o cabeçalho) ou envia a planilha
+ *      (.xlsx, .csv, .txt). Com as colunas "Digitalizado por" e "Tempo de digitalização", já fica quem bipou e o turno.
+ *   2. O app consulta o "3 Segmentos" de cada remessa na Gestão de pedido JMS de remessa (POST /networkmanagement/
+ *      omsWaybill/shippingWaybillList, formulário com waybillNos), até 1.000 por consulta. Remessa já consultada não vai
+ *      de novo. Só o 3 Segmentos, o horário da última operação e a base de entrega são guardados (nada de nome ou CPF).
+ *   3. Confere na tabela de rotas do SC:
  *        1º segmento GRU, SP, SBN ou MOO → 1º e 2º segmento juntos (GRU,404-06 → F S-PENHA 03-SP);
  *        os outros → só o 1º (BAU,412-02,015 → BAU → DC BAU-SP);
  *        a rota que cita o 2º segmento vence a geral (SP,402-01 → DC TBT-SP; SP,397-00 → SP BRE).
- *      A remessa está CERTA quando a rota da tabela é a do caminhão (ou a Próxima parada do bipe). Senão: ROTA ERRADA.
+ *      A rota da tabela não é a do ID → ROTA ERRADA, com o destino correto e a doca.
+ *   4. Quem bipou: a coluna "Digitalizado por" da lista enviada; sem ela, o app procura as remessas erradas no
+ *      "Bipe de carregamento" do SP GRU desse ID no JMS (Info de carga e descarga › Digitalização de carregamento).
+ *   Tudo fica guardado (um arquivo por dia em dados/): histórico, filtros, gráficos (quem fez mais erros, turnos, rotas,
+ *   segmentos, IDs, destino correto), tabela e planilha.
  *
- * Erros: AuthToken vencido para a busca e avisa no painel (os números da última busca continuam); JMS bloqueou → pausa
- * de 15 min; erro numa viagem não para as outras; nenhuma falha derruba o painel.
+ * Erros: AuthToken vencido ou JMS fora → o envio fica guardado ("Aguardando consulta") e o painel avisa; "Tentar de novo"
+ * consulta depois. Nenhuma falha derruba o painel.
  *
- * Arquivos: config.json (criado na 1ª vez), rotas.json (tabela de rotas), dados/ (dias buscados, registro, AuthToken).
+ * Arquivos: config.json (criado na 1ª vez), rotas.json (tabela de rotas), dados/ (envios, registro, AuthToken).
  * Teste: node test/teste.js
  */
 
@@ -39,9 +40,10 @@ process.emitWarning = function (aviso, ...resto) {
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const zlib = require('zlib');
 const crypto = require('crypto');
 
-const VERSAO = (() => { try { return require('./package.json').version; } catch (e) { return '1.0.0'; } })();
+const VERSAO = (() => { try { return require('./package.json').version; } catch (e) { return '2.0.0'; } })();
 const PASTA = __dirname;
 const PASTA_DADOS = path.resolve(process.env.RRE_DADOS || path.join(PASTA, 'dados'));
 const ARQ_CONFIG = path.resolve(process.env.RRE_CONFIG || path.join(PASTA, 'config.json'));
@@ -50,42 +52,54 @@ const JMS_URL = String(process.env.RRE_JMS_URL || 'https://gw.jtjms-br.com').rep
 
 // ===================================================================================================== configuração
 const PADRAO = {
+  versaoConfig: 2,
   porta: 3900,                 // livre: DashMaster 3000, Sorter 3100/3500, Pesquisa 3200, Expedição 3300, Lotes 3400, Monitor 3600, Pátio 3700, Rota Certa 3800
   escutar: '0.0.0.0',          // '127.0.0.1' = só este computador
-  minutos: 15,                 // busca automática do dia de hoje
-  codigoBase: '30001',         // PDD de saída (a nossa base)
+  codigoBase: '30001',         // a nossa base (bipe de carregamento do SP GRU)
   nomeBase: 'SP GRU',
-  consultasPorSegundo: 4,      // ritmo máximo das consultas ao JMS, somando todas
-  viagensAoMesmoTempo: 3,
+  consultasPorSegundo: 4,      // ritmo máximo das consultas ao JMS
   remessasPorConsulta: 1000,   // Gestão de pedido: o JMS aceita até 1.000 por consulta
   segundosEntreConsultas: 1,   // pausa entre as consultas da Gestão de pedido
-  diasGuardados: 10,           // dias que ficam na pasta dados
-  maxDiasPeriodo: 7,           // período máximo do filtro de datas
-  status: {concluido: [4], emTransito: [3]}, // códigos do Status da tarefa no JMS (shipmentState)
+  buscarLogin: true,           // sem "Digitalizado por" na lista: procura quem bipou no bipe de carregamento do ID no JMS
+  maxRemessasPorEnvio: 60000,
+  diasGuardados: 90,           // dias de envios que ficam na pasta dados
+  maxDiasPeriodo: 31,          // período máximo do filtro de datas
   senha: '',                   // vazio = sem senha (quem abre pelo próprio computador nunca precisa de senha)
   dashmaster: ''               // pasta do DashMaster para usar o mesmo AuthToken (vazio = procura em C:\dashmaster; "nao" = não usar)
 };
 const LIMITES = {
-  porta: [1, 65535], minutos: [5, 240], consultasPorSegundo: [0.2, 20], viagensAoMesmoTempo: [1, 8], remessasPorConsulta: [50, 1000],
-  segundosEntreConsultas: [0, 60], diasGuardados: [1, 60], maxDiasPeriodo: [1, 31]
+  porta: [1, 65535], consultasPorSegundo: [0.2, 20], remessasPorConsulta: [50, 1000], segundosEntreConsultas: [0, 60],
+  maxRemessasPorEnvio: [100, 200000], diasGuardados: [1, 730], maxDiasPeriodo: [1, 92]
 };
 const AVISOS_CONFIG = [];
 
 function lerConfig() {
-  let lido = {};
+  let lido = {}, existia = false;
   if (fs.existsSync(ARQ_CONFIG)) {
+    existia = true;
     try {
       lido = JSON.parse(fs.readFileSync(ARQ_CONFIG, 'utf8').replace(/^\uFEFF/, ''));
       if (!lido || typeof lido !== 'object' || Array.isArray(lido)) throw new Error('o arquivo não é um objeto { }');
     } catch (e) {
       AVISOS_CONFIG.push('config.json com erro (' + e.message + '): usando o padrão. Corrija o arquivo e abra o app de novo.');
-      lido = {};
+      lido = null;
     }
-  } else {
-    try { fs.writeFileSync(ARQ_CONFIG, JSON.stringify(PADRAO, null, 2) + '\n'); } catch (e) { AVISOS_CONFIG.push('Não consegui criar o config.json: ' + e.message); }
   }
   const cfg = Object.assign({}, PADRAO);
-  Object.keys(PADRAO).forEach(k => { if (lido[k] !== undefined && lido[k] !== null) cfg[k] = lido[k]; });
+  if (lido) {
+    // config.json da versão 1 (busca automática): os dias guardados e o período passam para os da conferência por envio.
+    if (lido.versaoConfig !== 2) {
+      ['minutos', 'viagensAoMesmoTempo', 'status'].forEach(k => { delete lido[k]; });
+      lido.diasGuardados = Math.max(Number(lido.diasGuardados) || 0, PADRAO.diasGuardados);
+      lido.maxDiasPeriodo = Math.max(Number(lido.maxDiasPeriodo) || 0, PADRAO.maxDiasPeriodo);
+      lido.versaoConfig = 2;
+      const novo = Object.assign({}, PADRAO, lido);
+      try { fs.writeFileSync(ARQ_CONFIG, JSON.stringify(novo, null, 2) + '\n'); } catch (e) { AVISOS_CONFIG.push('Não consegui atualizar o config.json: ' + e.message); }
+    }
+    Object.keys(PADRAO).forEach(k => { if (lido[k] !== undefined && lido[k] !== null) cfg[k] = lido[k]; });
+  } else if (!existia) {
+    try { fs.writeFileSync(ARQ_CONFIG, JSON.stringify(PADRAO, null, 2) + '\n'); } catch (e) { AVISOS_CONFIG.push('Não consegui criar o config.json: ' + e.message); }
+  }
   Object.keys(LIMITES).forEach(k => {
     const n = Number(cfg[k]), [min, max] = LIMITES[k];
     if (!Number.isFinite(n) || n < min || n > max) {
@@ -94,21 +108,11 @@ function lerConfig() {
     } else cfg[k] = n;
   });
   ['codigoBase', 'nomeBase', 'senha', 'dashmaster', 'escutar'].forEach(k => { cfg[k] = String(cfg[k] === undefined || cfg[k] === null ? '' : cfg[k]).trim(); });
+  cfg.buscarLogin = !(cfg.buscarLogin === false || /^(nao|não|false|0|off)$/i.test(String(cfg.buscarLogin)));
   if (!cfg.codigoBase) cfg.codigoBase = PADRAO.codigoBase;
   if (!cfg.escutar) cfg.escutar = PADRAO.escutar;
   if (process.env.RRE_PORTA) cfg.porta = Number(process.env.RRE_PORTA);
-  cfg.statusCodigos = codigosStatus(cfg.status);
   return cfg;
-}
-/** {concluido: [4], emTransito: [3]} → {concluido: Set('4'), em_transito: Set('3')} */
-function codigosStatus(c) {
-  const o = c && typeof c === 'object' ? c : {};
-  const lista = (v, padrao) => new Set([].concat(v === undefined || v === null ? padrao : v).map(x => String(x).trim()).filter(Boolean));
-  return {concluido: lista(o.concluido, PADRAO.status.concluido), em_transito: lista(o.emTransito !== undefined ? o.emTransito : o.em_transito, PADRAO.status.emTransito)};
-}
-function statusDe(estado, codigos) {
-  const e = estado === null || estado === undefined ? '' : String(estado).trim();
-  return codigos.concluido.has(e) ? 'concluido' : codigos.em_transito.has(e) ? 'em_transito' : '';
 }
 
 // ===================================================================================================== registro
@@ -309,6 +313,223 @@ function conferir(R, caminhao, seg) {
   return {st: certa ? 'correta' : 'incorreta', s1: cod.s1, s2: cod.s2, sk: r.chave, corretas: r.idx, det: ''};
 }
 
+// ===================================================================================================== remessas enviadas (texto ou planilha)
+/** Número de pedido JMS: até 4 letras + 8 a 20 algarismos (+ "-001" do volume). */
+const REMESSA_RE = /^[A-Z]{0,4}\d{8,20}(?:-\d{1,4})?$/;
+/** "8,88003E+14": o Excel cortou o número (a remessa se perdeu). */
+const CIENTIFICA_RE = /^\d[.,]\d+E\+?\d+$/i;
+function celula(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return Number.isInteger(v) && Math.abs(v) < 1e21 ? v.toFixed(0) : String(v);
+  return String(v).replace(/[​-‍﻿ ]/g, ' ').trim();
+}
+function limparRemessa(v) { return celula(v).toUpperCase().replace(/\s+/g, '').replace(/^['"]+|['"]+$/g, ''); }
+function ehRemessa(v) { return REMESSA_RE.test(limparRemessa(v)); }
+const normCab = v => semAcento(v).toUpperCase().replace(/\s+/g, ' ').trim();
+/** Data do Excel (dias desde 1900) → "AAAA-MM-DD HH:MM:SS". */
+function dataExcel(n) { return new Date(Math.round((n - 25569) * 86400000)).toISOString().replace('T', ' ').slice(0, 19); }
+/** "13/11/2026 03:24:47", "2026-11-13 03:24:47.0" ou número do Excel → "2026-11-13 03:24:47" ('' se não for data). */
+function horarioNorm(v) {
+  if (typeof v === 'number' && v > 20000 && v < 80000) return dataExcel(v);
+  const s = celula(v);
+  let m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4].padStart(2, '0') + ':' + m[5] + ':' + (m[6] || '00');
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') + ' ' + m[4].padStart(2, '0') + ':' + m[5] + ':' + (m[6] || '00');
+  return '';
+}
+/** Colunas reconhecidas pelo cabeçalho (sem acento, maiúsculas). A ordem importa: "Tempo de digitalização" antes de "Digitalizado por". */
+const CAMPOS = [
+  ['horario', /TEMPO DE DIGITALIZ|HORA DO BIPE|DATA DE DIGITALIZ|SCAN ?TIME|扫描时间/],
+  ['login', /DIGITALIZADO POR|LOGIN|OPERADOR|SCAN ?USER|扫描人/],
+  ['saca', /NUMERO DO LOTE|LOTE|SACA|PACKAGE ?CODE|包号/],
+  ['destino', /UNIDADE DE DESTINO|BASE (DE )?DESTINO|DEST ?SITE|目的网点/],
+  ['proxima', /PROXIMA PARADA|NEXT ?STATION|下一站/],
+  ['viagem', /ID DE VIAGEM|NUMERO DA TAREFA|NUMERO DO ID|VIAGEM|SHIPMENT|车次/],
+  ['remessa', /PEDIDO|REMESSA|WAYBILL|BILL ?CODE|运单|AWB|RASTREIO/]
+];
+/** Linha de cabeçalho → {campo: coluna} (precisa da coluna das remessas) | null */
+function cabecalho(linha) {
+  const out = {};
+  (linha || []).forEach((c, i) => {
+    const n = normCab(celula(c));
+    if (!n || ehRemessa(n)) return;
+    const k = CAMPOS.find(x => !(x[0] in out) && x[1].test(n));
+    if (k) out[k[0]] = i;
+  });
+  return 'remessa' in out ? out : null;
+}
+/** Remessas válidas, sem repetir. → {itens: [{remessa, horario, login, saca, destino, proxima, viagem}], colunas, repetidas, ignoradas, cientificas} */
+function montarItens(linhas, colunas) {
+  const vistos = new Set(), itens = [];
+  let repetidas = 0, ignoradas = 0, cientificas = 0;
+  linhas.forEach(l => {
+    const w = limparRemessa(l.remessa);
+    if (!w) return;
+    if (!REMESSA_RE.test(w)) {
+      if (CIENTIFICA_RE.test(w)) cientificas++;
+      else if (/\d{4}/.test(w)) ignoradas++; // texto sem números (cabeçalho, nome) não conta
+      return;
+    }
+    const r = remessaBase(w);
+    if (vistos.has(r)) { repetidas++; return; }
+    vistos.add(r);
+    const t = (v, n) => { const c = celula(v); return /^-+$/.test(c) ? '' : c.slice(0, n); }; // "--" do JMS = vazio
+    itens.push({remessa: r, horario: horarioNorm(l.horario), login: t(l.login, 80), saca: t(l.saca, 40), destino: t(l.destino, 60), proxima: t(l.proxima, 60),
+      viagem: t(l.viagem, 40).toUpperCase()});
+  });
+  return {itens, colunas: colunas.filter(k => itens.some(i => i[k])), repetidas, ignoradas, cientificas};
+}
+/** Tabela (linhas de células): com cabeçalho, as colunas reconhecidas; sem, a coluna com mais remessas diferentes. */
+function lerTabela(linhas) {
+  let cab = null, ini = 0;
+  for (let i = 0; i < Math.min(10, linhas.length) && !cab; i++) { cab = cabecalho(linhas[i]); if (cab) ini = i + 1; }
+  if (!cab) {
+    // A coluna com mais remessas DIFERENTES (o ID de viagem repete em todas as linhas e também parece remessa).
+    const cont = [];
+    linhas.forEach(l => (l || []).forEach((c, i) => { if (ehRemessa(c)) (cont[i] = cont[i] || new Set()).add(limparRemessa(c)); }));
+    let melhor = 0;
+    cont.forEach((n, i) => { if (n && n.size > (cont[melhor] ? cont[melhor].size : 0)) melhor = i; });
+    cab = {remessa: melhor};
+  }
+  const campos = Object.keys(cab);
+  return montarItens(linhas.slice(ini).map(l => {
+    const o = {};
+    campos.forEach(k => { o[k] = (l || [])[cab[k]]; });
+    return o;
+  }), campos.filter(k => k !== 'remessa'));
+}
+/** Texto colado: colunas de planilha (tab, ";" ou "," com cabeçalho) ou uma lista (linhas, vírgulas, espaços). */
+function lerTexto(textoColado) {
+  const txt = String(textoColado || '').replace(/^﻿/, '');
+  const linhas = txt.split(/\r?\n/).filter(l => l.trim());
+  if (!linhas.length) return montarItens([], []);
+  for (const sep of ['\t', ';', ',']) {
+    const tab = linhas.map(l => l.split(sep));
+    if (!tab.some(l => l.length > 1)) continue;
+    if (tab.slice(0, 10).some(l => cabecalho(l))) return lerTabela(tab);
+    if (sep === '\t' && tab.filter(l => l.length > 1).length > linhas.length / 2) return lerTabela(tab);
+  }
+  // "8,88003E+14" (número cortado pelo Excel em português) não é uma lista separada por vírgula.
+  return montarItens(txt.replace(/(\d),(\d+E\+?\d+)/gi, '$1.$2').split(/[\s,;|]+/).map(t => ({remessa: t})), []);
+}
+/** Arquivo enviado: .xlsx (a aba com mais remessas), .csv ou .txt. */
+function lerArquivo(buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw new Error('Arquivo vazio.');
+  if (buf[0] === 0xD0 && buf[1] === 0xCF) throw new Error('Planilha .xls antiga: salve como .xlsx (Excel: Salvar como › Pasta de Trabalho do Excel) ou copie e cole as remessas.');
+  if (buf[0] === 0x50 && buf[1] === 0x4B) {
+    let melhor = null;
+    lerXlsx(buf).forEach(aba => { const r = lerTabela(aba.linhas); if (!melhor || r.itens.length > melhor.itens.length) melhor = r; });
+    return melhor || montarItens([], []);
+  }
+  let txt = buf[0] === 0xFF && buf[1] === 0xFE ? buf.toString('utf16le') : buf.toString('utf8');
+  if (txt.indexOf('�') >= 0) txt = buf.toString('latin1');
+  return lerTexto(txt);
+}
+
+/** Arquivos de um ZIP pelo diretório central (aceita "data descriptor", do Excel e do WPS). → {nome: Buffer} */
+function unzip(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 22) throw new Error('Arquivo vazio ou que não é .xlsx.');
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) { if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; } }
+  if (eocd < 0) throw new Error('Este arquivo não é um .xlsx (salve a planilha como "Pasta de Trabalho do Excel").');
+  const total = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const out = {};
+  for (let n = 0; n < total; n++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('.xlsx danificado (diretório do ZIP).');
+    const metodo = buf.readUInt16LE(p + 10), tam = buf.readUInt32LE(p + 20), tamNome = buf.readUInt16LE(p + 28);
+    const tamExtra = buf.readUInt16LE(p + 30), tamComent = buf.readUInt16LE(p + 32), local = buf.readUInt32LE(p + 42);
+    const nome = buf.slice(p + 46, p + 46 + tamNome).toString('utf8');
+    if (local + 30 > buf.length) throw new Error('.xlsx danificado.');
+    const ini = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const cru = buf.slice(ini, ini + tam);
+    if (!/\/$/.test(nome)) out[nome] = metodo === 0 ? cru : metodo === 8 ? zlib.inflateRawSync(cru, {maxOutputLength: 400 * 1024 * 1024}) : null;
+    p += 46 + tamNome + tamExtra + tamComent;
+  }
+  return out;
+}
+function decodificar(s) {
+  return String(s).replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (m, e) =>
+    e === 'amp' ? '&' : e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'quot' ? '"' : e === 'apos' ? "'" :
+      String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
+}
+function textoDe(xml) {
+  let s = '';
+  xml.replace(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t(?:\s[^>]*)?\/>/g, (m, t) => { s += t === undefined ? '' : t; return m; });
+  return decodificar(s);
+}
+function numColuna(letras) { let n = 0; for (const ch of letras) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
+/** Tags com prefixo ("<x:sheet>") → sem prefixo ("<sheet>"), como as planilhas geradas por alguns sistemas. */
+function semPrefixo(xml) {
+  const s = xml === undefined || xml === null ? '' : String(xml);
+  return /<[A-Za-z_][\w.-]*:[A-Za-z]/.test(s.slice(0, 4000)) ? s.replace(/<(\/?)[A-Za-z_][\w.-]*:/g, '<$1') : s;
+}
+/** Abas do .xlsx → [{nome, linhas: [[valor, …], …]}] (texto ou número; célula vazia = ''). */
+function lerXlsx(buf) {
+  const arqs = unzip(buf);
+  ['xl/workbook.xml', 'xl/sharedStrings.xml'].forEach(k => { if (arqs[k]) arqs[k] = semPrefixo(arqs[k]); });
+  const wb = arqs['xl/workbook.xml'];
+  if (!wb) throw new Error('Este arquivo não é uma planilha do Excel (.xlsx).');
+  const rels = {};
+  String(arqs['xl/_rels/workbook.xml.rels'] || '').replace(/<Relationship\b([^>]*)\/?>/g, (m, a) => {
+    const id = /\bId="([^"]+)"/.exec(a), alvo = /\bTarget="([^"]+)"/.exec(a);
+    if (id && alvo) rels[id[1]] = alvo[1];
+    return m;
+  });
+  const compartilhados = [];
+  const ss = arqs['xl/sharedStrings.xml'];
+  if (ss) String(ss).replace(/<si>([\s\S]*?)<\/si>|<si\/>/g, (m, dentro) => { compartilhados.push(dentro === undefined ? '' : textoDe(dentro)); return m; });
+  const abas = [];
+  String(wb).replace(/<sheet\b([^>]*)\/?>/g, (m, a) => {
+    const nome = /\bname="([^"]*)"/.exec(a), rid = /\br:id="([^"]+)"/.exec(a) || /\bid="([^"]+)"/.exec(a);
+    let alvo = rid && rels[rid[1]] ? rels[rid[1]] : '';
+    alvo = alvo.replace(/^\/?xl\//, '').replace(/^\//, '');
+    abas.push({nome: nome ? decodificar(nome[1]) : 'Planilha', arquivo: alvo ? 'xl/' + alvo : ''});
+    return m;
+  });
+  return abas.map((s, i) => {
+    const xml = arqs[s.arquivo] || arqs['xl/worksheets/sheet' + (i + 1) + '.xml'];
+    return {nome: s.nome, linhas: xml ? lerAba(semPrefixo(xml.toString('utf8')), compartilhados) : []};
+  });
+}
+function lerAba(xml, compartilhados) {
+  const linhas = [];
+  const a = xml.indexOf('<sheetData'), b = xml.lastIndexOf('</sheetData>');
+  const dados = a >= 0 && b > a ? xml.slice(a, b) : '';
+  let pos = 0;
+  for (;;) {
+    const i = dados.indexOf('<c ', pos);
+    if (i < 0) break;
+    const j = dados.indexOf('>', i);
+    if (j < 0) break;
+    if (dados.charCodeAt(j - 1) === 47 /* "/" */) { pos = j + 1; continue; }
+    const k = dados.indexOf('</c>', j);
+    if (k < 0) break;
+    const atr = dados.slice(i + 3, j), dentro = dados.slice(j + 1, k);
+    pos = k + 4;
+    const ref = /\br="([A-Z]+)(\d+)"/.exec(atr);
+    if (!ref) continue;
+    const t = /\bt="([^"]+)"/.exec(atr), tipo = t ? t[1] : 'n';
+    let val;
+    if (tipo === 'inlineStr') val = textoDe(dentro);
+    else {
+      const v = /<v>([\s\S]*?)<\/v>/.exec(dentro);
+      if (!v) continue;
+      val = tipo === 's' ? (compartilhados[Number(v[1])] === undefined ? '' : compartilhados[Number(v[1])]) : tipo === 'n' ? Number(v[1]) : decodificar(v[1]);
+    }
+    if (val === '' || (typeof val === 'number' && !isFinite(val))) continue;
+    const linha = Number(ref[2]) - 1, col = numColuna(ref[1]) - 1;
+    if (linha > 300000 || col > 200) continue;
+    while (linhas.length <= linha) linhas.push([]);
+    const l = linhas[linha];
+    while (l.length < col) l.push('');
+    l[col] = val;
+  }
+  while (linhas.length && !linhas[linhas.length - 1].some(v => v !== '')) linhas.pop();
+  return linhas;
+}
+
 // ===================================================================================================== JMS
 const AUTH_RE = /token|登录|登陆|login|expired|expirad|过期|失效|会话|session|sess[aã]o|unauthori|未授权|认证/i;
 const ROUTENAME = {
@@ -450,16 +671,6 @@ class Jms {
     }
     return null;
   }
-  /** Uma página das viagens do dia que saem da base. */
-  async viagens(linha, dia, codigoBase, pagina, tamanho) {
-    const ini = dia + ' 00:00:00', fim = dia + ' 23:59:59';
-    const json = linha === 'troncal'
-      ? await this.pedir('troncal', '/transportation/tmsShipment/page?' + q({current: pagina, size: tamanho, startCode: codigoBase,
-        startDateTime: ini, endDateTime: fim, searchType: 'manage'}))
-      : await this.pedir('secundaria', '/transportation/tmsBranchTrackingDetail/page', {json: {current: pagina, size: tamanho,
-        startDepartureTime: ini, endDepartureTime: fim, startCode: codigoBase, countryId: '1'}});
-    return paginaJms(json);
-  }
   /** Info de carga e descarga da viagem. → [{loadingTypeName, scanNetworkCode, scanWaybillNum, …}] */
   async registros(linha, id) {
     const json = await this.pedir(linha, PASTA_BIPES[linha] + '/loading/scan/list?' + q({shipmentNo: id}));
@@ -500,8 +711,9 @@ class Jms {
 
 // ===================================================================================================== dados (um arquivo por dia)
 /**
- * Dia na memória: {dia, versao, viagens: Map(id → viagem), linhas: Map(id → [remessa]), seg: Map(remessa → {c, o, e, t, f, n}),
- * coleta: {inicio, fim, ok, msg, completo}}. No disco, os textos que se repetem (lote, parada, login…) vão num dicionário.
+ * Dia na memória: {dia, versao, viagens: Map(ID → viagem {id, rota, linha, bipe}), envios: [envio], linhas: Map(ID → Map(remessa → linha)),
+ * seg: Map(remessa → {c, o, e, t, f, n})}. No disco (dados/envios-AAAA-MM-DD.json), os textos repetidos (login, saca…) vão num dicionário.
+ * O dia é o dia em que o envio foi feito (horário de Brasília).
  */
 class Armazem {
   constructor(pasta) {
@@ -518,13 +730,18 @@ class Armazem {
     this.mem[k] = v;
     try { gravarAtomico(this.memoriaArq, JSON.stringify(this.mem, null, 2)); } catch (e) { log('aviso', 'Não consegui gravar memoria.json: ' + e.message); }
   }
-  arquivo(dia) { return path.join(this.pasta, 'dia-' + dia + '.json'); }
+  /** Número do próximo envio (sobe sempre, mesmo trocando de dia). */
+  proximoEnvio() {
+    const n = (Number(this.get('ultimoEnvio')) || 0) + 1;
+    this.set('ultimoEnvio', n);
+    return n;
+  }
+  arquivo(dia) { return path.join(this.pasta, 'envios-' + dia + '.json'); }
   existe(dia) { return this.dias.has(dia) || fs.existsSync(this.arquivo(dia)); }
   novo(dia) {
-    return {dia, versao: 1, viagens: new Map(), linhas: new Map(), seg: new Map(), coleta: {inicio: 0, fim: 0, ok: false, okEm: 0, msg: '', completo: false},
-      textos: new Map(), sujo: false, usadoEm: Date.now(), confChave: ''};
+    return {dia, versao: 1, viagens: new Map(), envios: [], linhas: new Map(), seg: new Map(), textos: new Map(), sujo: false, usadoEm: Date.now(), confChave: ''};
   }
-  /** Texto único na memória (o mesmo login em 20 mil remessas ocupa uma vez só). */
+  /** Texto único na memória (o mesmo login em mil remessas ocupa uma vez só). */
   unico(d, s) {
     const t = texto(s);
     const x = d.textos.get(t);
@@ -546,25 +763,29 @@ class Armazem {
     const arq = this.arquivo(dia), d = this.novo(dia);
     try {
       const o = JSON.parse(fs.readFileSync(arq, 'utf8'));
-      if (!o || o.formato !== 1 || o.dia !== dia) throw new Error('formato desconhecido');
+      if (!o || o.formato !== 2 || o.dia !== dia) throw new Error('formato desconhecido');
       const dic = Array.isArray(o.dic) ? o.dic.map(s => this.unico(d, s)) : [];
       const de = i => (typeof i === 'number' && dic[i] !== undefined ? dic[i] : '');
-      (o.viagens || []).forEach(v => { if (v && v.id) d.viagens.set(v.id, novaViagem(v)); });
+      (o.viagens || []).forEach(v => { if (v && v.id) d.viagens.set(texto(v.id), novaViagem(v)); });
+      d.envios = (o.envios || []).filter(e => e && Number(e.n) > 0).map(novoEnvio);
       Object.keys(o.linhas || {}).forEach(id => {
         const v = d.viagens.get(id);
         if (!v || !Array.isArray(o.linhas[id])) return;
-        d.linhas.set(id, o.linhas[id].filter(Array.isArray).map(a => novaRemessa(v, {r: texto(a[0]), h: texto(a[1]), b: Number(a[2]) || 1,
-          lo: de(a[3]), px: de(a[4]), dr: de(a[5]), mu: de(a[6]), lg: de(a[7])})));
+        const m = new Map();
+        o.linhas[id].filter(Array.isArray).forEach(a => {
+          const r = texto(a[0]);
+          if (r) m.set(r, novaLinha(v, {r, h: texto(a[1]), lg: de(a[2]), lo: de(a[3]), px: de(a[4]), dr: de(a[5]), en: Number(a[6]) || 0, ol: texto(a[7])}));
+        });
+        d.linhas.set(id, m);
       });
       Object.keys(o.seg || {}).forEach(r => {
         const a = o.seg[r];
         if (Array.isArray(a)) d.seg.set(r, {c: this.unico(d, a[0]), o: texto(a[1]), e: this.unico(d, a[2]), t: Number(a[3]) || 0, f: texto(a[4]), n: Number(a[5]) || 0});
       });
-      if (o.coleta && typeof o.coleta === 'object') Object.assign(d.coleta, o.coleta);
     } catch (e) {
       const ruim = arq + '.com-erro-' + Date.now();
       try { fs.renameSync(arq, ruim); } catch (e2) { /* fica */ }
-      log('erro', 'O arquivo do dia ' + dia + ' estava com erro (' + e.message + ') e foi separado (' + path.basename(ruim) + '). O dia será buscado de novo.');
+      log('erro', 'O arquivo dos envios de ' + dia + ' estava com erro (' + e.message + ') e foi separado (' + path.basename(ruim) + ').');
       return this.novo(dia);
     }
     return d;
@@ -577,29 +798,32 @@ class Armazem {
       if (n === undefined) { n = dic.length; dic.push(t); idx.set(t, n); }
       return n;
     };
-    const viagens = Array.from(d.viagens.values()).map(v => ({id: v.id, linha: v.linha, nome: v.nome, destino: v.destino, estado: v.estado, prevista: v.prevista,
-      partida: v.partida, placa: v.placa, n: v.n, baixados: v.baixados, estadoBaixado: v.estadoBaixado, erro: v.erro, baixadoEm: v.baixadoEm}));
+    const viagens = Array.from(d.viagens.values()).map(v => ({id: v.id, rota: v.rota, linha: v.linha, criadoEm: v.criadoEm, atualizadoEm: v.atualizadoEm, bipe: v.bipe}));
     const linhas = {};
-    d.linhas.forEach((lista, id) => { linhas[id] = lista.map(x => [x.r, x.h, x.b, i(x.lo), i(x.px), i(x.dr), i(x.mu), i(x.lg)]); });
+    d.linhas.forEach((m, id) => { linhas[id] = Array.from(m.values()).map(x => [x.r, x.h, i(x.lg), i(x.lo), i(x.px), i(x.dr), x.en, x.ol]); });
     const seg = {};
     d.seg.forEach((s, r) => { seg[r] = [s.c, s.o, s.e, s.t, s.f, s.n]; });
-    return JSON.stringify({formato: 1, dia: d.dia, salvoEm: agoraTexto(), coleta: d.coleta, viagens, dic, linhas, seg});
+    const envios = d.envios.map(e => ({n: e.n, quando: e.quando, quandoTexto: e.quandoTexto, viagem: e.viagem, rota: e.rota, rotaAnterior: e.rotaAnterior,
+      lidas: e.lidas, novas: e.novas, jaConferidas: e.jaConferidas, repetidas: e.repetidas, ignoradas: e.ignoradas, cientificas: e.cientificas,
+      colunas: e.colunas, origem: e.origem, arquivo: e.arquivo, estado: e.estado, msg: e.msg, avisos: e.avisos}));
+    return JSON.stringify({formato: 2, dia: d.dia, salvoEm: agoraTexto(), viagens, envios, dic, linhas, seg});
   }
   salvar(dia) {
     const d = this.dias.get(dia);
-    if (!d || !d.sujo) return;
+    if (!d || !d.sujo) return true;
     try {
       gravarAtomico(this.arquivo(dia), this.serializar(d));
       d.sujo = false;
-    } catch (e) { log('erro', 'Não consegui gravar o dia ' + dia + ': ' + e.message + ' (tento de novo daqui a pouco).'); }
+      return true;
+    } catch (e) { log('erro', 'Não consegui gravar os envios de ' + dia + ': ' + e.message + ' (tento de novo daqui a pouco).'); return false; }
   }
-  /** Mudou algo no dia: versão nova (painel confere de novo) e gravação em até 15 s. */
+  /** Mudou algo no dia: versão nova (o painel confere de novo) e gravação em até 5 s. */
   marcar(d) {
     d.versao++;
     d.sujo = true;
     this.versaoGeral++;
     if (!this.timers.has(d.dia)) {
-      const t = setTimeout(() => { this.timers.delete(d.dia); this.salvar(d.dia); }, 15000);
+      const t = setTimeout(() => { this.timers.delete(d.dia); this.salvar(d.dia); }, 5000);
       if (t.unref) t.unref();
       this.timers.set(d.dia, t);
     }
@@ -617,12 +841,12 @@ class Armazem {
       this.dias.delete(dia);
     });
   }
-  /** Apaga os arquivos dos dias antes de "primeiro". */
+  /** Apaga os arquivos dos dias antes de "primeiro" (inclusive os "dia-…" da versão 1, de busca automática). */
   limpar(primeiro) {
     let apagados = 0;
     try {
       fs.readdirSync(this.pasta).forEach(f => {
-        const m = /^dia-(\d{4}-\d{2}-\d{2})\.json(\.com-erro-\d+)?$/.exec(f);
+        const m = /^(?:envios|dia)-(\d{4}-\d{2}-\d{2})\.json(\.com-erro-\d+)?$/.exec(f);
         if (m && m[1] < primeiro) {
           try { fs.unlinkSync(path.join(this.pasta, f)); apagados++; this.dias.delete(m[1]); } catch (e) { /* em uso: fica para a próxima */ }
         }
@@ -631,7 +855,7 @@ class Armazem {
     if (apagados) log('info', apagados + ' arquivo(s) de dias antigos apagado(s) (guarda os últimos dias do config.json).');
   }
   diasGravados() {
-    try { return fs.readdirSync(this.pasta).map(f => /^dia-(\d{4}-\d{2}-\d{2})\.json$/.exec(f)).filter(Boolean).map(m => m[1]).sort(); }
+    try { return fs.readdirSync(this.pasta).map(f => /^envios-(\d{4}-\d{2}-\d{2})\.json$/.exec(f)).filter(Boolean).map(m => m[1]).sort(); }
     catch (e) { return []; }
   }
 }
@@ -642,210 +866,222 @@ function gravarAtomico(arq, conteudo) {
   catch (e) { fs.copyFileSync(tmp, arq); try { fs.unlinkSync(tmp); } catch (e2) { /* fica */ } }
 }
 function novaViagem(v) {
-  return {id: texto(v.id), linha: v.linha === 'secundaria' ? 'secundaria' : 'troncal', nome: texto(v.nome), destino: texto(v.destino), estado: texto(v.estado),
-    prevista: texto(v.prevista), partida: texto(v.partida), placa: texto(v.placa), n: Number.isFinite(Number(v.n)) ? Number(v.n) : -1,
-    baixados: Number.isFinite(Number(v.baixados)) ? Number(v.baixados) : -1, estadoBaixado: texto(v.estadoBaixado), erro: texto(v.erro),
-    baixadoEm: Number(v.baixadoEm) || 0, rotaIdx: [], rotaNome: '', doca: ''};
+  return {id: texto(v.id), rota: texto(v.rota), linha: texto(v.linha), criadoEm: Number(v.criadoEm) || Date.now(), atualizadoEm: Number(v.atualizadoEm) || Date.now(),
+    bipe: v.bipe && typeof v.bipe === 'object' ? {ok: !!v.bipe.ok, msg: texto(v.bipe.msg), em: Number(v.bipe.em) || 0, n: Number(v.bipe.n) || 0} : null,
+    rotaIdx: [], rotaNome: '', doca: '', lt: ''};
 }
-/** Uma remessa do bipe de carregamento (todas com as mesmas propriedades: a conferência preenche as de baixo). */
-function novaRemessa(v, x) {
-  return {v, r: x.r, h: x.h, b: x.b || 1, lo: x.lo || '', px: x.px || '', dr: x.dr || '', mu: x.mu || '', lg: x.lg || '',
-    tu: '', hr: -1, c: '', s1: '', s2: '', sk: '', st: '', dc: '', dcd: '', det: '', e: '', o: '', rn: ''};
+function novoEnvio(e) {
+  const num = k => Math.max(0, Number(e[k]) || 0);
+  return {n: Number(e.n), quando: Number(e.quando) || 0, quandoTexto: texto(e.quandoTexto), viagem: texto(e.viagem), rota: texto(e.rota),
+    rotaAnterior: texto(e.rotaAnterior), lidas: num('lidas'), novas: num('novas'), jaConferidas: num('jaConferidas'), repetidas: num('repetidas'),
+    ignoradas: num('ignoradas'), cientificas: num('cientificas'), colunas: Array.isArray(e.colunas) ? e.colunas.map(texto) : [], origem: texto(e.origem),
+    arquivo: texto(e.arquivo), estado: ['aguardando', 'consultando', 'pronto', 'erro'].indexOf(e.estado) >= 0 ? e.estado : 'aguardando',
+    msg: texto(e.msg), avisos: Array.isArray(e.avisos) ? e.avisos.map(texto).slice(0, 20) : []};
 }
-
-// ===================================================================================================== coletor
-async function emParalelo(itens, n, fn) {
-  let i = 0, erro = null;
-  const trabalhador = async () => {
-    while (!erro && i < itens.length) {
-      const k = i++;
-      try { await fn(itens[k]); } catch (e) { erro = erro || e; }
-    }
-  };
-  await Promise.all(Array.from({length: Math.max(1, Math.min(n, itens.length))}, trabalhador));
-  if (erro) throw erro;
+/** Uma remessa enviada (todas com as mesmas propriedades: a conferência preenche as de baixo). */
+function novaLinha(v, x) {
+  return {v, r: x.r, h: x.h || '', lg: x.lg || '', lo: x.lo || '', px: x.px || '', dr: x.dr || '', en: x.en || 0, ol: x.ol || '',
+    tu: '', tf: '', hr: -1, eq: 0, c: '', s1: '', s2: '', sk: '', st: '', dc: '', dcd: '', det: '', e: '', o: '', rn: ''};
 }
 
-class Coletor {
+// ===================================================================================================== conferência (fila de envios)
+const NAO_INFORMADO = 'Não informado';
+
+class Conferente {
   constructor(o) {
     this.jms = o.jms;
     this.armazem = o.armazem;
     this.cfg = o.cfg;
     this.temToken = o.temToken;
-    this.estado = {rodando: false, etapa: 'Ainda não buscou.', progresso: null, inicio: 0, dia: '', ultimo: null, auth: false, authMsg: '',
-      pausaAte: 0, erros: [], fila: [], proxima: 0, alerta: ''};
+    this.estado = {rodando: false, etapa: 'Pronto para conferir.', progresso: null, envio: null, ultimo: null, auth: false, authMsg: '', pausaAte: 0, fila: []};
     this.fila = [];
     this.laco = null;
+    this.bipes = new Map();
   }
-  /** Põe dias na fila. → promessa que termina quando a fila esvaziar. */
-  pedir(dias, opcoes) {
-    const o = opcoes || {};
-    dias.forEach(dia => {
-      const ja = this.fila.find(x => x.dia === dia);
-      if (ja) { ja.forcar = ja.forcar || !!o.forcar; return; }
-      this.fila.push({dia, forcar: !!o.forcar, motivo: o.motivo || ''});
-    });
-    this.estado.fila = this.fila.map(x => x.dia);
+  /** Põe o envio na fila. → promessa que termina quando a fila esvaziar. */
+  pedir(dia, n) {
+    if (!this.fila.some(x => x.dia === dia && x.n === n) && !(this.estado.envio && this.estado.envio.dia === dia && this.estado.envio.n === n)) this.fila.push({dia, n});
+    this.estado.fila = this.fila.map(x => x.n);
     if (!this.laco) {
       this.laco = (async () => {
         try {
           while (this.fila.length) {
             const item = this.fila.shift();
-            this.estado.fila = this.fila.map(x => x.dia);
-            await this.executar(item);
+            this.estado.fila = this.fila.map(x => x.n);
+            try { await this.executar(item); } catch (e) { log('erro', 'Envio ' + item.n + ': ' + (e && e.stack || e)); }
           }
         } finally { this.laco = null; this.estado.fila = []; }
       })();
     }
     return this.laco;
   }
-  fechado(dia) {
-    const hoje = hojeSp(), ontem = somaDias(hoje, -1);
-    return dia < ontem || (dia === ontem && horaSp() >= 6);
-  }
+  emAndamento(dia, n) { return !!(this.estado.envio && this.estado.envio.dia === dia && this.estado.envio.n === n); }
   async executar(item) {
-    const e = this.estado, cfg = this.cfg, dia = item.dia;
+    const e = this.estado, a = this.armazem, d = a.pegar(item.dia, false);
+    const env = d && d.envios.find(x => x.n === item.n);
+    if (!env) return;
+    const v = d.viagens.get(env.viagem);
+    if (!v) { Object.assign(env, {estado: 'erro', msg: 'O ID de viagem do envio não foi encontrado.'}); a.marcar(d); return; }
     if (e.pausaAte > Date.now()) {
-      e.etapa = 'Pausado até ' + agoraTexto(e.pausaAte).slice(11, 16) + ' (o JMS bloqueou as consultas).';
+      Object.assign(env, {estado: 'erro', msg: 'O JMS bloqueou as consultas (muitas seguidas): clique em "Tentar de novo" depois das ' + agoraTexto(e.pausaAte).slice(11, 16) + '.'});
+      a.marcar(d);
       return;
     }
     if (!this.temToken()) {
-      Object.assign(e, {auth: true, authMsg: 'Falta o AuthToken do JMS: cole em Configurações (ou cadastre no DashMaster deste computador).', etapa: 'Sem AuthToken.'});
+      const m = 'Falta o AuthToken do JMS: cole em Configurações (ou cadastre no DashMaster deste computador). O envio está guardado e é conferido assim que o AuthToken entrar.';
+      Object.assign(env, {estado: 'erro', msg: m});
+      Object.assign(e, {auth: true, authMsg: m});
+      a.marcar(d);
       return;
     }
-    const d = this.armazem.pegar(dia, true);
-    if (!item.forcar && d.coleta.completo && this.fechado(dia)) return;
-    Object.assign(e, {rodando: true, inicio: Date.now(), dia, etapa: 'Começando ' + dia + '…', progresso: null, erros: []});
+    Object.assign(e, {rodando: true, envio: {dia: item.dia, n: item.n}, etapa: 'Envio ' + item.n + ' · começando…', progresso: null});
+    Object.assign(env, {estado: 'consultando', msg: ''});
+    env.avisos = env.avisos.filter(x => !/^Quem bipou/.test(x));
+    a.marcar(d);
     this.jms.novaRodada();
+    let ok = true, msg = '';
     const t0 = Date.now(), c0 = this.jms.consultas;
-    let ok = true, msg = '', baixadas = 0, novas = 0;
     try {
-      const R = rotas();
-      if (!R) throw new Error(ROTAS.erro || 'Sem tabela de rotas.');
-      const listadas = [];
-      for (const linha of ['troncal', 'secundaria']) listadas.push(...await this.listar(d, linha, R));
-      // Viagem que saiu da lista (cancelada, ou mudou de dia): sai do painel.
-      const ids = new Set(listadas.map(v => v.id));
-      let mudou = false;
-      d.viagens.forEach((v, id) => { if (!ids.has(id)) { d.viagens.delete(id); d.linhas.delete(id); mudou = true; } });
-      if (mudou) this.armazem.marcar(d);
-      const comRota = listadas.filter(v => rotaPorNome(R, v.destino) >= 0);
-      let feitas = 0;
-      e.progresso = {feito: 0, total: comRota.length, texto: 'viagens'};
-      await emParalelo(comRota, cfg.viagensAoMesmoTempo, async v => {
-        try {
-          const n = await this.baixarViagem(d, v);
-          if (n >= 0) { baixadas++; novas += n; }
-        } catch (err) {
-          if (err.auth || err.bloqueio) throw err;
-          const m = String(err && err.message || err);
-          v.erro = m.slice(0, 300);
-          this.armazem.marcar(d);
-          if (e.erros.length < 30) e.erros.push(v.id + ' (' + v.destino + '): ' + m);
-          log('aviso', 'Viagem ' + v.id + ' (' + v.destino + '): ' + m);
-        } finally {
-          feitas++;
-          e.progresso = {feito: feitas, total: comRota.length, texto: 'viagens'};
-          e.etapa = dia + ' · remessas das viagens: ' + feitas + ' de ' + comRota.length + '…';
-        }
-      });
-      const seg = await this.buscarSegmentos(d);
-      const semRota = listadas.length - comRota.length, pend = seg.pendentes;
-      const todasConcluidas = comRota.every(v => statusDe(v.estado, cfg.statusCodigos) === 'concluido' && v.estadoBaixado === v.estado && !v.erro);
-      d.coleta.completo = this.fechado(dia) && todasConcluidas && pend === 0;
-      e.auth = false;
-      e.authMsg = '';
-      msg = listadas.length + ' viagens (' + comRota.length + ' com rota na tabela' + (semRota ? ', ' + semRota + ' fora da tabela' : '') + ') · ' +
-        baixadas + ' baixadas agora (' + novas + ' remessas) · ' + seg.consultadas + ' remessas consultadas na Gestão de pedido' +
-        (pend ? ' · ' + pend + ' ainda sem o 3 Segmentos' : '') + (e.erros.length ? ' · ' + e.erros.length + ' viagens com erro' : '') +
-        ' · ' + (this.jms.consultas - c0) + ' consultas ao JMS em ' + Math.round((Date.now() - t0) / 1000) + ' s';
+      const seg = await this.buscarSegmentos(d, v, item.n);
+      let bipe = '';
+      if (this.cfg.buscarLogin) bipe = await this.quemBipou(d, v, env);
+      Object.assign(env, {estado: 'pronto', msg: ''});
+      Object.assign(e, {auth: false, authMsg: ''});
+      msg = 'Envio ' + item.n + ' (ID ' + v.id + ', ' + v.rota + '): ' + seg.consultadas + ' remessas consultadas na Gestão de pedido' +
+        (seg.pendentes ? ', ' + seg.pendentes + ' sem resposta' : '') + (bipe ? ' · ' + bipe : '') + ' · ' + (this.jms.consultas - c0) + ' consultas ao JMS em ' +
+        Math.round((Date.now() - t0) / 1000) + ' s';
     } catch (err) {
       ok = false;
       msg = String(err && err.message || err);
-      if (err && err.auth) { e.auth = true; e.authMsg = msg; }
+      Object.assign(env, {estado: 'erro', msg: msg + ' As remessas estão guardadas: clique em "Tentar de novo".'});
+      if (err && err.auth) Object.assign(e, {auth: true, authMsg: msg});
       if (err && err.bloqueio) e.pausaAte = Date.now() + 15 * 60000;
-      log('erro', 'A busca de ' + dia + ' parou: ' + msg);
+      log('erro', 'Envio ' + item.n + ' parou: ' + msg);
     } finally {
-      Object.assign(d.coleta, {inicio: t0, fim: Date.now(), ok, msg});
-      if (ok) d.coleta.okEm = Date.now();
-      this.armazem.marcar(d);
-      this.armazem.salvar(dia);
-      Object.assign(e, {rodando: false, progresso: null, etapa: ok ? 'Pronto.' : 'Parou: ' + msg});
-      e.ultimo = {quando: Date.now(), dia, ok, msg};
-      if (ok) log('info', 'Busca de ' + dia + ': ' + msg + '.');
+      a.marcar(d);
+      a.salvar(item.dia);
+      Object.assign(e, {rodando: false, envio: null, progresso: null, etapa: ok ? 'Pronto para conferir.' : 'O envio ' + item.n + ' parou: ' + msg});
+      e.ultimo = {quando: Date.now(), dia: item.dia, n: item.n, ok, msg};
+      if (ok) log('info', msg + '.');
     }
   }
-  /** Viagens do dia de uma linha que saem da base, Concluído ou Em Trânsito. */
-  async listar(d, linha, R) {
-    const cfg = this.cfg, vistas = new Set(), lista = [];
-    this.estado.etapa = d.dia + ' · viagens da linha ' + (linha === 'troncal' ? 'troncal' : 'secundária') + '…';
-    for (let p = 1, paginas = 1; p <= paginas && p <= 60; p++) {
-      const r = await this.jms.viagens(linha, d.dia, cfg.codigoBase, p, 100);
-      paginas = r.paginas;
-      r.registros.forEach(t => {
-        const id = texto(t.shipmentNo);
-        if (!id || vistas.has(id)) return;
-        vistas.add(id);
-        const origem = texto(t.startCode), nomeOrigem = texto(t.startName);
-        if (origem ? origem !== cfg.codigoBase : nomeOrigem && chaveNome(nomeOrigem) !== chaveNome(cfg.nomeBase)) return;
-        if (!statusDe(t.shipmentState, cfg.statusCodigos)) return;
-        const fresca = novaViagem({id, linha, nome: t.shipmentName || t.lineName || t.shipmentSimpleName || t.vehiclelineName, destino: t.endName,
-          estado: t.shipmentState, prevista: t.plannedDepartureTime, partida: t.actualDepartureTime, placa: t.plateNumber});
-        const antes = d.viagens.get(id);
-        if (antes) {
-          const mudou = ['nome', 'destino', 'estado', 'prevista', 'partida', 'placa', 'linha'].some(k => antes[k] !== fresca[k]);
-          if (mudou) {
-            ['nome', 'destino', 'estado', 'prevista', 'partida', 'placa', 'linha'].forEach(k => { antes[k] = fresca[k]; });
-            this.armazem.marcar(d);
-          }
-          lista.push(antes);
-        } else {
-          d.viagens.set(id, fresca);
-          this.armazem.marcar(d);
-          lista.push(fresca);
-        }
-      });
-      if (!r.registros.length) break;
-    }
-    return lista;
-  }
-  /** Bipe de carregamento da base e, se mudou, as remessas. → remessas baixadas (-1 = não precisou baixar). */
-  async baixarViagem(d, v) {
-    const cfg = this.cfg, conc = statusDe(v.estado, cfg.statusCodigos) === 'concluido';
-    if (conc && v.estadoBaixado === v.estado && v.baixados >= 0 && !v.erro && d.linhas.has(v.id)) return -1;
-    const regs = await this.jms.registros(v.linha, v.id);
-    const nossa = r => texto(r.scanNetworkCode) === cfg.codigoBase || (!texto(r.scanNetworkCode) && chaveNome(r.scanNetworkName) === chaveNome(cfg.nomeBase));
-    const carga = regs.find(r => nossa(r) && (texto(r.loadingTypeName) === '1' || /carreg|装车/i.test(texto(r.loadingTypeName))));
-    const n = carga ? Math.max(0, Number(carga.scanWaybillNum) || Number(carga.scanWaybillSingleNum) || 0) : 0;
-    v.n = n;
-    if (v.baixados === n && !v.erro && d.linhas.has(v.id)) {
-      if (v.estadoBaixado !== v.estado) { v.estadoBaixado = v.estado; this.armazem.marcar(d); }
-      return -1;
-    }
-    const brutas = n > 0 ? await this.baixarRemessas(v, n) : [];
-    // Uma linha por remessa (volumes da mesma remessa = mais bipes); vale o bipe mais recente.
-    const porRemessa = new Map();
-    brutas.forEach(x => {
-      const r = porRemessa.get(x.r);
-      if (!r) porRemessa.set(x.r, Object.assign(x, {b: 1}));
-      else { const b = r.b + 1; if (x.h > r.h) Object.assign(r, x); r.b = b; }
+  /** Remessas do ID ainda sem 3 Segmentos (as não encontradas vão de novo depois de 1 h, até 3 vezes). Copia o que ontem já tinha. */
+  pendentes(d, v) {
+    const agora = Date.now(), out = [], m = d.linhas.get(v.id);
+    if (!m) return out;
+    let ontem;
+    m.forEach(x => {
+      const s = d.seg.get(x.r);
+      if (s && !(s.f === 'nf' && s.n < 3 && agora - s.t > 3600000)) return;
+      if (!s) {
+        if (ontem === undefined) ontem = this.armazem.pegar(somaDias(d.dia, -1), false);
+        const so = ontem && ontem.seg.get(x.r);
+        if (so && !so.f) { d.seg.set(x.r, Object.assign({}, so)); return; }
+      }
+      out.push(x.r);
     });
-    const linhas = Array.from(porRemessa.values()).map(x => novaRemessa(v, {r: x.r, h: x.h, b: x.b, lo: this.armazem.unico(d, x.lo),
-      px: this.armazem.unico(d, x.px), dr: this.armazem.unico(d, x.dr), mu: this.armazem.unico(d, x.mu), lg: this.armazem.unico(d, x.lg)}));
-    d.linhas.set(v.id, linhas);
-    Object.assign(v, {baixados: n, estadoBaixado: v.estado, erro: '', baixadoEm: Date.now()});
-    this.armazem.marcar(d);
-    return linhas.length;
+    return out;
   }
-  async baixarRemessas(v, n) {
-    if (v.linha === 'troncal') return this.paginas(v, n, 'loading');
-    const aprendida = this.armazem.get('remessasSecundaria'), ordem = aprendida === 'unloading' ? ['unloading', 'loading'] : ['loading', 'unloading'];
+  async buscarSegmentos(d, v, n) {
+    const e = this.estado, cfg = this.cfg, pausa = cfg.segundosEntreConsultas * 1000;
+    let fila = this.pendentes(d, v), consultadas = 0;
+    const total = fila.length;
+    while (fila.length) {
+      const lote = fila.slice(0, cfg.remessasPorConsulta);
+      fila = fila.slice(lote.length);
+      e.etapa = 'Envio ' + n + ' · 3 Segmentos na Gestão de pedido: ' + consultadas + ' de ' + total + ' remessas…';
+      e.progresso = {feito: consultadas, total};
+      let r;
+      try { r = await this.jms.gestao(lote); }
+      catch (err) { if (err && err.message && !/^Gestão de pedido/.test(err.message)) err.message = 'Gestão de pedido: ' + err.message; throw err; }
+      const agora = Date.now();
+      r.achados.forEach((s, w) => d.seg.set(w, {c: this.armazem.unico(d, s.c), o: s.o, e: this.armazem.unico(d, s.e), t: agora, f: '', n: 0}));
+      r.faltando.forEach(w => { const a = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nf', n: (a && a.n || 0) + 1}); });
+      consultadas += lote.length;
+      e.progresso = {feito: consultadas, total};
+      this.armazem.marcar(d);
+      if (pausa && fila.length) await new Promise(res => setTimeout(res, pausa));
+    }
+    return {consultadas, pendentes: this.pendentes(d, v).length};
+  }
+  /** Quem bipou as remessas erradas sem "Digitalizado por": o bipe de carregamento da base desse ID no JMS. → resumo */
+  async quemBipou(d, v, env) {
+    const R = rotas();
+    if (!R) return '';
+    conferirDia(d, R, ROTAS.versao);
+    const m = d.linhas.get(v.id);
+    if (!m) return '';
+    const linhas = Array.from(m.values()), faltam = linhas.filter(x => !x.lg && x.st === 'incorreta');
+    if (!faltam.length) return '';
+    this.estado.etapa = 'Envio ' + env.n + ' · procurando quem bipou no bipe de carregamento do ID ' + v.id + '…';
+    this.estado.progresso = null;
+    const b = await this.bipeDaViagem(v, faltam.map(x => x.r));
+    v.bipe = {ok: b.ok, msg: b.msg, em: Date.now(), n: b.mapa ? b.mapa.size : 0};
+    if (!b.mapa) {
+      env.avisos.push('Quem bipou: ' + b.msg + '. As remessas erradas ficam com "Não informado" (cole a lista com a coluna "Digitalizado por" para ter o nome).');
+      this.armazem.marcar(d);
+      return 'bipe do ID não encontrado';
+    }
+    let achadas = 0;
+    linhas.forEach(x => {
+      const i = b.mapa.get(x.r);
+      if (!i) return;
+      if (!x.lg && i.lg) { x.lg = this.armazem.unico(d, i.lg); x.ol = 'jms'; if (x.st === 'incorreta') achadas++; }
+      if (!x.h && i.h) x.h = i.h;
+      if (!x.lo && i.lo) x.lo = this.armazem.unico(d, i.lo);
+      if (!x.px && i.px) x.px = this.armazem.unico(d, i.px);
+      if (!x.dr && i.dr) x.dr = this.armazem.unico(d, i.dr);
+    });
+    const sem = faltam.length - achadas;
+    if (sem > 0) env.avisos.push('Quem bipou: ' + sem + ' remessa(s) errada(s) não estão no bipe de carregamento do ' + this.cfg.nomeBase + ' deste ID no JMS (ficam com "Não informado").');
+    this.armazem.marcar(d);
+    return 'quem bipou: ' + achadas + ' de ' + faltam.length + ' remessas erradas achadas no bipe de carregamento';
+  }
+  async bipeDaViagem(v, precisa) {
+    const cache = this.bipes.get(v.id), agora = Date.now();
+    // O bipe guardado serve se tem todas as remessas procuradas (no máximo uma busca nova por envio: o ID pode estar carregando).
+    if (cache && agora - cache.em < 10 * 60000 && precisa.every(r => cache.mapa.has(r))) return cache;
+    const cfg = this.cfg;
+    const ordem = /^S[A-Z]TR/i.test(v.id) || /SECUND/.test(normCab(v.linha)) ? ['secundaria', 'troncal'] : ['troncal', 'secundaria'];
+    let motivo = '';
+    for (const linha of ordem) {
+      let regs;
+      try { regs = await this.jms.registros(linha, v.id); }
+      catch (err) { if (err.auth || err.bloqueio) throw err; motivo = err.message; continue; }
+      if (!regs.length) continue;
+      const nossa = r => texto(r.scanNetworkCode) === cfg.codigoBase || (!texto(r.scanNetworkCode) && chaveNome(r.scanNetworkName) === chaveNome(cfg.nomeBase));
+      const carga = regs.find(r => nossa(r) && (texto(r.loadingTypeName) === '1' || /carreg|装车/i.test(texto(r.loadingTypeName))));
+      if (!carga) { motivo = 'o ID ' + v.id + ' ainda não tem bipe de carregamento do ' + cfg.nomeBase + ' no JMS'; continue; }
+      const n = Math.max(0, Number(carga.scanWaybillNum) || Number(carga.scanWaybillSingleNum) || 0);
+      const lista = n > 0 ? await this.paginasBipe(linha, v.id, n) : [];
+      const mapa = new Map();
+      lista.forEach(x => { const a = mapa.get(x.r); if (!a || x.h > a.h) mapa.set(x.r, x); });
+      const res = {ok: true, msg: '', mapa, em: Date.now()};
+      this.bipes.set(v.id, res);
+      if (this.bipes.size > 40) this.bipes.delete(this.bipes.keys().next().value);
+      return res;
+    }
+    return {ok: false, msg: motivo || 'o JMS não achou o ID ' + v.id + ' (nem na troncal nem na secundária)', mapa: null};
+  }
+  async paginasBipe(linha, id, n) {
+    const variantes = linha === 'troncal' ? ['loading'] : (this.armazem.get('remessasSecundaria') === 'unloading' ? ['unloading', 'loading'] : ['loading', 'unloading']);
     let ultimo = null;
-    for (const variante of ordem) {
+    for (const variante of variantes) {
       try {
-        const lista = await this.paginas(v, n, variante);
-        if (!lista.length) { ultimo = new Error('o JMS não devolveu as remessas do bipe (' + variante + ')'); continue; }
-        if (aprendida !== variante) this.armazem.set('remessasSecundaria', variante);
+        const lista = [], max = Math.min(3000, Math.ceil(n / 100) + 3);
+        for (let p = 1, paginas = 1; p <= paginas && p <= max; p++) {
+          this.estado.etapa = 'Procurando quem bipou no ID ' + id + ': página ' + p + ' de ' + Math.max(paginas, 1) + '…';
+          const r = await this.jms.remessas(linha, id, this.cfg.codigoBase, n, p, 100, variante);
+          paginas = r.paginas;
+          r.registros.forEach(x => {
+            if (texto(x.networkCode) && texto(x.networkCode) !== this.cfg.codigoBase) return; // só o bipe da nossa base
+            const remessa = remessaBase(x.billCode);
+            if (remessa) lista.push({r: remessa, lg: texto(x.scanUser), h: horarioNorm(x.scanTime), lo: texto(x.packageCode), px: texto(x.nextStation), dr: texto(x.destsite)});
+          });
+          if (!r.registros.length) break;
+        }
+        if (!lista.length && variantes.length > 1) { ultimo = new Error('o JMS não devolveu as remessas do bipe (' + variante + ')'); continue; }
+        if (linha === 'secundaria' && this.armazem.get('remessasSecundaria') !== variante) this.armazem.set('remessasSecundaria', variante);
         return lista;
       } catch (err) {
         if (err.auth || err.bloqueio) throw err;
@@ -854,63 +1090,14 @@ class Coletor {
     }
     throw ultimo || new Error('não consegui as remessas do bipe de carregamento');
   }
-  async paginas(v, n, variante) {
-    const cfg = this.cfg, lista = [], max = Math.min(3000, Math.ceil(n / 100) + 3);
-    for (let p = 1, paginas = 1; p <= paginas && p <= max; p++) {
-      const r = await this.jms.remessas(v.linha, v.id, cfg.codigoBase, n, p, 100, variante);
-      paginas = r.paginas;
-      r.registros.forEach(x => {
-        if (texto(x.networkCode) && texto(x.networkCode) !== cfg.codigoBase) return; // só o bipe da nossa base
-        const remessa = remessaBase(x.billCode);
-        if (!remessa) return;
-        lista.push({r: remessa, lo: texto(x.packageCode), px: texto(x.nextStation), dr: texto(x.destsite), mu: texto(x.destsiteCity),
-          lg: texto(x.scanUser), h: texto(x.scanTime).replace(/\.\d+$/, '')});
-      });
-      if (!r.registros.length) break;
-    }
-    return lista;
-  }
-  /** Remessas do dia ainda sem 3 Segmentos (não encontradas: de novo depois de 1 h, até 3 vezes). */
-  pendentes(d) {
-    const agora = Date.now(), vistas = new Set(), out = [];
-    d.linhas.forEach(lista => lista.forEach(x => {
-      if (vistas.has(x.r)) return;
-      vistas.add(x.r);
-      const s = d.seg.get(x.r);
-      if (!s || (s.f === 'nf' && s.n < 3 && agora - s.t > 3600000)) out.push(x.r);
-    }));
-    return out;
-  }
-  async buscarSegmentos(d) {
-    const e = this.estado, cfg = this.cfg, pausa = cfg.segundosEntreConsultas * 1000;
-    let fila = this.pendentes(d), consultadas = 0, voltas = 0;
-    const total = fila.length;
-    while (fila.length && voltas < 600) {
-      voltas++;
-      const lote = fila.slice(0, cfg.remessasPorConsulta);
-      fila = fila.slice(lote.length);
-      e.etapa = d.dia + ' · 3 Segmentos (Gestão de pedido): ' + consultadas + ' de ' + total + ' remessas…';
-      e.progresso = {feito: consultadas, total, texto: 'remessas'};
-      let r;
-      try { r = await this.jms.gestao(lote); }
-      catch (err) { if (err && err.message && !/^Gestão de pedido/.test(err.message)) err.message = 'Gestão de pedido: ' + err.message; throw err; }
-      const agora = Date.now();
-      r.achados.forEach((s, w) => d.seg.set(w, {c: this.armazem.unico(d, s.c), o: s.o, e: this.armazem.unico(d, s.e), t: agora, f: '', n: 0}));
-      r.faltando.forEach(w => { const a = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nf', n: (a && a.n || 0) + 1}); });
-      consultadas += lote.length;
-      this.armazem.marcar(d);
-      if (pausa && fila.length) await new Promise(res => setTimeout(res, pausa));
-    }
-    return {consultadas, pendentes: this.pendentes(d).length};
-  }
 }
 
 // ===================================================================================================== painel (filtros, cartões, gráficos, tabela)
 const SITUACOES = ['incorreta', 'correta', 'fora_tabela', 'sem_segmento', 'aguardando', 'sem_rota'];
 const NOME_SITUACAO = {incorreta: 'Rota errada', correta: 'Rota certa', fora_tabela: 'Código fora da tabela', sem_segmento: 'Sem 3 Segmentos',
-  aguardando: 'Aguardando consulta', sem_rota: 'Caminhão fora da tabela'};
-const ORDENS = Object.assign(Object.create(null), {dia: 'dia', viagem: 'viagem', rota: 'rn', remessa: 'r', lote: 'lo', login: 'lg', horario: 'h', turno: 'tu', codigo: 'c', segmento: 'sk',
-  situacao: 'st', destinoCorreto: 'dc', proxima: 'px', destinoRemessa: 'dr'});
+  aguardando: 'Aguardando consulta', sem_rota: 'Rota fora da tabela'};
+const ORDENS = Object.assign(Object.create(null), {dia: 'dia', envio: 'en', viagem: 'viagem', rota: 'rn', remessa: 'r', saca: 'lo', login: 'lg', horario: 'h',
+  turno: 'tu', codigo: 'c', segmento: 'sk', situacao: 'st', destinoCorreto: 'dc', proxima: 'px'});
 const ehOrdem = k => Object.prototype.hasOwnProperty.call(ORDENS, k);
 
 /** Confere as remessas do dia com a tabela atual (só quando o dia ou a tabela mudaram). */
@@ -919,14 +1106,16 @@ function conferirDia(d, R, versaoRotas) {
   if (d.confChave === chave) return;
   const nomes = idxs => idxs.map(i => R.lista[i].nome).join(' / ');
   const docas = idxs => idxs.map(i => R.lista[i].docas.join(', ')).filter(Boolean).join(' / ');
-  const cacheParada = new Map();
+  const cacheParada = new Map(), envios = new Map(d.envios.map(e => [e.n, e]));
   d.viagens.forEach(v => {
-    const i = rotaPorNome(R, v.destino);
+    const i = rotaPorNome(R, v.rota);
     v.rotaIdx = i >= 0 ? [i] : [];
-    v.rotaNome = i >= 0 ? R.lista[i].nome : v.destino;
+    v.rotaNome = i >= 0 ? R.lista[i].nome : v.rota;
     v.doca = i >= 0 ? R.lista[i].docas.join(', ') : '';
+    const linha = normCab(i >= 0 ? R.lista[i].linha : v.linha);
+    v.lt = /SECUND/.test(linha) ? 'secundaria' : /TRONCAL|PRINCIPAL/.test(linha) ? 'troncal' : '';
   });
-  d.linhas.forEach(lista => lista.forEach(x => {
+  d.linhas.forEach(m => m.forEach(x => {
     const v = x.v;
     let caminhao = v.rotaIdx;
     if (x.px) {
@@ -934,9 +1123,10 @@ function conferirDia(d, R, versaoRotas) {
       if (ip === undefined) { ip = rotaPorNome(R, x.px); cacheParada.set(x.px, ip); }
       if (ip >= 0 && caminhao.indexOf(ip) < 0) caminhao = caminhao.concat(ip);
     }
-    const s = d.seg.get(x.r) || null, c = conferir(R, caminhao, s);
-    x.tu = turnoDe(x.h);
-    x.hr = horaDe(x.h);
+    const s = d.seg.get(x.r) || null, c = conferir(R, caminhao, s), env = envios.get(x.en);
+    x.eq = env ? env.quando : 0;
+    if (x.h) { x.tu = turnoDe(x.h); x.hr = horaDe(x.h); x.tf = 'bipe'; }
+    else { const t = env ? env.quandoTexto : ''; x.tu = turnoDe(t); x.hr = horaDe(t); x.tf = 'envio'; }
     x.c = s ? s.c : '';
     x.e = s ? s.e : '';
     x.o = s ? s.o : '';
@@ -962,37 +1152,36 @@ function lerFiltros(qs, cfg) {
   if (listaDias(ini, fim).length > max) { ini = somaDias(fim, -(max - 1)); aviso = 'O período vai até ' + max + ' dias: mostrando de ' + ini + ' a ' + fim + '.'; }
   const situacao = SITUACOES.concat('todas').indexOf(g('situacao')) >= 0 ? g('situacao') : 'incorreta';
   const tamanho = [25, 50, 100, 200].indexOf(Number(g('tamanho'))) >= 0 ? Number(g('tamanho')) : 50;
+  const envio = /^\d{1,9}$/.test(g('envio')) ? Number(g('envio')) : 0;
   return {ini, fim, aviso, linha: ['troncal', 'secundaria'].indexOf(g('linha')) >= 0 ? g('linha') : '', rota: g('rota'), correto: g('correto'),
-    seg1: segNorm(g('seg1')), seg2: segNorm(g('seg2')), viagem: g('viagem').toUpperCase(), turno: ['T1', 'T2', 'T3'].indexOf(g('turno')) >= 0 ? g('turno') : '',
-    situacao, busca: g('busca').toUpperCase(), ordem: ehOrdem(g('ordem')) ? g('ordem') : '', dir: g('dir') === 'asc' ? 'asc' : 'desc',
+    seg1: segNorm(g('seg1')), seg2: segNorm(g('seg2')), viagem: g('viagem').toUpperCase().replace(/\s+/g, ''), turno: ['T1', 'T2', 'T3'].indexOf(g('turno')) >= 0 ? g('turno') : '',
+    login: g('login'), envio, situacao, busca: g('busca').toUpperCase(), ordem: ehOrdem(g('ordem')) ? g('ordem') : '', dir: g('dir') === 'asc' ? 'asc' : 'desc',
     pagina: Math.max(1, Math.floor(Number(g('pagina'))) || 1), tamanho};
 }
-/** As remessas do período que passam nos filtros de dimensão (sem situação e busca). */
-function linhasDoPeriodo(armazem, f, R) {
-  const dias = listaDias(f.ini, f.fim), faltando = [], todas = [], semRota = new Map();
-  let viagensTotal = 0;
+/** Remessas e envios do período (dia do envio). */
+function doPeriodo(armazem, f, R) {
+  const dias = listaDias(f.ini, f.fim), todas = [], envios = [];
   dias.forEach(dia => {
     const d = armazem.pegar(dia, false);
-    // Dia sem nenhuma busca que terminou bem: aparece como "não buscado" (com o que já tiver).
-    if (!d || !d.coleta.okEm) { faltando.push(dia); if (!d) return; }
+    if (!d) return;
     conferirDia(d, R, ROTAS.versao);
-    d.viagens.forEach(v => {
-      viagensTotal++;
-      if (!v.rotaIdx.length) semRota.set(v.destino || '(sem destino)', (semRota.get(v.destino || '(sem destino)') || 0) + 1);
-    });
-    d.linhas.forEach(lista => lista.forEach(x => todas.push({x, dia})));
+    d.envios.forEach(e => envios.push({dia, e}));
+    d.linhas.forEach(m => m.forEach(x => todas.push({x, dia})));
   });
-  return {dias, faltando, todas, viagensTotal, semRota: Array.from(semRota, ([k, n]) => ({k, n})).sort((a, b) => b.n - a.n).slice(0, 12)};
+  return {dias, todas, envios};
 }
+const loginDe = x => x.lg || NAO_INFORMADO;
 function passa(x, f, exceto) {
   const v = x.v;
-  if (f.linha && exceto !== 'linha' && v.linha !== f.linha) return false;
+  if (f.linha && exceto !== 'linha' && v.lt !== f.linha) return false;
   if (f.rota && exceto !== 'rota' && x.rn !== f.rota) return false;
   if (f.correto && exceto !== 'correto' && x.dc !== f.correto) return false;
   if (f.seg1 && exceto !== 'seg1' && x.s1 !== f.seg1) return false;
   if (f.seg2 && exceto !== 'seg2' && x.s2 !== f.seg2) return false;
   if (f.viagem && exceto !== 'viagem' && v.id !== f.viagem) return false;
   if (f.turno && exceto !== 'turno' && x.tu !== f.turno) return false;
+  if (f.login && exceto !== 'login' && loginDe(x) !== f.login) return false;
+  if (f.envio && exceto !== 'envio' && x.en !== f.envio) return false;
   return true;
 }
 function contar(mapa, k, erro) {
@@ -1011,19 +1200,16 @@ function opcoes(mapa, limite) {
 }
 function linhaTabela(item) {
   const x = item.x, v = x.v;
-  return {dia: item.dia, viagem: v.id, linha: v.linha === 'secundaria' ? 'Secundária' : 'Troncal', rota: x.rn, doca: v.doca, status: nomeStatus(v.estado),
-    remessa: x.r, lote: x.lo, proxima: x.px, destinoRemessa: x.dr, municipio: x.mu, login: x.lg, horario: x.h, turno: x.tu, bipes: x.b,
-    codigo: x.c, segmento: x.sk, situacao: x.st, situacaoNome: NOME_SITUACAO[x.st] || x.st, detalhe: x.det, destinoCorreto: x.dc,
-    docaCorreta: x.dcd, baseEntrega: x.e, ultimaOperacao: x.o};
-}
-let CFG_ATUAL = null;
-function nomeStatus(estado) {
-  const s = CFG_ATUAL ? statusDe(estado, CFG_ATUAL.statusCodigos) : '';
-  return s === 'concluido' ? 'Concluído' : s === 'em_transito' ? 'Em Trânsito' : texto(estado);
+  return {dia: item.dia, envio: x.en, enviadoEm: x.eq ? agoraTexto(x.eq) : '', viagem: v.id, linha: v.lt === 'secundaria' ? 'Secundária' : v.lt === 'troncal' ? 'Troncal' : '',
+    rota: x.rn, doca: v.doca, remessa: x.r, saca: x.lo, proxima: x.px, destinoRemessa: x.dr, login: loginDe(x),
+    loginFonte: x.ol === 'lista' ? 'Lista enviada' : x.ol === 'jms' ? 'Bipe de carregamento (JMS)' : '', horario: x.h, turno: x.tu,
+    turnoFonte: x.tf === 'bipe' ? 'Tempo de digitalização' : 'Horário do envio', codigo: x.c, segmento: x.sk, situacao: x.st,
+    situacaoNome: NOME_SITUACAO[x.st] || x.st, detalhe: x.det, destinoCorreto: x.dc, docaCorreta: x.dcd, baseEntrega: x.e, ultimaOperacao: x.o};
 }
 function valorOrdem(item, campo) {
   if (campo === 'dia') return item.dia;
   if (campo === 'viagem') return item.x.v.id;
+  if (campo === 'h') return item.x.h || (item.x.eq ? agoraTexto(item.x.eq) : '');
   return item.x[campo];
 }
 function filtrarTabela(base, f) {
@@ -1038,6 +1224,30 @@ function filtrarTabela(base, f) {
     return true;
   });
 }
+function ordenar(tab, f) {
+  if (tab.length > 200000) return 'Lista com mais de 200 mil remessas: sem ordenação. Use os filtros para diminuir a lista.';
+  // Sem coluna escolhida: o envio mais recente primeiro.
+  const campo = f.ordem ? ORDENS[f.ordem] : 'en', sinal = f.ordem && f.dir === 'asc' ? 1 : -1;
+  tab.sort((a, b) => {
+    const va = valorOrdem(a, campo), vb = valorOrdem(b, campo);
+    const r = (va < vb ? -1 : va > vb ? 1 : 0) * sinal;
+    return r || (a.x.r < b.x.r ? -1 : a.x.r > b.x.r ? 1 : 0);
+  });
+  return '';
+}
+function envioPublico(dia, e, conta) {
+  const c = conta || {total: 0, incorretas: 0, conferidas: 0, sit: {}};
+  return {dia, n: e.n, quando: e.quando, quandoTexto: e.quandoTexto, viagem: e.viagem, rota: e.rota, rotaAnterior: e.rotaAnterior, lidas: e.lidas,
+    novas: e.novas, jaConferidas: e.jaConferidas, repetidas: e.repetidas, ignoradas: e.ignoradas, cientificas: e.cientificas, colunas: e.colunas,
+    origem: e.origem, arquivo: e.arquivo, estado: e.estado, msg: e.msg, avisos: e.avisos, remessas: c.total, incorretas: c.incorretas,
+    conferidas: c.conferidas, taxa: c.conferidas ? c.incorretas / c.conferidas : 0, situacoes: c.sit};
+}
+function somar(conta, x) {
+  conta.total++;
+  conta.sit[x.st] = (conta.sit[x.st] || 0) + 1;
+  if (x.st === 'incorreta') { conta.incorretas++; conta.conferidas++; } else if (x.st === 'correta') conta.conferidas++;
+}
+const novaConta = () => ({total: 0, incorretas: 0, conferidas: 0, sit: {}});
 
 const MEMO = new Map();
 function montarPainel(armazem, cfg, qs) {
@@ -1047,31 +1257,35 @@ function montarPainel(armazem, cfg, qs) {
   const chave = qs.toString() + '|' + armazem.versaoGeral + '|' + ROTAS.versao + '|' + hojeSp();
   const memo = MEMO.get(chave);
   if (memo) return memo;
-  const p = linhasDoPeriodo(armazem, f, R);
-  const base = [], op = {rota: new Map(), correto: new Map(), seg1: new Map(), seg2: new Map(), viagem: new Map()};
-  const sit = {}, turnos = new Map(), destinos = new Map(), segmentos = new Map(), viagens = new Map(), corretos = new Map(), horas = new Map();
+  const p = doPeriodo(armazem, f, R);
+  const base = [], op = {rota: new Map(), correto: new Map(), seg1: new Map(), seg2: new Map(), viagem: new Map(), login: new Map()};
+  const sit = {}, turnos = new Map(), destinos = new Map(), segmentos = new Map(), viagens = new Map(), corretos = new Map(), logins = new Map();
   SITUACOES.forEach(s => { sit[s] = 0; });
-  const viagensConf = new Set(), viagensErro = new Set(), segDestino = new Map(), viagemRota = new Map();
+  const viagensBase = new Set(), viagensErro = new Set(), loginsErro = new Set(), segDestino = new Map(), viagemRota = new Map(), porEnvio = new Map();
   p.todas.forEach(item => {
     const x = item.x, erro = x.st === 'incorreta';
-    // Opções de cada filtro: as remessas que passam nos OUTROS filtros (a lista mostra o que existe com o que já foi escolhido).
+    const ce = porEnvio.get(item.dia + '#' + x.en) || novaConta();
+    porEnvio.set(item.dia + '#' + x.en, ce);
+    somar(ce, x);
     if (passa(x, f, 'rota')) contar(op.rota, x.rn, erro);
     if (passa(x, f, 'correto')) contar(op.correto, x.dc, erro);
     if (passa(x, f, 'seg1')) contar(op.seg1, x.s1, erro);
     if (f.seg1 && passa(x, f, 'seg2')) contar(op.seg2, x.s2, erro);
     if (passa(x, f, 'viagem')) contar(op.viagem, x.v.id, erro);
+    if (passa(x, f, 'login')) contar(op.login, loginDe(x), erro);
     if (!passa(x, f)) return;
     base.push(item);
     sit[x.st] = (sit[x.st] || 0) + 1;
-    if (x.st === 'correta' || erro) viagensConf.add(x.v.id);
+    viagensBase.add(x.v.id);
     contar(turnos, x.tu, erro);
+    contar(logins, loginDe(x), erro);
+    contar(destinos, x.rn, erro);
     if (!erro) return;
     viagensErro.add(x.v.id);
-    contar(destinos, x.rn, true);
+    if (x.lg) loginsErro.add(x.lg);
     contar(segmentos, x.sk, true);
     contar(viagens, x.v.id, true);
     contar(corretos, x.dc, true);
-    contar(horas, x.hr >= 0 ? x.hr : '', true);
     viagemRota.set(x.v.id, x.rn);
     const sd = segDestino.get(x.sk) || new Map();
     sd.set(x.dc, (sd.get(x.dc) || 0) + 1);
@@ -1079,15 +1293,16 @@ function montarPainel(armazem, cfg, qs) {
   });
   const conferidas = sit.correta + sit.incorreta;
   const maisComum = m => { let k = '', n = -1; (m || new Map()).forEach((c, kk) => { if (c > n) { n = c; k = kk; } }); return k; };
-  const kpis = {bipadas: base.length, conferidas, incorretas: sit.incorreta, corretas: sit.correta, taxa: conferidas ? sit.incorreta / conferidas : 0,
-    situacoes: sit, viagensConferidas: viagensConf.size, viagensComErro: viagensErro.size, anterior: null};
-  // Comparação com o dia anterior (período de um dia só, com o dia anterior já buscado).
-  if (f.ini === f.fim && !f.viagem) {
+  const envios = p.envios.filter(({e}) => (!f.viagem || e.viagem === f.viagem) && (!f.envio || e.n === f.envio) && (!f.rota || e.rota === f.rota))
+    .sort((a, b) => b.e.n - a.e.n).map(({dia, e}) => envioPublico(dia, e, porEnvio.get(dia + '#' + e.n)));
+  const kpis = {remessas: base.length, conferidas, incorretas: sit.incorreta, corretas: sit.correta, taxa: conferidas ? sit.incorreta / conferidas : 0,
+    situacoes: sit, viagens: viagensBase.size, viagensComErro: viagensErro.size, envios: envios.length, loginsComErro: loginsErro.size, anterior: null};
+  if (f.ini === f.fim && !f.viagem && !f.envio) {
     const ant = somaDias(f.ini, -1), da = armazem.existe(ant) ? armazem.pegar(ant, false) : null;
-    if (da && da.coleta.okEm) {
+    if (da && da.envios.length) {
       conferirDia(da, R, ROTAS.versao);
       let inc = 0, conf = 0;
-      da.linhas.forEach(lista => lista.forEach(x => {
+      da.linhas.forEach(m => m.forEach(x => {
         if (!passa(x, f)) return;
         if (x.st === 'incorreta') { inc++; conf++; } else if (x.st === 'correta') conf++;
       }));
@@ -1095,41 +1310,51 @@ function montarPainel(armazem, cfg, qs) {
     }
   }
   const graficos = {
+    logins: topo(logins, 15),
     turnos: ['T1', 'T2', 'T3'].map(t => ({k: t, n: (turnos.get(t) || {erros: 0}).erros, total: (turnos.get(t) || {n: 0}).n})),
     destinos: topo(destinos, 12),
     segmentos: topo(segmentos, 12, k => ({extra: maisComum(segDestino.get(k))})),
     viagens: topo(viagens, 12, k => ({extra: viagemRota.get(k) || ''})),
-    corretos: topo(corretos, 12),
-    horas: Array.from({length: 24}, (_, h) => ({k: String(h).padStart(2, '0') + 'h', n: (horas.get(h) || {erros: 0}).erros}))
+    corretos: topo(corretos, 12)
   };
   const tab = filtrarTabela(base, f);
-  let avisoOrdem = '';
-  if (tab.length <= 200000) {
-    // Sem coluna escolhida: as mais recentes primeiro (Tempo de digitalização).
-    const campo = f.ordem ? ORDENS[f.ordem] : 'h', sinal = f.ordem && f.dir === 'asc' ? 1 : -1;
-    tab.sort((a, b) => {
-      const va = valorOrdem(a, campo), vb = valorOrdem(b, campo);
-      return (va < vb ? -1 : va > vb ? 1 : 0) * sinal;
-    });
-  } else avisoOrdem = 'Lista com mais de 200 mil remessas: sem ordenação. Use os filtros para diminuir a lista.';
+  const avisoOrdem = ordenar(tab, f);
   const paginas = Math.max(1, Math.ceil(tab.length / f.tamanho)), pagina = Math.min(f.pagina, paginas);
   const resultado = {
     f: {ini: f.ini, fim: f.fim, aviso: f.aviso, situacao: f.situacao, pagina, tamanho: f.tamanho, ordem: f.ordem, dir: f.dir},
-    periodo: {dias: p.dias, faltando: p.faltando, viagens: p.viagensTotal, semRota: p.semRota},
-    opcoes: {rota: opcoes(op.rota), correto: opcoes(op.correto), seg1: opcoes(op.seg1), seg2: opcoes(op.seg2), viagem: opcoes(op.viagem, 600)},
-    kpis, graficos,
+    opcoes: {rota: opcoes(op.rota), correto: opcoes(op.correto), seg1: opcoes(op.seg1), seg2: opcoes(op.seg2), viagem: opcoes(op.viagem, 600), login: opcoes(op.login, 600)},
+    kpis, graficos, envios: envios.slice(0, 300),
     tabela: {total: tab.length, pagina, paginas, aviso: avisoOrdem, linhas: tab.slice((pagina - 1) * f.tamanho, pagina * f.tamanho).map(linhaTabela)}
   };
   MEMO.set(chave, resultado);
   if (MEMO.size > 30) MEMO.delete(MEMO.keys().next().value);
   return resultado;
 }
+/** Resultado de um envio: os números dele, os do ID (todos os envios do dia) e as remessas erradas do ID. */
+function montarEnvio(armazem, dia, n) {
+  const R = rotas(), d = diaValido(dia) ? armazem.pegar(dia, false) : null;
+  const e = d && d.envios.find(x => x.n === n);
+  if (!e) return null;
+  if (R) conferirDia(d, R, ROTAS.versao);
+  const v = d.viagens.get(e.viagem), m = (v && d.linhas.get(v.id)) || new Map();
+  const doEnvio = novaConta(), daViagem = novaConta(), erradas = [];
+  m.forEach(x => {
+    somar(daViagem, x);
+    if (x.en === n) somar(doEnvio, x);
+    if (x.st === 'incorreta') erradas.push({x, dia});
+  });
+  erradas.sort((a, b) => b.x.en - a.x.en || (a.x.dc < b.x.dc ? -1 : a.x.dc > b.x.dc ? 1 : 0) || (a.x.r < b.x.r ? -1 : 1));
+  return {envio: envioPublico(dia, e, doEnvio), viagem: v ? {id: v.id, rota: v.rotaNome || v.rota, doca: v.doca, linha: v.lt, bipe: v.bipe, envios: d.envios.filter(x => x.viagem === v.id).length,
+    remessas: daViagem.total, incorretas: daViagem.incorretas, conferidas: daViagem.conferidas, taxa: daViagem.conferidas ? daViagem.incorretas / daViagem.conferidas : 0,
+    situacoes: daViagem.sit} : null, erradas: erradas.slice(0, 3000).map(linhaTabela), totalErradas: erradas.length};
+}
 
-const COLUNAS_CSV = [['dia', 'Dia'], ['viagem', 'ID de viagem'], ['linha', 'Linha'], ['rota', 'Rota do caminhão (Unidade de destino)'], ['doca', 'Doca'],
-  ['remessa', 'Remessa'], ['situacaoNome', 'Situação'], ['destinoCorreto', 'Destino correto'], ['docaCorreta', 'Doca correta'], ['codigo', '3 Segmentos'],
-  ['segmento', 'Segmento conferido'], ['turno', 'Turno'], ['horario', 'Tempo de digitalização'], ['login', 'Digitalizado por'], ['lote', 'Número do lote'],
-  ['proxima', 'Próxima parada'], ['destinoRemessa', 'Unidade de destino da remessa'], ['municipio', 'Município de destino'], ['baseEntrega', 'Base de entrega'],
-  ['ultimaOperacao', 'Horário da última operação'], ['status', 'Status da viagem'], ['bipes', 'Bipes'], ['detalhe', 'Detalhe']];
+const COLUNAS_CSV = [['dia', 'Dia do envio'], ['envio', 'Envio nº'], ['enviadoEm', 'Enviado em'], ['viagem', 'ID de viagem'], ['linha', 'Linha'],
+  ['rota', 'Rota do ID'], ['doca', 'Doca'], ['remessa', 'Remessa'], ['situacaoNome', 'Situação'], ['destinoCorreto', 'Destino correto'],
+  ['docaCorreta', 'Doca correta'], ['codigo', '3 Segmentos'], ['segmento', 'Segmento conferido'], ['login', 'Digitalizado por (quem bipou)'],
+  ['loginFonte', 'De onde veio o nome'], ['turno', 'Turno'], ['horario', 'Tempo de digitalização'], ['saca', 'Número do lote (saca)'],
+  ['proxima', 'Próxima parada'], ['destinoRemessa', 'Unidade de destino da remessa'], ['baseEntrega', 'Base de entrega'],
+  ['ultimaOperacao', 'Horário da última operação'], ['detalhe', 'Detalhe']];
 function celulaCsv(v) {
   let s = v === null || v === undefined ? '' : String(v);
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // não vira fórmula no Excel
@@ -1138,10 +1363,11 @@ function celulaCsv(v) {
 async function exportarCsv(armazem, cfg, qs, res) {
   const R = rotas(), f = lerFiltros(qs, cfg);
   if (!R) { enviarJson(res, 503, {erro: ROTAS.erro || 'Sem tabela de rotas.'}); return; }
-  const p = linhasDoPeriodo(armazem, f, R);
+  const p = doPeriodo(armazem, f, R);
   const tab = filtrarTabela(p.todas.filter(item => passa(item.x, f)), f);
-  tab.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : a.x.h < b.x.h ? -1 : a.x.h > b.x.h ? 1 : 0));
-  const nome = 'remessas_' + (f.situacao === 'incorreta' ? 'rota_errada' : f.situacao) + '_' + f.ini + (f.fim !== f.ini ? '_a_' + f.fim : '') + '.csv';
+  ordenar(tab, {ordem: 'envio', dir: 'asc'});
+  const nome = 'remessas_' + (f.situacao === 'incorreta' ? 'rota_errada' : f.situacao) + '_' + f.ini + (f.fim !== f.ini ? '_a_' + f.fim : '') +
+    (f.viagem ? '_' + f.viagem.replace(/[^A-Z0-9-]/g, '') : '') + (f.envio ? '_envio' + f.envio : '') + '.csv';
   res.writeHead(200, Object.assign({'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + nome + '"'}, CABECALHOS_SEGUROS));
   // Espera o navegador ler (ou fechar a conexão: aí a exportação para sem prender memória).
   const escrever = s => new Promise(ok => {
@@ -1150,7 +1376,7 @@ async function exportarCsv(armazem, cfg, qs, res) {
     res.once('drain', seguir);
     res.once('close', seguir);
   });
-  await escrever('\uFEFF' + COLUNAS_CSV.map(c => celulaCsv(c[1])).join(';') + '\r\n');
+  await escrever('﻿' + COLUNAS_CSV.map(c => celulaCsv(c[1])).join(';') + '\r\n');
   for (let i = 0; i < tab.length; i += 2000) {
     if (res.destroyed) return;
     await escrever(tab.slice(i, i + 2000).map(item => { const l = linhaTabela(item); return COLUNAS_CSV.map(c => celulaCsv(l[c[0]])).join(';'); }).join('\r\n') + '\r\n');
@@ -1251,25 +1477,108 @@ function cookies(req) {
   return o;
 }
 
+
 function criarApp(cfg) {
-  CFG_ATUAL = cfg;
   fs.mkdirSync(PASTA_DADOS, {recursive: true});
   const armazem = new Armazem(PASTA_DADOS);
   const credenciais = () => credenciaisDe(cfg);
   const jms = new Jms({base: JMS_URL, credenciais, memoria: armazem, porSegundo: cfg.consultasPorSegundo});
-  const coletor = new Coletor({jms, armazem, cfg, temToken: () => !!credenciais().fonte});
+  const conferente = new Conferente({jms, armazem, cfg, temToken: () => !!credenciais().fonte});
   let sal = armazem.get('sal');
   if (!sal) { sal = crypto.randomBytes(16).toString('hex'); armazem.set('sal', sal); }
   const marca = () => crypto.createHmac('sha256', sal).update('rre|' + cfg.senha).digest('hex');
   const liberado = req => !cfg.senha || local(req) || cookies(req).rre_sessao === marca();
 
   function estadoPublico() {
-    const e = coletor.estado, R = rotas(), c = credenciais();
-    return {versao: VERSAO, base: cfg.nomeBase, codigoBase: cfg.codigoBase, minutos: cfg.minutos, hoje: hojeSp(), agora: Date.now(), maxDiasPeriodo: cfg.maxDiasPeriodo,
-      rodando: e.rodando, etapa: e.etapa, progresso: e.progresso, dia: e.dia, fila: e.fila, ultimo: e.ultimo, proxima: e.proxima,
-      auth: e.auth, authMsg: e.authMsg, pausaAte: e.pausaAte > Date.now() ? e.pausaAte : 0, erros: e.erros.slice(0, 10),
-      token: c.fonte, rotas: {ok: !!R, erro: ROTAS.erro, avisos: R ? R.avisos : [], atualizacao: R ? R.atualizacao : {}, total: R ? R.lista.length : 0},
+    const e = conferente.estado, R = rotas(), c = credenciais();
+    return {versao: VERSAO, base: cfg.nomeBase, hoje: hojeSp(), agora: Date.now(), maxDiasPeriodo: cfg.maxDiasPeriodo, buscarLogin: cfg.buscarLogin,
+      maxRemessasPorEnvio: cfg.maxRemessasPorEnvio, rodando: e.rodando, etapa: e.etapa, progresso: e.progresso, envio: e.envio, fila: e.fila, ultimo: e.ultimo,
+      auth: e.auth, authMsg: e.authMsg, pausaAte: e.pausaAte > Date.now() ? e.pausaAte : 0, token: c.fonte,
+      rotas: {ok: !!R, erro: ROTAS.erro, avisos: R ? R.avisos : [], atualizacao: R ? R.atualizacao : {}, total: R ? R.lista.length : 0},
       avisosConfig: AVISOS_CONFIG};
+  }
+  /** Envios de hoje e de ontem que ficaram sem terminar (app fechado, AuthToken vencido, JMS fora): para a fila. */
+  function retomar(soComErro) {
+    const hoje = hojeSp();
+    let n = 0;
+    [somaDias(hoje, -1), hoje].forEach(dia => {
+      const d = armazem.pegar(dia, false);
+      if (!d) return;
+      d.envios.forEach(e => {
+        if (e.estado === 'pronto' || (soComErro && e.estado !== 'erro')) return;
+        conferente.pedir(dia, e.n).catch(err => log('erro', 'Fila: ' + err.message));
+        n++;
+      });
+    });
+    return n;
+  }
+  /** Novo envio: lê as remessas, guarda e põe na fila. → resposta para a tela */
+  function receberEnvio(b) {
+    const R = rotas();
+    if (!R) return {status: 503, corpo: {ok: false, erro: ROTAS.erro || 'Sem tabela de rotas (rotas.json).'}};
+    const id = celula(b.viagem).toUpperCase().replace(/\s+/g, '');
+    if (!/^[A-Z0-9][A-Z0-9_-]{3,39}$/.test(id)) return {status: 400, corpo: {ok: false, erro: 'Digite o ID de viagem (ex.: DKGX26112900051 ou SRTR22606546911).'}};
+    const i = rotaPorNome(R, b.rota);
+    if (i < 0) return {status: 400, corpo: {ok: false, erro: 'Escolha a rota do ID na lista (tabela de rotas do SC).'}};
+    let lido;
+    try {
+      if (b.arquivo) {
+        const buf = Buffer.from(String(b.arquivo), 'base64');
+        if (buf.length > 12 * 1024 * 1024) return {status: 400, corpo: {ok: false, erro: 'Planilha grande demais (máximo 12 MB). Envie só a coluna das remessas.'}};
+        lido = lerArquivo(buf);
+      } else lido = lerTexto(b.texto);
+    } catch (e) { return {status: 400, corpo: {ok: false, erro: e.message}}; }
+    if (!lido.itens.length) {
+      return {status: 400, corpo: {ok: false, erro: 'Nenhuma remessa no que foi enviado.' + (lido.cientificas ? ' O Excel cortou ' + lido.cientificas +
+        ' número(s) (ex.: 8,88003E+14): formate a coluna como Texto e copie de novo.' : ' Cole uma remessa por linha, separadas por vírgula, ou as colunas copiadas do JMS.')}};
+    }
+    if (lido.itens.length > cfg.maxRemessasPorEnvio) {
+      return {status: 400, corpo: {ok: false, erro: 'São ' + lido.itens.length + ' remessas: o máximo por envio é ' + cfg.maxRemessasPorEnvio + ' (config.json, "maxRemessasPorEnvio"). Divida em envios menores.'}};
+    }
+    const dia = hojeSp(), d = armazem.pegar(dia, true), rotaNome = R.lista[i].nome, agora = Date.now(), avisos = [];
+    let v = d.viagens.get(id), rotaAnterior = '';
+    if (!v) {
+      v = novaViagem({id, rota: rotaNome, linha: R.lista[i].linha, criadoEm: agora, atualizadoEm: agora});
+      d.viagens.set(id, v);
+    } else if (chaveNome(v.rota) !== chaveNome(rotaNome)) {
+      rotaAnterior = v.rota;
+      avisos.push('O ID ' + id + ' estava com a rota ' + v.rota + ': agora todas as remessas dele são conferidas com ' + rotaNome + '.');
+      Object.assign(v, {rota: rotaNome, linha: R.lista[i].linha});
+    }
+    v.atualizadoEm = agora;
+    if (lido.cientificas) avisos.push('O Excel cortou ' + lido.cientificas + ' número(s) (ex.: 8,88003E+14) e essas remessas ficaram de fora: formate a coluna como Texto e envie de novo.');
+    const outros = new Set(lido.itens.filter(it => it.viagem && it.viagem !== id).map(it => it.viagem));
+    if (outros.size) avisos.push('A lista tem outro(s) ID de viagem (' + Array.from(outros).slice(0, 3).join(', ') + '): todas as remessas foram conferidas com o ID ' + id + '.');
+    const n = armazem.proximoEnvio(), m = d.linhas.get(id) || new Map();
+    d.linhas.set(id, m);
+    let novas = 0, ja = 0;
+    lido.itens.forEach(it => {
+      const x = m.get(it.remessa);
+      if (x) {
+        ja++;
+        // Já conferida neste ID: completa o que veio agora (quem bipou, horário, saca).
+        if (!x.lg && it.login) { x.lg = armazem.unico(d, it.login); x.ol = 'lista'; }
+        if (!x.h && it.horario) x.h = it.horario;
+        if (!x.lo && it.saca) x.lo = armazem.unico(d, it.saca);
+        if (!x.px && it.proxima) x.px = armazem.unico(d, it.proxima);
+        if (!x.dr && it.destino) x.dr = armazem.unico(d, it.destino);
+        return;
+      }
+      m.set(it.remessa, novaLinha(v, {r: it.remessa, h: it.horario, lg: armazem.unico(d, it.login), lo: armazem.unico(d, it.saca), px: armazem.unico(d, it.proxima),
+        dr: armazem.unico(d, it.destino), en: n, ol: it.login ? 'lista' : ''}));
+      novas++;
+    });
+    if (ja) avisos.push(ja + ' remessa(s) já tinham sido enviadas para este ID hoje: contam uma vez só.');
+    const env = novoEnvio({n, quando: agora, quandoTexto: agoraTexto(agora), viagem: id, rota: rotaNome, rotaAnterior, lidas: lido.itens.length, novas, jaConferidas: ja,
+      repetidas: lido.repetidas, ignoradas: lido.ignoradas, cientificas: lido.cientificas, colunas: lido.colunas, origem: b.arquivo ? 'arquivo' : 'texto',
+      arquivo: celula(b.nomeArquivo).slice(0, 120), estado: 'aguardando', msg: '', avisos});
+    d.envios.push(env);
+    armazem.marcar(d);
+    armazem.salvar(dia);
+    log('info', 'Envio ' + n + ': ID ' + id + ' · ' + rotaNome + ' · ' + lido.itens.length + ' remessas (' + novas + ' novas' + (ja ? ', ' + ja + ' já enviadas' : '') + ').');
+    conferente.pedir(dia, n).catch(e => log('erro', 'Fila: ' + e.message));
+    return {status: 200, corpo: {ok: true, dia, n, viagem: id, rota: rotaNome, lidas: lido.itens.length, novas, jaConferidas: ja, repetidas: lido.repetidas,
+      ignoradas: lido.ignoradas, cientificas: lido.cientificas, colunas: lido.colunas, avisos}};
   }
 
   async function rotear(req, res) {
@@ -1299,6 +1608,39 @@ function criarApp(cfg) {
     if (!rota.startsWith('/api/')) { res.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'}); res.end('Página não encontrada.'); return; }
     if (!liberado(req)) return enviarJson(res, 401, {ok: false, senha: true, erro: 'Digite a senha do painel.'});
 
+    if (rota === '/api/conferir' && metodo === 'POST') {
+      const r = receberEnvio(await lerCorpo(req, 18 * 1024 * 1024));
+      return enviarJson(res, r.status, r.corpo);
+    }
+    if (rota === '/api/envio') {
+      const dia = texto(url.searchParams.get('dia')), n = Number(url.searchParams.get('n'));
+      if (metodo === 'GET') {
+        const r = Number.isInteger(n) && n > 0 ? montarEnvio(armazem, dia, n) : null;
+        return r ? enviarJson(res, 200, Object.assign({estado: estadoPublico()}, r)) : enviarJson(res, 404, {ok: false, erro: 'Envio não encontrado.'});
+      }
+      const d = diaValido(dia) ? armazem.pegar(dia, false) : null, e = d && d.envios.find(x => x.n === n);
+      if (!e) return enviarJson(res, 404, {ok: false, erro: 'Envio não encontrado.'});
+      if (metodo === 'DELETE') {
+        if (conferente.emAndamento(dia, n)) return enviarJson(res, 409, {ok: false, erro: 'O envio ' + n + ' está sendo consultado agora: espere terminar.'});
+        conferente.fila = conferente.fila.filter(x => !(x.dia === dia && x.n === n));
+        const m = d.linhas.get(e.viagem);
+        let tiradas = 0;
+        if (m) m.forEach((x, r) => { if (x.en === n) { m.delete(r); tiradas++; } });
+        d.envios = d.envios.filter(x => x !== e);
+        if ((!m || !m.size) && !d.envios.some(x => x.viagem === e.viagem)) { d.viagens.delete(e.viagem); d.linhas.delete(e.viagem); }
+        armazem.marcar(d);
+        armazem.salvar(dia);
+        log('info', 'Envio ' + n + ' apagado (ID ' + e.viagem + ', ' + tiradas + ' remessas).');
+        return enviarJson(res, 200, {ok: true, msg: 'Envio ' + n + ' apagado (' + tiradas + ' remessas).'});
+      }
+      if (metodo === 'POST') {
+        if (conferente.emAndamento(dia, n)) return enviarJson(res, 200, {ok: true, msg: 'O envio ' + n + ' já está sendo consultado.'});
+        Object.assign(e, {estado: 'aguardando', msg: ''});
+        armazem.marcar(d);
+        conferente.pedir(dia, n).catch(err => log('erro', 'Fila: ' + err.message));
+        return enviarJson(res, 200, {ok: true, msg: 'Consultando o envio ' + n + ' de novo.'});
+      }
+    }
     if (rota === '/api/painel' && metodo === 'GET') {
       const p = montarPainel(armazem, cfg, url.searchParams);
       if (p.semTabela) return enviarJson(res, 200, {estado: estadoPublico(), semTabela: true});
@@ -1317,22 +1659,6 @@ function criarApp(cfg) {
       return enviarJson(res, 200, {local: local(req), token: {fonte: c.fonte, proprio: !!tokenProprio(), dashmaster: !!credenciaisDashmaster(cfg)},
         registro: local(req) ? REGISTRO.slice(-60) : [], diasGravados: armazem.diasGravados(), estado: estadoPublico()});
     }
-    if (rota === '/api/atualizar' && metodo === 'POST') {
-      const ja = coletor.estado.rodando;
-      coletor.pedir([hojeSp()], {motivo: 'manual'}).catch(e => log('erro', 'Busca: ' + e.message));
-      return enviarJson(res, 200, {ok: true, msg: ja ? 'Já está buscando: o dia de hoje entra na fila.' : 'Buscando o dia de hoje no JMS.'});
-    }
-    if (rota === '/api/buscar' && metodo === 'POST') {
-      const b = await lerCorpo(req, 4096);
-      const ini = diaValido(b.ini) ? b.ini : '', fim = diaValido(b.fim) ? b.fim : ini;
-      if (!ini) return enviarJson(res, 400, {ok: false, erro: 'Data inválida.'});
-      const dias = listaDias(ini < fim ? ini : fim, ini < fim ? fim : ini).filter(d => d <= hojeSp()).slice(-cfg.maxDiasPeriodo);
-      const primeiro = somaDias(hojeSp(), -(cfg.diasGuardados - 1));
-      const validos = dias.filter(d => d >= primeiro);
-      if (!validos.length) return enviarJson(res, 400, {ok: false, erro: 'O app guarda só os últimos ' + cfg.diasGuardados + ' dias (config.json, "diasGuardados").'});
-      coletor.pedir(validos, {forcar: !!b.forcar, motivo: 'pedido'}).catch(e => log('erro', 'Busca: ' + e.message));
-      return enviarJson(res, 200, {ok: true, dias: validos, msg: 'Buscando no JMS: ' + validos.join(', ') + '.'});
-    }
     if (rota === '/api/token' && (metodo === 'POST' || metodo === 'DELETE')) {
       if (!local(req)) return enviarJson(res, 403, {ok: false, erro: 'O AuthToken só pode ser trocado no computador do app (http://localhost:' + cfg.porta + ').'});
       if (metodo === 'DELETE') {
@@ -1345,12 +1671,13 @@ function criarApp(cfg) {
       gravarAtomico(ARQ_TOKEN(), JSON.stringify({authToken: t, salvoEm: agoraTexto()}));
       log('info', 'AuthToken do JMS salvo neste app.');
       try {
-        await jms.viagens('troncal', hojeSp(), cfg.codigoBase, 1, 1);
-        Object.assign(coletor.estado, {auth: false, authMsg: ''});
-        coletor.pedir([hojeSp()], {motivo: 'token'}).catch(e => log('erro', 'Busca: ' + e.message));
-        return enviarJson(res, 200, {ok: true, msg: 'AuthToken salvo e aceito pelo JMS. Buscando o dia de hoje.'});
+        jms.novaRodada();
+        await jms.gestao(['888000000000000']);
+        Object.assign(conferente.estado, {auth: false, authMsg: ''});
+        const n = retomar(false);
+        return enviarJson(res, 200, {ok: true, msg: 'AuthToken salvo e aceito pelo JMS.' + (n ? ' Conferindo ' + n + ' envio(s) que estavam esperando.' : '')});
       } catch (e) {
-        return enviarJson(res, 200, {ok: false, salvo: true, erro: 'AuthToken salvo, mas o teste falhou: ' + e.message});
+        return enviarJson(res, 200, {ok: false, salvo: true, erro: 'AuthToken salvo, mas o teste na Gestão de pedido falhou: ' + e.message});
       }
     }
     return enviarJson(res, 404, {ok: false, erro: 'Endereço desconhecido.'});
@@ -1364,37 +1691,25 @@ function criarApp(cfg) {
     });
   });
   servidor.keepAliveTimeout = 5000;
-  servidor.requestTimeout = 120000;
-  return {servidor, armazem, coletor, jms, credenciais};
+  servidor.requestTimeout = 180000;
+  return {servidor, armazem, conferente, jms, credenciais, retomar};
 }
 
 // ===================================================================================================== início
 function iniciar() {
   fs.mkdirSync(PASTA_DADOS, {recursive: true});
   const cfg = lerConfig();
-  log('info', 'J&T · Remessas na rota errada · ' + cfg.nomeBase + ' · versão ' + VERSAO);
+  log('info', 'J&T · Conferência de remessas na rota errada · ' + cfg.nomeBase + ' · versão ' + VERSAO);
   AVISOS_CONFIG.forEach(a => log('aviso', a));
   rotas();
   const app = criarApp(cfg);
-  const {servidor, armazem, coletor} = app;
-  let timer = null;
-  const agendar = ms => {
-    clearTimeout(timer);
-    coletor.estado.proxima = Date.now() + ms;
-    timer = setTimeout(ciclo, ms);
-  };
-  async function ciclo() {
-    const t0 = Date.now(), hoje = hojeSp();
-    try {
-      const dias = horaSp() < 6 ? [somaDias(hoje, -1), hoje] : [hoje];
-      await coletor.pedir(dias, {motivo: 'automática'});
-      armazem.limpar(somaDias(hoje, -(cfg.diasGuardados - 1)));
-    } catch (e) { log('erro', 'Busca automática: ' + (e && e.message || e)); }
-    finally { agendar(Math.max(60000, cfg.minutos * 60000 - (Date.now() - t0))); }
-  }
+  const {servidor, armazem} = app;
   const manutencao = setInterval(() => {
     const hoje = hojeSp();
-    try { armazem.aliviar([hoje, somaDias(hoje, -1)]); } catch (e) { log('erro', 'Manutenção: ' + e.message); }
+    try {
+      armazem.aliviar([hoje, somaDias(hoje, -1)]);
+      if (new Date().getMinutes() === 7) armazem.limpar(somaDias(hoje, -(cfg.diasGuardados - 1)));
+    } catch (e) { log('erro', 'Manutenção: ' + e.message); }
   }, 60000);
   manutencao.unref();
 
@@ -1405,10 +1720,11 @@ function iniciar() {
     setTimeout(() => process.exit(1), 300);
   });
   servidor.listen(cfg.porta, cfg.escutar, () => {
-    log('info', 'Painel no ar: http://localhost:' + cfg.porta + ' (busca automática a cada ' + cfg.minutos + ' min).');
+    log('info', 'Painel no ar: http://localhost:' + cfg.porta);
     if (!app.credenciais().fonte) log('aviso', 'Falta o AuthToken do JMS: abra o painel neste computador › Configurações.');
-    if (process.env.RRE_SEM_AGENDA) coletor.estado.proxima = 0;
-    else agendar(2000);
+    armazem.limpar(somaDias(hojeSp(), -(cfg.diasGuardados - 1)));
+    const n = app.retomar(false);
+    if (n) log('info', n + ' envio(s) sem terminar voltaram para a fila.');
   });
   let saindo = false;
   const sair = () => {
@@ -1432,4 +1748,4 @@ function iniciar() {
 if (require.main === module) iniciar();
 
 module.exports = {montarRotas, lerCodigo, rotaCorreta, rotaPorNome, conferir, turnoDe, horaDe, chaveNome, segNorm, remessaBase, listaCodigos,
-  somaDias, listaDias, diaValido, hojeSp, codigosStatus, statusDe, limparToken, celulaCsv, paginaJms, q, SITUACOES, NOME_SITUACAO};
+  somaDias, listaDias, diaValido, hojeSp, limparToken, celulaCsv, paginaJms, q, lerTexto, lerArquivo, horarioNorm, SITUACOES, NOME_SITUACAO};

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rota Errada · SP GRU</title>
-  <meta name="description" content="Remessas carregadas no caminhão da rota errada na expedição do SP GRU (linha troncal e secundária), pela tabela de rotas do SC.">
+  <meta name="description" content="Conferência das remessas carregadas no caminhão da rota errada no SP GRU: ID de viagem, rota e remessas, pelo 3 Segmentos do JMS e a tabela de rotas do SC.">
   <link rel="stylesheet" href="style.css">
   <script src="dashboard.js" defer></script>
 </head>
@@ -13,16 +13,15 @@
     <div class="marca">
       <span class="logo" aria-hidden="true">J&amp;T</span>
       <div>
-        <h1>Remessas na rota errada</h1>
-        <p id="subtitulo">SP GRU · expedição troncal e secundária · conferência pela tabela de rotas do SC</p>
+        <h1>Conferência de remessas na rota errada</h1>
+        <p id="subtitulo">SP GRU · ID de viagem + rota + remessas → 3 Segmentos do JMS → tabela de rotas do SC</p>
       </div>
     </div>
     <div class="topo-acoes">
-      <div class="sync" title="Situação da busca no JMS">
+      <div class="sync" title="Situação da consulta ao JMS">
         <span class="ponto" id="syncPonto"></span>
-        <span id="syncTexto">Carregando o painel…</span>
+        <span id="syncTexto">Carregando…</span>
       </div>
-      <button type="button" class="btn btn-primario" id="btnAtualizar">Atualizar agora</button>
       <button type="button" class="btn" id="btnRotas">Tabela de rotas</button>
       <button type="button" class="btn" id="btnConfig">Configurações</button>
     </div>
@@ -32,7 +31,79 @@
   <main>
     <section class="alertas" id="alertas" aria-live="polite"></section>
 
-    <section class="card filtros" aria-label="Filtros">
+    <!-- ===================================================================================== conferir -->
+    <section class="card envio-form" aria-labelledby="tituloConferir">
+      <div class="secao-titulo">
+        <h2 id="tituloConferir">Conferir remessas</h2>
+        <p>Digite o ID de viagem, escolha a rota desse ID e cole as remessas. Cada envio fica guardado no histórico.</p>
+      </div>
+      <form id="formEnvio" autocomplete="off">
+        <div class="envio-grade">
+          <div class="campo">
+            <label for="eViagem">ID de viagem</label>
+            <input type="text" id="eViagem" placeholder="Ex.: DKGX26112900051" spellcheck="false" required maxlength="40">
+          </div>
+          <div class="campo">
+            <label for="eRota">Rota do ID</label>
+            <select id="eRota" required><option value="">Carregando a tabela de rotas…</option></select>
+          </div>
+          <div class="campo campo-arquivo">
+            <label for="eArquivo">Ou envie a planilha</label>
+            <input type="file" id="eArquivo" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="eRemessas">Remessas</label>
+          <textarea id="eRemessas" rows="7" spellcheck="false" placeholder="Uma remessa por linha (ou separadas por vírgula).&#10;Ou cole as colunas copiadas da Digitalização de carregamento do JMS, com o cabeçalho (Número de pedido JMS, Digitalizado por, Tempo de digitalização…): assim o painel já sabe quem bipou."></textarea>
+        </div>
+        <div class="envio-acoes">
+          <span class="apagado" id="eContagem">Nenhuma remessa colada.</span>
+          <span class="sep"></span>
+          <button type="button" class="btn" id="eLimpar">Limpar</button>
+          <button type="submit" class="btn btn-primario btn-grande" id="eEnviar">Conferir remessas</button>
+        </div>
+        <div class="resultado" id="eResultado" role="status"></div>
+      </form>
+    </section>
+
+    <!-- ===================================================================================== resultado do envio -->
+    <section class="card envio-resultado" id="resultadoEnvio" hidden aria-labelledby="resTitulo">
+      <div class="res-topo">
+        <div>
+          <h2 id="resTitulo">Envio</h2>
+          <p class="apagado" id="resSub">&nbsp;</p>
+        </div>
+        <span class="estado-envio" id="resEstado"></span>
+      </div>
+      <div class="progresso-envio" id="resProgresso" hidden><div></div></div>
+      <div class="res-numeros">
+        <div class="res-num destaque"><span class="res-rotulo">Rota errada neste envio</span><b id="resErros">–</b><span id="resErrosSub">&nbsp;</span></div>
+        <div class="res-num"><span class="res-rotulo">Conferidas neste envio</span><b id="resConferidas">–</b><span id="resConferidasSub">&nbsp;</span></div>
+        <div class="res-num"><span class="res-rotulo">No ID até agora</span><b id="resViagem">–</b><span id="resViagemSub">&nbsp;</span></div>
+        <div class="res-num"><span class="res-rotulo">Não conferidas</span><b id="resPendentes">–</b><span id="resPendentesSub">&nbsp;</span></div>
+      </div>
+      <div class="res-avisos" id="resAvisos"></div>
+      <div class="res-barra">
+        <h3 id="resListaTitulo">Remessas na rota errada deste ID</h3>
+        <span class="sep"></span>
+        <button type="button" class="btn btn-p" id="resCopiar">Copiar as remessas erradas</button>
+        <button type="button" class="btn btn-p" id="resHistorico">Ver no histórico</button>
+        <button type="button" class="btn btn-p" id="resRepetir" hidden>Tentar de novo</button>
+        <button type="button" class="btn btn-p btn-perigo" id="resApagar">Apagar este envio</button>
+      </div>
+      <div class="tabela-rolagem">
+        <table class="dados">
+          <thead><tr><th><button type="button" tabindex="-1">Remessa</button></th><th><button type="button" tabindex="-1">Destino correto</button></th><th><button type="button" tabindex="-1">Doca correta</button></th><th><button type="button" tabindex="-1">3 Segmentos</button></th><th><button type="button" tabindex="-1">Quem bipou</button></th><th><button type="button" tabindex="-1">Turno</button></th><th><button type="button" tabindex="-1">Saca</button></th><th><button type="button" tabindex="-1">Envio nº</button></th></tr></thead>
+          <tbody id="resCorpo"></tbody>
+        </table>
+        <div class="tabela-vazia" id="resVazia" hidden></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================================== histórico -->
+    <div class="divisor"><h2>Histórico das conferências</h2><span id="historicoInfo" class="apagado">&nbsp;</span></div>
+
+    <section class="card filtros" aria-label="Filtros do histórico">
       <div class="filtros-grade">
         <div class="campo" data-filtro="ini"><label for="fIni">Data inicial</label><input type="date" id="fIni"></div>
         <div class="campo" data-filtro="fim"><label for="fFim">Data final</label><input type="date" id="fFim"></div>
@@ -40,7 +111,7 @@
           <label for="fLinha">Linha</label>
           <select id="fLinha"><option value="">Todas</option><option value="troncal">Troncal</option><option value="secundaria">Secundária</option></select>
         </div>
-        <div class="campo" data-filtro="rota"><label for="fRota">Rota do caminhão</label><select id="fRota"><option value="">Todas</option></select></div>
+        <div class="campo" data-filtro="rota"><label for="fRota">Rota do ID</label><select id="fRota"><option value="">Todas</option></select></div>
         <div class="campo" data-filtro="correto"><label for="fCorreto">Destino correto</label><select id="fCorreto"><option value="">Todos</option></select></div>
         <div class="campo" data-filtro="seg1"><label for="fSeg1">1º segmento</label><select id="fSeg1"><option value="">Todos</option></select></div>
         <div class="campo" data-filtro="seg2"><label for="fSeg2">2º segmento</label><select id="fSeg2" disabled><option value="">Escolha o 1º</option></select></div>
@@ -49,6 +120,7 @@
           <input type="text" id="fViagem" list="listaViagens" placeholder="Todos" autocomplete="off" spellcheck="false">
           <datalist id="listaViagens"></datalist>
         </div>
+        <div class="campo" data-filtro="login"><label for="fLogin">Quem bipou</label><select id="fLogin"><option value="">Todos</option></select></div>
         <div class="campo" data-filtro="turno">
           <label for="fTurno">Turno</label>
           <select id="fTurno"><option value="">Todos</option><option value="T1">T1 · 06h–14h</option><option value="T2">T2 · 14h–22h</option><option value="T3">T3 · 22h–06h</option></select>
@@ -58,6 +130,8 @@
         <button type="button" class="chip" data-atalho="hoje">Hoje</button>
         <button type="button" class="chip" data-atalho="ontem">Ontem</button>
         <button type="button" class="chip" data-atalho="7">Últimos 7 dias</button>
+        <button type="button" class="chip" data-atalho="30">Últimos 30 dias</button>
+        <span class="chip ativo chip-envio" id="chipEnvio" hidden><span id="chipEnvioTexto"></span><button type="button" id="chipEnvioTirar" aria-label="Tirar o filtro do envio">✕</button></span>
         <span class="sep"></span>
         <button type="button" class="btn btn-p" id="btnLimpar">Limpar filtros</button>
       </div>
@@ -76,9 +150,14 @@
         <span class="kpi-sub" id="kConferidasSub">&nbsp;</span>
       </article>
       <article class="card kpi">
-        <span class="kpi-rotulo">Viagens com erro</span>
+        <span class="kpi-rotulo">IDs de viagem com erro</span>
         <span class="kpi-valor" id="kViagens">–</span>
         <span class="kpi-sub" id="kViagensSub">&nbsp;</span>
+      </article>
+      <article class="card kpi clicavel" id="cLogin" title="Clique para filtrar quem bipou">
+        <span class="kpi-rotulo">Quem fez mais erros</span>
+        <span class="kpi-valor texto" id="kLogin">–</span>
+        <span class="kpi-sub" id="kLoginSub">&nbsp;</span>
       </article>
       <article class="card kpi clicavel" id="cTurno" title="Clique para filtrar este turno">
         <span class="kpi-rotulo">Turno com mais erros</span>
@@ -86,7 +165,7 @@
         <span class="kpi-sub" id="kTurnoSub">&nbsp;</span>
       </article>
       <article class="card kpi clicavel" id="cDestino" title="Clique para filtrar esta rota">
-        <span class="kpi-rotulo">Destino mais ofensor</span>
+        <span class="kpi-rotulo">Rota com mais erros</span>
         <span class="kpi-valor texto" id="kDestino">–</span>
         <span class="kpi-sub" id="kDestinoSub">&nbsp;</span>
       </article>
@@ -94,11 +173,6 @@
         <span class="kpi-rotulo">Segmento com mais erros</span>
         <span class="kpi-valor texto" id="kSegmento">–</span>
         <span class="kpi-sub" id="kSegmentoSub">&nbsp;</span>
-      </article>
-      <article class="card kpi clicavel" id="cViagem" title="Clique para filtrar esta viagem">
-        <span class="kpi-rotulo">ID de viagem mais afetado</span>
-        <span class="kpi-valor texto" id="kViagem">–</span>
-        <span class="kpi-sub" id="kViagemSub">&nbsp;</span>
       </article>
       <article class="card kpi">
         <span class="kpi-rotulo">Não conferidas</span>
@@ -111,9 +185,16 @@
     </section>
 
     <section class="graficos" aria-label="Gráficos">
+      <article class="card grafico" data-grafico="logins">
+        <div class="grafico-topo">
+          <div><h3>Quem fez mais erros</h3><p>Remessas na rota errada por quem bipou (Digitalizado por)</p></div>
+          <button type="button" class="btn btn-p" data-ver-tabela>Tabela</button>
+        </div>
+        <div class="grafico-area"><canvas aria-label="Quem fez mais erros" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
+      </article>
       <article class="card grafico" data-grafico="turnos">
         <div class="grafico-topo">
-          <div><h3>Erros por turno</h3><p>Turno pelo tempo do bipe de carregamento</p></div>
+          <div><h3>Erros por turno</h3><p>Pelo tempo do bipe (sem ele, pelo horário do envio)</p></div>
           <button type="button" class="btn btn-p" data-ver-tabela>Tabela</button>
         </div>
         <div class="grafico-area baixo"><canvas aria-label="Erros por turno" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
@@ -121,21 +202,21 @@
       </article>
       <article class="card grafico" data-grafico="destinos">
         <div class="grafico-topo">
-          <div><h3>Destinos ofensores</h3><p>Rota do caminhão que levou remessas de outra rota</p></div>
+          <div><h3>Rotas com mais erros</h3><p>Rota do ID que levou remessas de outra rota</p></div>
           <button type="button" class="btn btn-p" data-ver-tabela>Tabela</button>
         </div>
-        <div class="grafico-area"><canvas aria-label="Destinos ofensores" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
+        <div class="grafico-area"><canvas aria-label="Rotas com mais erros" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
       </article>
       <article class="card grafico" data-grafico="segmentos">
         <div class="grafico-topo">
-          <div><h3>Segmentos com mais erros</h3><p>Segmento conferido da remessa (GRU, SP, SBN, MOO com o 2º segmento)</p></div>
+          <div><h3>Segmentos com mais erros</h3><p>Segmento conferido (GRU, SP, SBN, MOO com o 2º segmento)</p></div>
           <button type="button" class="btn btn-p" data-ver-tabela>Tabela</button>
         </div>
         <div class="grafico-area"><canvas aria-label="Segmentos com mais erros" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
       </article>
       <article class="card grafico" data-grafico="viagens">
         <div class="grafico-topo">
-          <div><h3>IDs de viagem mais afetados</h3><p>Remessas na rota errada por caminhão</p></div>
+          <div><h3>IDs de viagem mais afetados</h3><p>Remessas na rota errada por ID</p></div>
           <button type="button" class="btn btn-p" data-ver-tabela>Tabela</button>
         </div>
         <div class="grafico-area"><canvas aria-label="IDs de viagem mais afetados" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
@@ -147,13 +228,20 @@
         </div>
         <div class="grafico-area"><canvas aria-label="Destino correto" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
       </article>
-      <article class="card grafico" data-grafico="horas">
-        <div class="grafico-topo">
-          <div><h3>Erros por hora do bipe</h3><p>Hora do bipe de carregamento (horário de Brasília)</p></div>
-          <button type="button" class="btn btn-p" data-ver-tabela>Tabela</button>
-        </div>
-        <div class="grafico-area"><canvas aria-label="Erros por hora" role="img"></canvas><div class="grafico-vazio" hidden></div></div>
-      </article>
+    </section>
+
+    <section class="card tabela-card" aria-labelledby="tituloEnvios">
+      <div class="secao-titulo">
+        <h2 id="tituloEnvios">Envios</h2>
+        <p>Cada lote de remessas enviado. Clique em "Ver" para abrir o resultado.</p>
+      </div>
+      <div class="tabela-rolagem">
+        <table class="dados">
+          <thead><tr><th><button type="button" tabindex="-1">Nº</button></th><th><button type="button" tabindex="-1">Enviado em</button></th><th><button type="button" tabindex="-1">ID de viagem</button></th><th><button type="button" tabindex="-1">Rota</button></th><th><button type="button" tabindex="-1">Remessas</button></th><th><button type="button" tabindex="-1">Rota errada</button></th><th><button type="button" tabindex="-1">Taxa</button></th><th><button type="button" tabindex="-1">Situação</button></th><th><button type="button" tabindex="-1"> </button></th></tr></thead>
+          <tbody id="enviosCorpo"></tbody>
+        </table>
+        <div class="tabela-vazia" id="enviosVazio" hidden>Nenhum envio no período.</div>
+      </div>
     </section>
 
     <section class="card tabela-card" aria-label="Remessas">
@@ -163,7 +251,7 @@
       </div>
       <div class="tabela-barra">
         <div class="situacoes" id="situacoes" role="group" aria-label="Situação"></div>
-        <input type="search" class="busca" id="busca" placeholder="Localizar remessa, ID, lote, login…" autocomplete="off" spellcheck="false">
+        <input type="search" class="busca" id="busca" placeholder="Localizar remessa, ID, saca, login…" autocomplete="off" spellcheck="false">
         <button type="button" class="btn btn-p" id="btnExportar">Baixar planilha (CSV)</button>
       </div>
       <div class="tabela-rolagem">
@@ -188,7 +276,7 @@
   </main>
 
   <footer>
-    J&amp;T Express · SP GRU · <span id="rodape">Remessas na rota errada</span>
+    J&amp;T Express · SP GRU · <span id="rodape">Conferência de remessas na rota errada</span>
   </footer>
 
   <dialog id="dlgConfig" aria-labelledby="dlgConfigTitulo">
@@ -198,7 +286,7 @@
       <div id="cfgSoLocal" class="alerta info" hidden><span class="icone">i</span><span class="alerta-texto">O AuthToken só pode ser trocado no computador do app (abra http://localhost:3900 nele).</span></div>
       <div id="cfgForm">
         <ol class="passos">
-          <li>No JMS (já logado), aperte F12 › aba Rede (Network) e abra qualquer consulta (ex.: Consulta de Viagens › Consultar).</li>
+          <li>No JMS (já logado), aperte F12 › aba Rede (Network) e faça qualquer consulta (ex.: Gestão de pedido JMS de remessa › Consultar).</li>
           <li>Clique num pedido para gw.jtjms-br.com › Cabeçalhos › copie o valor de <b>authToken</b>.</li>
           <li>Cole abaixo e clique em Salvar e testar.</li>
         </ol>

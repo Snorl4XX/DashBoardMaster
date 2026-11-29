@@ -1,8 +1,8 @@
 {
   "name": "jt-remessas-rota-errada",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "J&T SP GRU: painel das remessas carregadas no caminhão da rota errada (linha troncal e secundária), pelo 3 Segmentos da Gestão de pedido do JMS e a tabela de rotas do SC.",
+  "description": "J&T SP GRU: conferência das remessas carregadas no caminhão da rota errada. ID de viagem + rota + remessas → 3 Segmentos da Gestão de pedido do JMS → tabela de rotas do SC, com histórico e quem fez mais erros.",
   "main": "scraper.js",
   "scripts": {
     "start": "node scraper.js",
