@@ -101,7 +101,8 @@ function testarRegras() {
   igual(app.conferir(R, [0], {c: '', f: ''}).st, 'sem_segmento', 'código vazio');
   igual(app.conferir(R, [0], {c: '--', f: ''}).st, 'sem_segmento', 'código "--"');
   igual(app.conferir(R, [0], {c: null, f: ''}).st, 'sem_segmento', 'código null');
-  igual(app.conferir(R, [0], {c: '', f: 'nf'}).st, 'sem_segmento', 'não encontrada');
+  igual(app.conferir(R, [0], {c: '', f: 'nfi'}).st, 'sem_segmento', 'não veio no resultado da importação');
+  igual(app.conferir(R, [0], {c: '', f: 'nf'}).st, 'aguardando', '"não encontrada" da consulta automática antiga: volta a esperar a importação');
   igual(app.conferir(R, [0], null).st, 'aguardando', 'ainda não consultada');
   igual(app.conferir(R, [], {c: 'GO,1,1', f: ''}).st, 'sem_rota', 'caminhão fora da tabela');
   // Segmento conferido (chave dos gráficos)
@@ -293,6 +294,17 @@ async function testarApp() {
 
     // ---------------------------------------------------------------- validação do envio
     const conferir = (corpo, extra) => http(porta, '/api/conferir', Object.assign({json: corpo}, extra || {}));
+    // A importação, como no JMS: baixa a planilha do envio, o "JMS" devolve o 3 Segmentos de cada remessa (as que ele não tem
+    // ficam de fora) e o resultado é enviado de volta. → {modelo: remessas da planilha, resposta, envio (conferido)}
+    const importar = async n => {
+      const buf = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + n)).arrayBuffer());
+      const modelo = app.lerXlsx(buf)[0].linhas.slice(1).map(l => String(l[0]));
+      const linhas = modelo.filter(w => jms.dados.remessas.has(w) && jms.dados.remessas.get(w) !== null).map(w => [w, jms.dados.remessas.get(w)]);
+      const rr = await http(porta, '/api/resultado', {json: {dia: hoje, n, nomeArquivo: 'resultado_envio' + n + '.xlsx',
+        arquivo: planilha([['Número de pedido JMS', '3 Segmentos']].concat(linhas)).toString('base64')}});
+      if (!rr.corpo.ok) throw new Error('importação do envio ' + n + ': ' + rr.corpo.erro);
+      return {modelo, resposta: rr.corpo, envio: await esperarEnvio(porta, hoje, n)};
+    };
     r = await conferir({viagem: '', rota: 'SP BRE', texto: '888500000001'});
     ok(r.status === 400 && /ID de viagem/.test(r.corpo.erro), 'sem ID de viagem');
     r = await conferir({viagem: 'DKGX900', rota: 'ROTA QUE NAO EXISTE', texto: '888500000001'});
@@ -332,18 +344,18 @@ async function testarApp() {
     r = await conferir({viagem: ' dkgx900 ', rota: 'SP BRE', texto: ids1.join('\n')});
     ok(r.status === 200 && r.corpo.ok && r.corpo.n === 1 && r.corpo.viagem === 'DKGX900', 'envio 1 recebido (ID em minúsculas e com espaço)');
     igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [60, 60, 0], 'envio 1: 60 remessas novas');
-    let ev = await esperarEnvio(porta, hoje, 1);
-    ok(ev.envio.estado === 'erro' && /AuthToken/.test(ev.envio.msg), 'sem AuthToken: envio para e avisa');
-    igual(ev.envio.situacoes.aguardando, 60, 'remessas guardadas, aguardando consulta');
-    ok(ev.estado.auth, 'aviso de AuthToken no painel');
+    let ev = await esperarEstado(porta, hoje, 1, ['importacao']);
+    igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando], ['importacao', 60, 60], 'envio 1 espera a importação do JMS (não precisa de AuthToken)');
 
     // ---------------------------------------------------------------- AuthToken certo: o envio é conferido sozinho
     r = await http(porta, '/api/token', {json: {token: 'TOKEN-ERRADO-000'}});
     ok(r.corpo.ok === false && r.corpo.salvo && /recusou/.test(r.corpo.erro), 'AuthToken errado: salvo, mas o teste avisa');
     r = await http(porta, '/api/token', {json: {token: 'authToken: ' + falso.TOKEN_BOM}});
-    ok(r.corpo.ok === true && /1 envio/.test(r.corpo.msg), 'AuthToken certo: retoma o envio que esperava');
-    ev = await esperarEnvio(porta, hoje, 1);
-    igual(ev.envio.estado, 'pronto', 'envio 1 conferido');
+    ok(r.corpo.ok === true, 'AuthToken certo aceito');
+    const imp1 = await importar(1);
+    ev = imp1.envio;
+    igual(imp1.modelo.length, 60, 'planilha do envio 1 com as 60 remessas');
+    igual(ev.envio.estado, 'pronto', 'envio 1 conferido pela importação');
     const esp1 = contarSit(E.DKGX900, ids1);
     igual([ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.fora_tabela, ev.envio.situacoes.sem_segmento],
       [esp1.incorreta, esp1.correta, esp1.fora_tabela, esp1.sem_segmento], 'envio 1: certas, erradas, fora da tabela e sem 3 Segmentos');
@@ -357,15 +369,15 @@ async function testarApp() {
     igual([bau.destinoCorreto, bau.docaCorreta, bau.segmento, bau.turno, bau.horario.slice(11, 16)], ['DC BAU-SP', '22', 'BAU', 'T2', '15:59'], 'BAU no SP BRE (2º volume: bipe mais recente)');
     const gru = ev.erradas.find(l => l.remessa === R('888500', 3));
     igual([gru.destinoCorreto, gru.docaCorreta, gru.turno, gru.login], ['F S-PENHA 03-SP', '13', 'T1', 'BRUNO LIMA'], 'GRU,404-06 no SP BRE');
-    igual(jms.chamadas.gestaoRemessas, 60 + 1 + 1, 'Gestão: 60 remessas, +1 (a que não voltou, pedida de novo), +1 (teste do AuthToken)');
-    ok(jms.chamadas.gestao >= 3, 'a remessa que a Gestão não devolveu é pedida mais uma vez');
+    igual(jms.chamadas.gestaoRemessas, 1, 'a Gestão de pedido só é usada para testar o AuthToken (nenhuma consulta de 1.000 em 1.000)');
+    igual(ev.erradas.length + ev.envio.situacoes.correta + ev.envio.situacoes.fora_tabela + ev.envio.situacoes.sem_segmento, 60, 'todas as 60 com situação');
 
     // ---------------------------------------------------------------- envio 2: colunas do JMS com "Digitalizado por" (não busca o bipe)
     const cab = 'Número de pedido JMS\tNúmero do lote\tPróxima parada\tDigitalizado por\tTempo de digitalização\n';
     const ids2 = lista('888600', 1, 12);
     r = await conferir({viagem: 'SRTR900', rota: 'F S-PENHA 03-SP', texto: cab + ids2.map(w => w + '\tBR77\tF S-PENHA 03-SP\tDIEGO\t29/11/2026 23:10').join('\n')});
     ok(r.corpo.ok && r.corpo.n === 2 && r.corpo.colunas.indexOf('login') >= 0, 'envio 2 com as colunas do JMS');
-    ev = await esperarEnvio(porta, hoje, 2);
+    ev = (await importar(2)).envio;
     igual([ev.envio.incorretas, ev.envio.situacoes.correta], [6, 6], 'envio 2: 6 erradas e 6 certas');
     ok(ev.erradas.every(l => l.login === 'DIEGO' && l.loginFonte === 'Lista enviada' && l.turno === 'T3'), 'quem bipou e turno pela lista enviada');
     igual(jms.chamadas.bipes.SRTR900 || 0, 0, 'com "Digitalizado por" na lista, não vai ao bipe do JMS');
@@ -373,13 +385,14 @@ async function testarApp() {
 
     // ---------------------------------------------------------------- envio 3: mesmo ID, remessas repetidas + novas
     const ids3 = lista('888500', 55, 70);
-    const gestaoAntes = jms.chamadas.gestaoRemessas, paginasAntes = jms.chamadas.paginas.DKGX900;
+    const paginasAntes = jms.chamadas.paginas.DKGX900;
     r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: ids3.join(',')});
     igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [16, 10, 6], 'envio 3: 10 novas, 6 já enviadas');
     ok(r.corpo.avisos.some(a => /6 remessa\(s\) já tinham sido enviadas/.test(a)), 'aviso das já enviadas');
-    ev = await esperarEnvio(porta, hoje, 3);
+    const imp3 = await importar(3);
+    ev = imp3.envio;
+    igual(imp3.modelo.slice().sort(), lista('888500', 61, 70), 'a planilha do envio 3 leva só as 10 novas');
     igual([ev.envio.remessas, ev.envio.incorretas], [10, 1], 'envio 3: conta só as novas (1 errada: MG)');
-    igual(jms.chamadas.gestaoRemessas - gestaoAntes, 10, 'só as 10 novas vão à Gestão de pedido');
     igual([ev.viagem.remessas, ev.viagem.incorretas, ev.viagem.envios], [70, 21, 2], 'o ID até agora: 70 remessas, 21 erradas, 2 envios');
     ok((jms.chamadas.paginas.DKGX900 || 0) > paginasAntes, 'a errada nova não estava no bipe guardado: busca o bipe de novo');
     igual(ev.erradas.find(l => l.remessa === R('888500', 65)).login, 'ANA SOUZA', 'quem bipou a errada nova');
@@ -387,7 +400,7 @@ async function testarApp() {
     // ---------------------------------------------------------------- envio 4 e 5: rota trocada no mesmo ID (e ID que o JMS não tem)
     r = await conferir({viagem: 'DKGX777', rota: 'SP BRE', texto: R('888500', 1) + '\n' + R('888500', 2)});
     ev = await esperarEnvio(porta, hoje, 4);
-    igual(ev.envio.incorretas, 1, 'envio 4: BAU no SP BRE');
+    igual([ev.envio.estado, ev.envio.incorretas], ['pronto', 1], 'envio 4: remessas que já têm o 3 Segmentos no dia não precisam de importação (BAU no SP BRE)');
     ok(ev.envio.avisos.some(a => /Quem bipou: o JMS não achou o ID DKGX777/.test(a)), 'ID que o JMS não tem: aviso, e "Não informado"');
     r = await conferir({viagem: 'DKGX777', rota: 'DC BAU-SP', texto: R('888500', 1)});
     ok(r.corpo.avisos.some(a => /estava com a rota SP BRE: agora todas as remessas dele são conferidas com DC BAU-SP/.test(a)), 'rota trocada: aviso');
@@ -435,7 +448,7 @@ async function testarApp() {
     const xlsx = planilha([['Número de pedido JMS', 'Digitalizado por'], [R('888700', 1), 'ELIS'], [R('888700', 2), 'ELIS']]);
     r = await conferir({viagem: 'DKGX300', rota: 'SP BRE', arquivo: xlsx.toString('base64'), nomeArquivo: 'remessas.xlsx'});
     ok(r.corpo.ok && r.corpo.lidas === 2, 'envio por planilha .xlsx');
-    ev = await esperarEnvio(porta, hoje, 6);
+    ev = (await importar(6)).envio;
     ok(ev.envio.incorretas === 2 && ev.erradas.every(l => l.login === 'ELIS' && l.destinoCorreto === 'RJ SJM'), 'planilha: RJ no SP BRE, quem bipou da planilha');
     igual(ev.envio.arquivo, 'remessas.xlsx', 'nome da planilha guardado');
 
@@ -461,17 +474,18 @@ async function testarApp() {
     igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios], [60 + 12 + 2 + 2, 20 + 6 + 1 + 2, 5], 'depois de reiniciar, os números continuam');
     r = await conferir({viagem: 'DKGX301', rota: 'SP BRE', texto: R('888700', 3)});
     igual(r.corpo.n, 7, 'o número dos envios continua depois de reiniciar');
-    await esperarEnvio(porta, hoje, 7);
+    await importar(7);
 
     // ---------------------------------------------------------------- JMS bloqueou (página em vez de dados)
     jms.estado.modo = 'html';
     r = await conferir({viagem: 'DKGX302', rota: 'SP BRE', texto: R('888700', 4)});
-    ev = await esperarEnvio(porta, hoje, 8);
-    ok(ev.envio.estado === 'erro' && /página em vez de dados/.test(ev.envio.msg) && /Acesso negado/.test(ev.envio.msg), 'bloqueio: mensagem com o título da página');
+    ev = (await importar(8)).envio;
+    ok(ev.envio.estado === 'pronto' && ev.envio.avisos.some(a => /Quem bipou: .*página em vez de dados/.test(a) && /Acesso negado/.test(a)),
+      'JMS bloqueado: o envio é conferido e só "quem bipou" avisa (com o título da página)');
     ok(ev.estado.pausaAte > Date.now() + 14 * 60000, 'bloqueio: pausa de 15 min');
     r = await http(porta, '/api/envio?dia=' + hoje + '&n=8', {method: 'POST', json: {}});
     ev = await esperarEnvio(porta, hoje, 8);
-    ok(/depois das/.test(ev.envio.msg), 'em pausa, "Tentar de novo" avisa até quando');
+    ok(ev.envio.avisos.some(a => /sem acesso ao JMS agora/.test(a)), 'em pausa, "Tentar de novo" não vai ao JMS e avisa');
     igual((await http(porta, '/api/painel')).status, 200, 'painel no ar com o JMS bloqueado');
 
     // ---------------------------------------------------------------- AuthToken vencido; arquivo do dia corrompido
@@ -479,10 +493,10 @@ async function testarApp() {
     jms.estado.modo = 'normal';
     fs.writeFileSync(path.join(tmp, 'dados', 'authtoken.json'), JSON.stringify({authToken: 'VENCIDO-123456'}));
     filho = await subir(env, porta);
-    await esperarEnvio(porta, hoje, 8);
     r = await conferir({viagem: 'DKGX303', rota: 'SP BRE', texto: R('888700', 5)});
-    ev = await esperarEnvio(porta, hoje, r.corpo.n);
-    ok(ev.envio.estado === 'erro' && /AuthToken novo/.test(ev.envio.msg) && ev.estado.auth, 'AuthToken vencido: envio guardado e aviso');
+    ev = (await importar(r.corpo.n)).envio;
+    ok(ev.envio.estado === 'pronto' && ev.envio.avisos.some(a => /Quem bipou: .*AuthToken novo/.test(a)) && ev.estado.auth,
+      'AuthToken vencido: conferido pela importação; só "quem bipou" avisa');
     await parar(filho);
     fs.writeFileSync(arquivoDia, '{"formato":2, quebrado');
     filho = await subir(env, porta);
@@ -493,7 +507,7 @@ async function testarApp() {
     // ---------------------------------------------------------------- importação do JMS (o AuthToken está vencido: não precisa dele)
     const tentativas = () => jms.chamadas.gestaoTentativas || 0, t0 = tentativas();
     const ids9 = lista('888700', 6, 15);
-    r = await conferir({viagem: 'DKGX950', rota: 'SP BRE', texto: ids9.join('\n'), modo: 'importacao'});
+    r = await conferir({viagem: 'DKGX950', rota: 'SP BRE', texto: ids9.join('\n')});
     ok(r.corpo.ok && r.corpo.modo === 'importacao', 'envio pela importação');
     const nImp = r.corpo.n;
     ev = await esperarEstado(porta, hoje, nImp, ['importacao']);
@@ -516,22 +530,13 @@ async function testarApp() {
     ok(ev.envio.avisos.some(a => /Quem bipou: .*AuthToken novo/.test(a)), 'AuthToken vencido: só "quem bipou" fica de fora, com aviso (o envio não para)');
     ok(ev.envio.avisos.some(a => /1 remessa\(s\) deste envio não vieram/.test(a)) && ev.envio.resultado.arquivo === 'resultado.xlsx', 'aviso da que não veio e nome do arquivo');
     igual(tentativas(), t0, 'pela importação, nenhuma consulta de 1.000 em 1.000 à Gestão de pedido');
-    // envio automático que parou (AuthToken vencido) → "Usar a importação do JMS"
-    r = await conferir({viagem: 'DKGX951', rota: 'SP BRE', texto: lista('888700', 16, 17).join('\n')});
-    const nAuto = r.corpo.n;
-    ev = await esperarEnvio(porta, hoje, nAuto);
-    igual(ev.envio.estado, 'erro', 'automático com AuthToken vencido: parou');
-    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nAuto, {method: 'POST', json: {acao: 'importacao'}});
-    ok(r.corpo.ok, 'trocou para a importação');
-    ev = await esperarEstado(porta, hoje, nAuto, ['importacao']);
-    igual([ev.envio.modo, ev.faltam], ['importacao', 2], 'agora espera o resultado do JMS');
 
     // ---------------------------------------------------------------- Central de Downloads: o app acha o resultado sozinho
     await parar(filho);
     fs.writeFileSync(path.join(tmp, 'dados', 'authtoken.json'), JSON.stringify({authToken: falso.TOKEN_BOM}));
     filho = await subir(Object.assign({}, env, {RRE_CENTRAL_SEGUNDOS: '1'}), porta);
     const ids10 = lista('888700', 18, 25);
-    r = await conferir({viagem: 'DKGX960', rota: 'SP BRE', texto: ids10.join('\n'), modo: 'importacao'});
+    r = await conferir({viagem: 'DKGX960', rota: 'SP BRE', texto: ids10.join('\n')});
     const nC = r.corpo.n;
     await esperarEstado(porta, hoje, nC, ['importacao']);
     r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC, {method: 'POST', json: {acao: 'central'}});
@@ -559,26 +564,20 @@ async function testarApp() {
     ok(/Resultado achado na Central de Downloads/.test(ev.envio.central.msg), 'mensagem da Central de Downloads no envio');
     ok(jms.chamadas.blob >= 2 && jms.chamadas.blobComToken === 0, 'baixa pelo link assinado, sem mandar o AuthToken para o armazenamento');
 
-    // ---------------------------------------------------------------- consulta automática sem resultado → passa para a importação
-    jms.estado.gestaoVazia = true;
-    const g0 = jms.chamadas.gestao;
-    r = await conferir({viagem: 'DKGX970', rota: 'SP BRE', texto: lista('888700', 26, 30).join('\n'), modo: 'automatico'});
-    ev = await esperarEstado(porta, hoje, r.corpo.n, ['importacao', 'pronto', 'erro']);
-    igual([ev.envio.estado, ev.envio.modo, ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.situacoes.sem_segmento || 0], ['importacao', 'importacao', 5, 5, 0],
-      'automática sem nenhum 3 Segmentos: passa para a importação, sem marcar "não encontrada"');
-    ok(ev.envio.avisos.some(a => /não funcionou no JMS/.test(a)), 'aviso da troca para a importação');
-    igual(jms.chamadas.gestao - g0, 1, 'para na 1ª consulta sem resultado');
-    ok((await http(porta, '/api/estado')).corpo.estado.automaticaSemResultado > 0, 'a tela sabe que a automática não funcionou');
-    jms.estado.gestaoVazia = false;
-    // envio com uma remessa que o JMS não tem (fica "não encontrada"); trocar para a importação põe ela na planilha de novo
-    r = await conferir({viagem: 'DKGX971', rota: 'SP BRE', texto: [R('888700', 30), R('888700', 31)].join('\n'), modo: 'automatico'});
-    const nNf = r.corpo.n;
-    ev = await esperarEnvio(porta, hoje, nNf);
-    igual([ev.envio.estado, ev.envio.situacoes.sem_segmento], ['pronto', 1], 'uma achada e uma "não encontrada"');
-    ok(!(await http(porta, '/api/estado')).corpo.estado.automaticaSemResultado, 'automática voltou a funcionar: some o aviso');
-    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nNf, {method: 'POST', json: {acao: 'importacao'}});
-    ev = await esperarEstado(porta, hoje, nNf, ['importacao']);
-    igual(ev.faltam, 1, 'na importação, a "não encontrada" volta para a planilha');
+    // ---------------------------------------------------------------- envio da versão antiga com "não encontradas" da consulta automática
+    await parar(filho);
+    const arqDia = path.join(tmp, 'dados', 'envios-' + hoje + '.json');
+    const salvo = JSON.parse(fs.readFileSync(arqDia, 'utf8'));
+    salvo.seg[ids10[1]] = ['', '', '', Date.now(), 'nf', 1];
+    salvo.seg[ids10[2]] = ['', '', '', Date.now(), 'nf', 1];
+    fs.writeFileSync(arqDia, JSON.stringify(salvo));
+    filho = await subir(env, porta);
+    ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC)).corpo;
+    igual([ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.situacoes.sem_segmento || 0], [2, 2, 0],
+      '"não encontrada" da consulta automática antiga volta a faltar (esperando a importação)');
+    const impL = await importar(nC);
+    igual(impL.modelo.slice().sort(), [ids10[1], ids10[2]].sort(), 'a planilha leva só as 2 que faltam');
+    igual([impL.envio.faltam, impL.envio.envio.situacoes.aguardando || 0], [0, 0], 'conferidas pela importação');
   } catch (e) {
     if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
     throw e;
