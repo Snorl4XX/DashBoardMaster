@@ -54,7 +54,7 @@ const JMS_URL = String(process.env.RRE_JMS_URL || 'https://gw.jtjms-br.com').rep
 /** "Consultas por importação" da Gestão de pedido: até 50.000 remessas por planilha (e 10 MB). */
 const LIMITE_IMPORTACAO = 50000;
 const PADRAO = {
-  versaoConfig: 3,
+  versaoConfig: 4,
   porta: 3900,                 // livre: DashMaster 3000, Sorter 3100/3500, Pesquisa 3200, Expedição 3300, Lotes 3400, Monitor 3600, Pátio 3700, Rota Certa 3800
   escutar: '0.0.0.0',          // '127.0.0.1' = só este computador
   codigoBase: '30001',         // a nossa base (bipe de carregamento do SP GRU)
@@ -64,14 +64,14 @@ const PADRAO = {
   segundosEntreConsultas: 1,   // pausa entre as consultas da Gestão de pedido
   buscarLogin: true,           // sem "Digitalizado por" na lista: procura quem bipou no bipe de carregamento do ID no JMS
   maxRemessasPorEnvio: 50000,  // o limite da "Consultas por importação" do JMS
-  diasGuardados: 90,           // dias de envios que ficam na pasta dados
+  diasGuardados: 730,          // dias de análises (envios) que ficam na pasta dados (V2.3: 2 anos — cada análise fica salva)
   maxDiasPeriodo: 31,          // período máximo do filtro de datas
   senha: '',                   // vazio = sem senha (quem abre pelo próprio computador nunca precisa de senha)
   dashmaster: ''               // pasta do DashMaster para usar o mesmo AuthToken (vazio = procura em C:\dashmaster; "nao" = não usar)
 };
 const LIMITES = {
   porta: [1, 65535], consultasPorSegundo: [0.2, 20], remessasPorConsulta: [50, 1000], segundosEntreConsultas: [0, 60],
-  maxRemessasPorEnvio: [100, 50000], diasGuardados: [1, 730], maxDiasPeriodo: [1, 92]
+  maxRemessasPorEnvio: [100, 50000], diasGuardados: [1, 3650], maxDiasPeriodo: [1, 92]
 };
 const AVISOS_CONFIG = [];
 
@@ -99,6 +99,8 @@ function lerConfig() {
       }
       // Versão 3: no máximo 50.000 remessas por envio (o limite da importação do JMS).
       if (!(Number(lido.maxRemessasPorEnvio) <= LIMITE_IMPORTACAO)) lido.maxRemessasPorEnvio = LIMITE_IMPORTACAO;
+      // Versão 4 (pedido "salve cada análise feita"): as análises ficam 2 anos (antes 90 dias); quem pôs mais fica com o seu.
+      if (versaoLida < 4 && !(Number(lido.diasGuardados) > 90)) lido.diasGuardados = PADRAO.diasGuardados;
       lido.versaoConfig = PADRAO.versaoConfig;
       const novo = Object.assign({}, PADRAO, lido);
       try { fs.writeFileSync(ARQ_CONFIG, JSON.stringify(novo, null, 2) + '\n'); } catch (e) { AVISOS_CONFIG.push('Não consegui atualizar o config.json: ' + e.message); }
@@ -1463,6 +1465,7 @@ function montarPainel(armazem, cfg, qs) {
   const sit = {}, turnos = new Map(), destinos = new Map(), segmentos = new Map(), viagens = new Map(), corretos = new Map(), logins = new Map();
   SITUACOES.forEach(s => { sit[s] = 0; });
   const viagensBase = new Set(), viagensErro = new Set(), loginsErro = new Set(), segDestino = new Map(), viagemRota = new Map(), porEnvio = new Map();
+  const porDia = new Map(); // V2.3: rota errada e conferidas de cada dia (gráfico por dia)
   p.todas.forEach(item => {
     const x = item.x, erro = x.st === 'incorreta';
     const ce = porEnvio.get(item.dia + '#' + x.en) || novaConta();
@@ -1477,6 +1480,10 @@ function montarPainel(armazem, cfg, qs) {
     if (!passa(x, f)) return;
     base.push(item);
     sit[x.st] = (sit[x.st] || 0) + 1;
+    const pd = porDia.get(item.dia) || {erros: 0, conferidas: 0, remessas: 0};
+    pd.remessas++;
+    if (erro) { pd.erros++; pd.conferidas++; } else if (x.st === 'correta') pd.conferidas++;
+    porDia.set(item.dia, pd);
     viagensBase.add(x.v.id);
     contar(turnos, x.tu, erro);
     contar(logins, loginDe(x), erro);
@@ -1516,7 +1523,8 @@ function montarPainel(armazem, cfg, qs) {
     destinos: topo(destinos, 12),
     segmentos: topo(segmentos, 12, k => ({extra: maisComum(segDestino.get(k))})),
     viagens: topo(viagens, 12, k => ({extra: viagemRota.get(k) || ''})),
-    corretos: topo(corretos, 12)
+    corretos: topo(corretos, 12),
+    dias: p.dias.map(dia => { const pd = porDia.get(dia) || {erros: 0, conferidas: 0, remessas: 0}; return {k: dia, n: pd.erros, total: pd.conferidas, remessas: pd.remessas}; })
   };
   const tab = filtrarTabela(base, f);
   const avisoOrdem = ordenar(tab, f);
@@ -1530,6 +1538,39 @@ function montarPainel(armazem, cfg, qs) {
   MEMO.set(chave, resultado);
   if (MEMO.size > 30) MEMO.delete(MEMO.keys().next().value);
   return resultado;
+}
+/**
+ * V2.3 (pedido "salve cada análise feita"): as análises (envios) salvas de um período — a lista da aba Conferir remessas, com
+ * os números de cada uma (conferidas e rota errada, pela tabela de rotas de agora). Busca por ID de viagem, rota ou nº.
+ */
+const MAX_DIAS_ANALISES = 120;
+function listarAnalises(armazem, cfg, qs) {
+  const R = rotas(), g = k => texto(qs.get(k)).slice(0, 80), hoje = hojeSp();
+  const nDias = Math.min(MAX_DIAS_ANALISES, Math.max(1, Math.floor(Number(g('dias'))) || 7));
+  let fim = diaValido(g('fim')) ? g('fim') : hoje, ini = diaValido(g('ini')) ? g('ini') : somaDias(fim, -(nDias - 1));
+  if (fim < ini) [ini, fim] = [fim, ini];
+  if (listaDias(ini, fim).length > MAX_DIAS_ANALISES) ini = somaDias(fim, -(MAX_DIAS_ANALISES - 1));
+  const busca = g('busca').toUpperCase().replace(/\s+/g, ' ').trim(), lista = [];
+  const chave = 'analises|' + ini + '|' + fim + '|' + busca + '|' + armazem.versaoGeral + '|' + ROTAS.versao + '|' + hoje;
+  if (MEMO.has(chave)) return MEMO.get(chave);
+  listaDias(ini, fim).forEach(dia => {
+    if (!armazem.existe(dia)) return;
+    const d = armazem.pegar(dia, false);
+    if (!d || !d.envios.length) return;
+    if (R) conferirDia(d, R, ROTAS.versao);
+    const contas = new Map();
+    d.linhas.forEach(m => m.forEach(x => { const c = contas.get(x.en) || novaConta(); contas.set(x.en, c); somar(c, x); }));
+    d.envios.forEach(e => {
+      if (busca && (e.viagem + ' ' + e.rota + ' ' + e.n).toUpperCase().indexOf(busca) < 0) return;
+      lista.push(envioPublico(dia, e, contas.get(e.n)));
+    });
+  });
+  lista.sort((a, b) => b.n - a.n);
+  const dias = armazem.diasGravados();
+  const out = {ini, fim, busca, total: lista.length, analises: lista.slice(0, 500), guardaDias: cfg.diasGuardados, primeiroDia: dias[0] || '', diasComAnalises: dias.length};
+  MEMO.set(chave, out);
+  if (MEMO.size > 30) MEMO.delete(MEMO.keys().next().value);
+  return out;
 }
 /** Resultado de um envio: os números dele, os do ID (todos os envios do dia) e as remessas erradas do ID. */
 function montarEnvio(armazem, dia, n) {
@@ -1638,11 +1679,14 @@ function credenciaisDe(cfg) {
 // ===================================================================================================== servidor HTTP
 const CABECALHOS_SEGUROS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; " +
+  // V2.3: a fonte Inter do Google (como no DashMaster): folha de estilo e arquivos da fonte.
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; " +
     "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 };
 const ESTATICOS = {'/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
-  '/style.css': ['style.css', 'text/css; charset=utf-8'], '/dashboard.js': ['dashboard.js', 'text/javascript; charset=utf-8']};
+  '/style.css': ['style.css', 'text/css; charset=utf-8'], '/dashboard.js': ['dashboard.js', 'text/javascript; charset=utf-8'],
+  '/tema.js': ['tema.js', 'text/javascript; charset=utf-8']};
 
 function enviarJson(res, status, obj) {
   if (res.headersSent) { try { res.end(); } catch (e) { /* fechada */ } return; }
@@ -2014,6 +2058,7 @@ function criarApp(cfg) {
       return enviarJson(res, 200, Object.assign({estado: estadoPublico()}, p));
     }
     if (rota === '/api/exportar' && metodo === 'GET') return exportarCsv(armazem, cfg, url.searchParams, res);
+    if (rota === '/api/analises' && metodo === 'GET') return enviarJson(res, 200, listarAnalises(armazem, cfg, url.searchParams));
     if (rota === '/api/rotas' && metodo === 'GET') {
       const R = rotas();
       return enviarJson(res, 200, {erro: ROTAS.erro, atualizacao: R ? R.atualizacao : {}, avisos: R ? R.avisos : [], duplos: R ? Array.from(R.duplos) : [],
@@ -2024,7 +2069,7 @@ function criarApp(cfg) {
     if (rota === '/api/config' && metodo === 'GET') {
       const c = credenciais();
       return enviarJson(res, 200, {local: local(req), codigoOperador: armazem.get('codigoOperador') || '', token: {fonte: c.fonte, proprio: !!tokenProprio(), dashmaster: !!credenciaisDashmaster(cfg)},
-        registro: local(req) ? REGISTRO.slice(-60) : [], diasGravados: armazem.diasGravados(), estado: estadoPublico()});
+        registro: local(req) ? REGISTRO.slice(-60) : [], diasGravados: armazem.diasGravados(), diasGuardados: cfg.diasGuardados, estado: estadoPublico()});
     }
     if (rota === '/api/token' && (metodo === 'POST' || metodo === 'DELETE')) {
       if (!local(req)) return enviarJson(res, 403, {ok: false, erro: 'O AuthToken só pode ser trocado no computador do app (http://localhost:' + cfg.porta + ').'});

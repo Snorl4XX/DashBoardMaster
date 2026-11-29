@@ -1,5 +1,16 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.2
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.3
 ================================================================================================
+
+Novidades da versão 2.3
+-----------------------
+- Visual no padrão do DashMaster: menu lateral, tema claro/escuro (botão no topo), cartão vermelho, gráficos com
+  "Gráfico | Tabela" e os números embaixo (Total geral, Maior…), tabelas com o cabeçalho vermelho.
+- Duas abas no menu:
+  · CONFERIR REMESSAS: o formulário, o resultado e as ANÁLISES SALVAS (cada conferência feita fica salva: Hoje, 7, 30 ou
+    90 dias, busca por ID de viagem, rota ou nº; Abrir mostra o resultado de novo, Dashboard abre os gráficos só dela).
+  · DASHBOARD: filtros, cartões, gráficos (Rota errada por dia, Erros por turno, Quem fez mais erros, Rotas, Segmentos,
+    IDs e Para onde deveriam ir) e as tabelas das análises e das remessas.
+- As análises ficam guardadas por 2 anos (antes 90 dias). Quem já tinha mais de 90 dias no config.json fica com o seu.
 
 O que faz
 ---------
@@ -15,6 +26,7 @@ turno, por segmento e QUEM FEZ MAIS ERROS.
      carregamento" do JMS com o cabeçalho (Número de pedido JMS, Número do lote, Digitalizado por, Tempo de
      digitalização…), OU envie a planilha exportada (.xlsx, .csv ou .txt).
    - Clique em "Conferir remessas". O resultado aparece logo abaixo e vai se completando enquanto o JMS responde.
+     A análise fica salva na lista "Análises salvas" (mesma aba).
 2. Como consultar o 3 Segmentos (escolha no envio):
    - Automática: o app consulta a Gestão de pedido de 1.000 em 1.000 (50.000 remessas = 50 consultas seguidas).
    - Importação do JMS (até 50.000 de uma vez, sem as 50 consultas): veja "Importação do JMS" abaixo.
@@ -66,16 +78,18 @@ Resultado do envio
 Mandou mais remessas do mesmo ID? Elas somam no ID; as que já tinham sido enviadas contam uma vez só.
 Escolheu outra rota para um ID já enviado? O ID todo passa a ser conferido com a rota nova (o resultado avisa).
 
-Histórico
----------
+Dashboard (aba no menu)
+-----------------------
 - Filtros: datas (dia do envio, até 31 dias; atalhos Hoje, Ontem, 7 e 30 dias), linha, rota do ID, destino correto,
   1º e 2º segmento, ID de viagem, quem bipou e turno. Valem para cartões, gráficos, envios, tabela e planilha.
   O link da página guarda os filtros.
 - Cartões: remessas na rota errada (% e comparação com o dia anterior), conferidas, IDs com erro, quem fez mais erros,
   turno, rota e segmento com mais erros, não conferidas. Clique num cartão para filtrar.
-- Gráficos: Quem fez mais erros, Erros por turno, Rotas com mais erros, Segmentos com mais erros, IDs mais afetados e
-  Para onde deveriam ir. Clique na barra para filtrar (de novo para tirar). Botão "Tabela" mostra os números.
-- Envios: cada lote enviado, com o número de erradas e a taxa. "Ver" abre o resultado; "Filtrar" filtra o histórico.
+- Gráficos: Rota errada por dia (clique na coluna para ver só o dia), Erros por turno (rosca com o total no meio),
+  Quem fez mais erros, Rotas com mais erros, Segmentos com mais erros, IDs mais afetados e Para onde deveriam ir.
+  Clique na barra para filtrar (de novo para tirar). "Tabela" (no canto do gráfico) mostra os números.
+- Análises: cada lote enviado, com o número de erradas e a taxa. "Abrir" mostra o resultado (aba Conferir remessas);
+  "Filtrar" filtra o Dashboard.
 - Remessas: abre em "Rota errada"; os botões mostram as outras situações. "Baixar planilha (CSV)" baixa a lista.
 
 Situações
@@ -116,7 +130,7 @@ config.json (criado na 1ª vez)
 ------------------------------
 porta 3900 · escutar "0.0.0.0" ("127.0.0.1" = só este computador) · codigoBase "30001" · nomeBase "SP GRU" ·
 consultasPorSegundo 4 · remessasPorConsulta 1000 · segundosEntreConsultas 1 · buscarLogin true (false = não procurar quem
-bipou no JMS) · maxRemessasPorEnvio 50000 (o máximo) · diasGuardados 90 · maxDiasPeriodo 31 · senha "" · dashmaster "" (pasta do
+bipou no JMS) · maxRemessasPorEnvio 50000 (o máximo) · diasGuardados 730 (2 anos de análises salvas; até 3650) · maxDiasPeriodo 31 · senha "" · dashmaster "" (pasta do
 DashMaster; "nao" = não usar o AuthToken dele). Mudou? Feche a janela preta e abra o iniciar.bat.
 
 Arquivos: dados\envios-AAAA-MM-DD.json (os envios de cada dia), dados\registro.log, dados\authtoken.json (o AuthToken
@@ -139,8 +153,6 @@ Se der problema
 
 Para quem mexe no código
 ------------------------
-scraper.js (servidor, JMS, leitura das remessas, conferência e somas), dashboard.js (tela), index.html, style.css,
-rotas.json.
-node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura das remessas, envios, quem bipou, histórico,
-                      planilha, AuthToken, senha, segurança, gravação e bloqueio)
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_2_0.zip)
+scraper.js (servidor, JMS, leitura das remessas, conferência e somas; /api/analises = análises salvas), dashboard.js (tela),
+index.html, style.css, tema.js (tema claro/escuro antes de desenhar), rotas.json.
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_3_0.zip, sem a pasta dados e o config.json)

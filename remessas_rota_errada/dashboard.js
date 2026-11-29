@@ -6,14 +6,15 @@
    - Um pedido por vez (o anterior é cancelado); resposta atrasada é descartada; para quando a aba fica escondida.
    - Gráficos criados uma vez e só atualizados (sem vazar memória). Sem internet para o Chart.js: listas no lugar.
    - Todo texto vindo do JMS ou da lista entra com textContent (nada de HTML montado com dados).
+   - V2.3 (pedidos "Deixa no padrão do designer do dash principal", "uma aba separada de dashboard que mostre os dados, quero
+     gráficos e filtros" e "salve cada análise feita"): menu lateral com as abas Conferir remessas e Dashboard, tema claro/escuro,
+     cartões e gráficos no padrão do DashMaster e a lista de Análises salvas (/api/analises).
    ===================================================================================================================== */
 'use strict';
 (function () {
   const $ = id => document.getElementById(id);
   const NF = new Intl.NumberFormat('pt-BR');
   const PF = new Intl.NumberFormat('pt-BR', {style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1});
-  const COR = {vermelho: '#ED1C24', vermelhoEscuro: '#B5121A', tinta: '#1C1F26', apagado: '#646B78', grade: '#EEF0F3', cinza: '#9AA0AB',
-    t1: '#ED1C24', t2: '#2A78D6', t3: '#4A3AA7'};
   const FONTE = '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
   const CHART_URLS = ['https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js'];
   const NAO_INFORMADO = 'Não informado';
@@ -26,7 +27,7 @@
   const COLUNAS = [
     {k: 'remessa', t: 'Remessa', ord: 'remessa', cls: 'forte'},
     {k: 'situacao', t: 'Situação', ord: 'situacao', selo: true},
-    {k: 'envio', t: 'Envio nº', ord: 'envio'},
+    {k: 'envio', t: 'Análise nº', ord: 'envio'},
     {k: 'viagem', t: 'ID de viagem', ord: 'viagem'},
     {k: 'rota', t: 'Rota do ID', ord: 'rota'},
     {k: 'destinoCorreto', t: 'Destino correto', ord: 'destinoCorreto', erro: true},
@@ -43,13 +44,24 @@
     {k: 'doca', t: 'Doca do ID'},
     {k: 'enviadoEm', t: 'Enviado em', ord: 'dia'}
   ];
+  // V2.3: a ordem é a da tela (o por dia ocupa a linha inteira; os outros, dois por linha em telas largas).
   const GRAFICOS = {
-    logins: {tipo: 'barras', filtro: 'login', vazio: 'Nenhuma remessa na rota errada com esses filtros.'},
-    turnos: {tipo: 'rosca', filtro: 'turno', vazio: 'Nenhuma remessa na rota errada com esses filtros.'},
-    destinos: {tipo: 'barras', filtro: 'rota', vazio: 'Nenhuma rota com erro.'},
-    segmentos: {tipo: 'barras', filtro: 'segmento', vazio: 'Nenhum segmento com erro.'},
-    viagens: {tipo: 'barras', filtro: 'viagem', vazio: 'Nenhum ID com erro.'},
-    corretos: {tipo: 'barras', filtro: 'correto', vazio: 'Nenhuma remessa na rota errada.'}
+    dias: {tipo: 'colunas', filtro: 'dia', full: true, ico: 'i-calendar', titulo: 'Rota errada por dia',
+      sub: 'Remessas na rota errada em cada dia do período · clique na coluna para ver só o dia', vazio: 'Nenhuma remessa conferida no período.'},
+    turnos: {tipo: 'rosca', filtro: 'turno', ico: 'i-clock', titulo: 'Erros por turno',
+      sub: 'T1 06h–14h · T2 14h–22h · T3 22h–06h · pelo tempo do bipe (sem ele, pelo horário da análise)', vazio: 'Nenhuma remessa na rota errada com esses filtros.'},
+    logins: {tipo: 'barras', filtro: 'login', ico: 'i-user', titulo: 'Quem fez mais erros',
+      sub: 'Remessas na rota errada por quem bipou (Digitalizado por)', vazio: 'Nenhuma remessa na rota errada com esses filtros.'},
+    destinos: {tipo: 'barras', filtro: 'rota', ico: 'i-route', titulo: 'Rotas com mais erros', sub: 'Rota do ID que levou remessas de outra rota', vazio: 'Nenhuma rota com erro.'},
+    segmentos: {tipo: 'barras', filtro: 'segmento', ico: 'i-layers', titulo: 'Segmentos com mais erros',
+      sub: 'Segmento conferido (GRU, SP, SBN, MOO com o 2º segmento)', vazio: 'Nenhum segmento com erro.'},
+    viagens: {tipo: 'barras', filtro: 'viagem', ico: 'i-truck', titulo: 'IDs de viagem mais afetados', sub: 'Remessas na rota errada por ID de viagem', vazio: 'Nenhum ID com erro.'},
+    corretos: {tipo: 'barras', filtro: 'correto', ico: 'i-pin', titulo: 'Para onde deveriam ir', sub: 'Destino correto das remessas na rota errada', vazio: 'Nenhuma remessa na rota errada.'}
+  };
+  const ABAS = {
+    conferir: {eyebrow: 'Conferir remessas', titulo: 'Conferir remessas',
+      sub: 'ID de viagem + rota + remessas → 3 Segmentos do JMS → tabela de rotas do SC. Cada análise fica salva em Análises salvas.'},
+    dashboard: {eyebrow: 'Dashboard', titulo: 'Dashboard da rota errada', sub: 'As análises salvas em números: filtros, cartões, gráficos e tabelas.'}
   };
 
   const st = {
@@ -57,7 +69,8 @@
     situacao: 'incorreta', busca: '', ordem: '', dir: 'desc', pagina: 1, tamanho: 50,
     ultimo: null, seq: 0, controle: null, timer: null, carregadoEm: 0, falhaRede: '', aviso: '',
     envioAtual: null, envio: null, seqEnvio: 0, controleEnvio: null, enviando: false,
-    chartOk: null, graficos: {}, verTabela: {}, assinaturaAlertas: '', assinaturaOpcoes: {}, rotasCarregadas: false
+    chartOk: null, graficos: {}, verTabela: {}, assinaturaAlertas: '', assinaturaOpcoes: {}, rotasCarregadas: false,
+    aba: 'conferir', analises: {dias: '7', busca: '', seq: 0, dados: null, carregadoEm: 0}
   };
 
   // ------------------------------------------------------------------------------------------------- utilidades
@@ -124,6 +137,8 @@
     const t = Number(p.get('tamanho'));
     if ([25, 50, 100, 200].indexOf(t) >= 0) st.tamanho = t;
     st.pagina = Math.max(1, Number(p.get('pagina')) || 1);
+    const aba = p.get('aba');
+    if (aba && ABAS[aba]) st.aba = aba;
   }
   function parametros(semPagina) {
     const p = new URLSearchParams();
@@ -138,7 +153,9 @@
     return p;
   }
   function salvarHash() {
-    const h = parametros().toString();
+    const pp = parametros();
+    if (st.aba !== 'conferir') pp.set('aba', st.aba);
+    const h = pp.toString();
     try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (e) { /* navegador antigo */ }
   }
 
@@ -146,7 +163,8 @@
   let emCiclo = null;
   function ciclo() {
     clearTimeout(st.timer);
-    const atual = Promise.all([carregar(), st.envioAtual ? carregarEnvio() : null]).catch(() => {}).finally(() => {
+    const analises = st.aba === 'conferir' || !st.analises.dados ? carregarAnalises() : null;
+    const atual = Promise.all([carregar(), st.envioAtual ? carregarEnvio() : null, analises]).catch(() => {}).finally(() => {
       if (emCiclo === atual) { emCiclo = null; agendar(); }
     });
     emCiclo = atual;
@@ -217,11 +235,13 @@
     desenharAlertas(j);
     sincronizarCampos();
     const periodo = j.f ? (j.f.ini === j.f.fim ? diaBr(j.f.ini) : diaBr(j.f.ini) + ' a ' + diaBr(j.f.fim)) : '';
-    $('historicoInfo').textContent = periodo + ' · ' + fmt(j.kpis.envios) + ' envio(s) · ' + fmt(j.kpis.remessas) + ' remessas';
+    $('historicoInfo').textContent = periodo + ' · ' + fmt(j.kpis.envios) + ' análise(s) · ' + fmt(j.kpis.remessas) + ' remessas';
     $('rodape').textContent = 'Conferência de remessas na rota errada · versão ' + j.estado.versao;
+    $('navErros').textContent = j.kpis.incorretas ? fmt(j.kpis.incorretas) : '';
+    $('navErros').title = fmt(j.kpis.incorretas) + ' remessa(s) na rota errada · ' + periodo;
   }
   function marcarSync(tipo, textoSync) {
-    $('syncPonto').className = 'ponto ' + (tipo || '');
+    $('syncPonto').className = 'sync-dot ' + (tipo || '');
     $('syncTexto').textContent = textoSync;
     $('syncTexto').title = textoSync;
   }
@@ -267,7 +287,7 @@
         a.extra ? el('div', {texto: a.extra}) : null,
         a.detalhes && a.detalhes.length ? el('details', null, [el('summary', {texto: 'Ver detalhes'}), el('ul', null, a.detalhes.slice(0, 40).map(d => el('li', {texto: d})))]) : null
       ]);
-      if (a.acoes) caixa.appendChild(el('div', {classe: 'alerta-acoes'}, a.acoes.map(x => el('button', {type: 'button', classe: 'btn btn-p', texto: x.rotulo, onclick: x.acao}))));
+      if (a.acoes) caixa.appendChild(el('div', {classe: 'alerta-acoes'}, a.acoes.map(x => el('button', {type: 'button', classe: 'btn btn-light btn-sm', texto: x.rotulo, onclick: x.acao}))));
       return caixa;
     }));
   }
@@ -331,7 +351,7 @@
       if (!j.ok) { erro(j.erro || 'Não consegui enviar.'); return; }
       guardar('rre_ultimo', {viagem: j.viagem, rota: j.rota});
       res.className = 'resultado ok';
-      res.textContent = 'Envio nº ' + j.n + ' recebido: ' + fmt(j.lidas) + ' remessa(s)' + (j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '') +
+      res.textContent = 'Análise nº ' + j.n + ' salva: ' + fmt(j.lidas) + ' remessa(s)' + (j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '') +
         (j.ignoradas ? ' · ' + fmt(j.ignoradas) + ' texto(s) ignorado(s)' : '') + (j.modo === 'importacao'
           ? '. Agora baixe a planilha para a importação do JMS (no resultado, abaixo).' : '. Consultando o 3 Segmentos no JMS…');
       res.dataset.envio = String(j.n);
@@ -347,11 +367,12 @@
     }
   }
   function abrirEnvio(dia, n, rolar) {
+    if (st.aba !== 'conferir') mostrarAba('conferir');
     st.envioAtual = {dia, n};
     st.envio = null;
     guardar('rre_envio', st.envioAtual);
     $('resultadoEnvio').hidden = false;
-    $('resTitulo').textContent = 'Envio nº ' + n;
+    $('resTitulo').textContent = 'Análise nº ' + n;
     $('resSub').textContent = 'Carregando…';
     if (rolar) $('resultadoEnvio').scrollIntoView({behavior: 'smooth', block: 'start'});
     ciclo();
@@ -383,10 +404,11 @@
     st.envio = null;
     guardar('rre_envio', null);
     $('resultadoEnvio').hidden = true;
+    if (st.analises.dados) desenharAnalises(st.analises.dados);
   }
   function desenharEnvio(j) {
     const e = j.envio, v = j.viagem || {}, es = j.estado || {}, s = e.situacoes || {};
-    $('resTitulo').textContent = 'Envio nº ' + e.n + ' · ID ' + e.viagem;
+    $('resTitulo').textContent = 'Análise nº ' + e.n + ' · ID ' + e.viagem;
     $('resSub').textContent = 'Rota do ID: ' + (v.rota || e.rota) + (v.doca ? ' (doca ' + v.doca + ')' : '') + ' · enviado ' + dataHoraBr(e.quandoTexto) +
       ' · ' + fmt(e.lidas) + ' remessa(s)' + (e.jaConferidas ? ', ' + fmt(e.jaConferidas) + ' já enviadas antes' : '') + (e.arquivo ? ' · planilha ' + e.arquivo : '') +
       (e.colunas && e.colunas.indexOf('login') >= 0 ? ' · com "Digitalizado por"' : '');
@@ -395,8 +417,8 @@
       // A mensagem "Consultando…" do formulário vira o resumo do envio (o detalhe está no resultado abaixo).
       msgEnvio.dataset.envio = '';
       msgEnvio.className = 'resultado ' + (e.estado === 'pronto' ? 'ok' : 'erro');
-      msgEnvio.textContent = e.estado === 'pronto' ? 'Envio nº ' + e.n + ' conferido: ' + fmt(e.incorretas) + ' remessa(s) na rota errada. Pode colar o próximo lote.'
-        : 'O envio nº ' + e.n + ' parou: veja o aviso no resultado abaixo.';
+      msgEnvio.textContent = e.estado === 'pronto' ? 'Análise nº ' + e.n + ' conferida: ' + fmt(e.incorretas) + ' remessa(s) na rota errada. Pode colar o próximo lote.'
+        : 'A análise nº ' + e.n + ' parou: veja o aviso no resultado abaixo.';
     }
     const pill = $('resEstado');
     pill.className = 'estado-envio ' + e.estado;
@@ -413,9 +435,9 @@
     $('resErros').textContent = !pronto && !e.conferidas ? '–' : fmt(e.incorretas); // "0" só quando já conferiu
     $('resErrosSub').textContent = e.conferidas ? pct(e.taxa) + ' das conferidas' + (pronto && !e.incorretas ? ' · tudo certo' : '') : (pronto ? 'Nenhuma remessa conferida' : 'Esperando o JMS…');
     $('resConferidas').textContent = fmt(e.conferidas);
-    $('resConferidasSub').textContent = 'de ' + fmt(e.remessas) + ' remessa(s) novas deste envio';
+    $('resConferidasSub').textContent = 'de ' + fmt(e.remessas) + ' remessa(s) novas desta análise';
     $('resViagem').textContent = fmt(v.incorretas);
-    $('resViagemSub').textContent = 'na rota errada de ' + fmt(v.conferidas) + ' conferidas (' + pct(v.taxa) + ') · ' + fmt(v.envios) + ' envio(s) do ID hoje';
+    $('resViagemSub').textContent = 'na rota errada de ' + fmt(v.conferidas) + ' conferidas (' + pct(v.taxa) + ') · ' + fmt(v.envios) + ' análise(s) do ID no dia';
     const pend = (s.sem_segmento || 0) + (s.fora_tabela || 0) + (s.aguardando || 0) + (s.sem_rota || 0);
     $('resPendentes').textContent = fmt(pend);
     $('resPendentesSub').textContent = [s.aguardando ? fmt(s.aguardando) + ' aguardando' : '', s.sem_segmento ? fmt(s.sem_segmento) + ' sem 3 Segmentos' : '',
@@ -452,7 +474,7 @@
     const qtd = j.faltam || e.remessas;
     $('impBaixar').href = 'api/modelo?dia=' + encodeURIComponent(e.dia) + '&n=' + encodeURIComponent(e.n);
     $('impBaixarInfo').textContent = fmt(Math.min(qtd, j.limiteImportacao || 50000)) + ' remessa(s) sem o 3 Segmentos (a importação aceita até ' + fmt(j.limiteImportacao || 50000) + ')';
-    $('impInfo').textContent = e.resultado ? 'Último resultado: ' + (e.resultado.arquivo || 'planilha') + ' · ' + fmt(e.resultado.achadas) + ' remessa(s) deste envio' : '';
+    $('impInfo').textContent = e.resultado ? 'Último resultado: ' + (e.resultado.arquivo || 'planilha') + ' · ' + fmt(e.resultado.achadas) + ' remessa(s) desta análise' : '';
     const es = j.estado || {}, semToken = !es.token;
     $('impCentral').disabled = semToken;
     $('impCentralMsg').textContent = semToken ? 'Sem AuthToken o app não consegue olhar a Central de Downloads: envie o arquivo você mesmo (abaixo).'
@@ -523,16 +545,17 @@
     st.filtros.ini = e.dia;
     st.filtros.fim = e.dia;
     st.situacao = 'incorreta';
+    mostrarAba('dashboard');
     mudou();
-    document.querySelector('.divisor').scrollIntoView({behavior: 'smooth', block: 'start'});
   }
   async function apagarEnvio(dia, n) {
-    if (!window.confirm('Apagar o envio nº ' + n + '? As remessas dele saem do histórico (as de outros envios ficam).')) return;
+    if (!window.confirm('Apagar a análise nº ' + n + '? As remessas dela saem do histórico (as de outras análises ficam).')) return;
     try {
       const j = await pedirJson('api/envio?dia=' + encodeURIComponent(dia) + '&n=' + encodeURIComponent(n), {method: 'DELETE'});
       if (!j.ok) { window.alert(j.erro || 'Não consegui apagar.'); return; }
       if (st.envioAtual && st.envioAtual.dia === dia && st.envioAtual.n === n) fecharEnvio();
       if (String(st.filtros.envio) === String(n)) st.filtros.envio = '';
+      st.analises.dados = null;
       st.aviso = j.msg;
       st.assinaturaAlertas = '';
       setTimeout(() => { st.aviso = ''; st.assinaturaAlertas = ''; }, 15000);
@@ -547,6 +570,81 @@
       if (!j.ok) window.alert(j.erro || 'Não consegui.');
     } catch (err) { window.alert(err.message); }
     ciclo();
+  }
+
+  // ------------------------------------------------------------------------------------------------- abas e tema (V2.3)
+  function mostrarAba(aba) {
+    st.aba = ABAS[aba] ? aba : 'conferir';
+    guardar('rre_aba', st.aba);
+    document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== st.aba; });
+    document.querySelectorAll('[data-aba]').forEach(b => {
+      b.classList.toggle('active', b.dataset.aba === st.aba);
+      if (b.dataset.aba === st.aba) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    const a = ABAS[st.aba];
+    $('topoAba').textContent = a.eyebrow;
+    $('topoTitulo').textContent = a.titulo;
+    $('subtitulo').textContent = a.sub;
+    // Gráfico criado com a aba escondida fica sem tamanho: ao mostrar o Dashboard, ajusta.
+    if (st.aba === 'dashboard') requestAnimationFrame(() => Object.keys(st.graficos).forEach(k => { try { st.graficos[k].resize(); } catch (e) { /* sem gráfico */ } }));
+    window.scrollTo({top: 0});
+  }
+  function trocarTema() {
+    const novo = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', novo);
+    try { localStorage.setItem('rre_tema', novo); } catch (e) { /* sem armazenamento */ }
+    refazerGraficos();
+  }
+  function dataBr(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : String(d || ''); }
+  function guardaTexto(dias) {
+    const n = Number(dias) || 0;
+    return n >= 365 && n % 365 === 0 ? (n / 365) + (n === 365 ? ' ano' : ' anos') : n >= 360 && n % 30 === 0 ? (n / 30) + ' meses' : fmt(n) + ' dias';
+  }
+
+  // ------------------------------------------------------------------------------------------------- análises salvas (V2.3)
+  async function carregarAnalises() {
+    const seq = ++st.analises.seq, p = new URLSearchParams();
+    p.set('dias', st.analises.dias === 'hoje' ? '1' : st.analises.dias);
+    if (st.analises.busca) p.set('busca', st.analises.busca);
+    try {
+      const j = await pedirJson('api/analises?' + p.toString());
+      if (seq !== st.analises.seq) return;
+      st.analises.dados = j;
+      st.analises.carregadoEm = Date.now();
+      desenharAnalises(j);
+    } catch (e) {
+      if (seq !== st.analises.seq) return;
+      $('analisesRodape').textContent = 'Não consegui ler as análises salvas: ' + (e && e.message || e);
+    }
+  }
+  function desenharAnalises(j) {
+    const lista = j.analises || [], aberta = st.envioAtual;
+    document.querySelectorAll('[data-anper]').forEach(b => b.classList.toggle('ativo', b.dataset.anper === st.analises.dias));
+    if ($('anBusca').value !== st.analises.busca && document.activeElement !== $('anBusca')) $('anBusca').value = st.analises.busca;
+    trocar($('analisesCorpo'), lista.map(e => el('tr', {classe: aberta && aberta.dia === e.dia && aberta.n === e.n ? 'aberta' : null}, [
+      el('td', {classe: 'num forte', texto: String(e.n)}), el('td', {texto: dataHoraBr(e.quandoTexto)}), el('td', {classe: 'forte', texto: e.viagem}), el('td', {texto: e.rota}),
+      el('td', {classe: 'num', texto: fmt(e.remessas)}), el('td', {classe: 'num' + (e.incorretas ? ' vermelho' : ''), texto: e.conferidas || e.estado === 'pronto' ? fmt(e.incorretas) : '–'}),
+      el('td', {classe: 'num', texto: e.conferidas ? pct(e.taxa) : '–'}),
+      el('td', {title: e.msg || null}, [el('span', {classe: 'estado-envio ' + e.estado, texto: ESTADOS[e.estado] || e.estado})]),
+      el('td', null, [el('div', {classe: 'acoes-linha'}, [
+        el('button', {type: 'button', classe: 'btn btn-red', texto: 'Abrir', onclick: () => abrirEnvio(e.dia, e.n, true)}),
+        el('button', {type: 'button', classe: 'btn btn-light', texto: 'Dashboard', title: 'Ver esta análise no Dashboard', onclick: () => {
+          FILTROS.forEach(k => { st.filtros[k] = ''; });
+          st.filtros.ini = e.dia; st.filtros.fim = e.dia; st.filtros.envio = String(e.n); st.situacao = 'incorreta';
+          mostrarAba('dashboard'); mudou();
+        }}),
+        el('button', {type: 'button', classe: 'btn btn-perigo', texto: 'Apagar', onclick: () => apagarEnvio(e.dia, e.n)})
+      ])])
+    ])));
+    $('analisesVazio').hidden = lista.length > 0;
+    $('analisesVazio').textContent = st.analises.busca ? 'Nenhuma análise com "' + st.analises.busca + '" no período.' : 'Nenhuma análise no período. As conferências feitas aparecem aqui.';
+    const periodo = j.ini === j.fim ? dataBr(j.ini) : dataBr(j.ini) + ' a ' + dataBr(j.fim);
+    $('analisesRodape').textContent = fmt(j.total) + ' análise(s) · ' + periodo + (j.total > lista.length ? ' · mostrando as ' + fmt(lista.length) + ' mais recentes' : '') +
+      (j.primeiroDia ? ' · salvas desde ' + dataBr(j.primeiroDia) : '');
+    $('analisesGuarda').lastElementChild.textContent = 'Salvas por ' + guardaTexto(j.guardaDias);
+    $('analisesGuarda').title = 'Cada análise fica salva na pasta dados por ' + guardaTexto(j.guardaDias) + ' (diasGuardados no config.json).';
+    $('navAnalises').textContent = j.total ? fmt(j.total) : '';
+    $('navAnalises').title = fmt(j.total) + ' análise(s) salva(s) · ' + periodo;
   }
 
   // ------------------------------------------------------------------------------------------------- filtros
@@ -564,7 +662,7 @@
     if ($('busca').value !== st.busca && document.activeElement !== $('busca')) $('busca').value = st.busca;
     $('tamanho').value = String(st.tamanho);
     $('chipEnvio').hidden = !st.filtros.envio;
-    $('chipEnvioTexto').textContent = st.filtros.envio ? 'Envio nº ' + st.filtros.envio : '';
+    $('chipEnvioTexto').textContent = st.filtros.envio ? 'Análise nº ' + st.filtros.envio : '';
     document.querySelectorAll('[data-atalho]').forEach(b => b.classList.toggle('ativo', atalhoAtivo(b.dataset.atalho)));
   }
   function atalhoAtivo(a) {
@@ -613,19 +711,28 @@
   // ------------------------------------------------------------------------------------------------- cartões
   function desenharKpis(k, g) {
     if (!k || !g) return;
+    const f = st.ultimo && st.ultimo.f, periodo = f ? (f.ini === f.fim ? diaBr(f.ini) : diaBr(f.ini) + ' a ' + diaBr(f.fim)) : '';
+    $('kTitulo').textContent = 'Remessas na rota errada' + (periodo ? ' · ' + periodo : '');
     $('kErros').textContent = fmt(k.incorretas);
-    $('kErrosSub').textContent = k.conferidas ? pct(k.taxa) + ' das remessas conferidas' : 'Nenhuma remessa conferida no período';
+    const pill = $('kErrosSub');
+    pill.className = 'status-pill ' + (k.conferidas && !k.incorretas ? 'good' : 'bad');
+    pill.textContent = k.conferidas ? pct(k.taxa) + ' das conferidas' : 'Nenhuma conferida';
     const d = $('kDelta');
     if (k.anterior) {
       const dif = k.incorretas - k.anterior.incorretas;
       d.hidden = false;
-      d.className = 'delta ' + (dif > 0 ? 'pior' : dif < 0 ? 'melhor' : 'igual');
-      d.textContent = (dif > 0 ? '▲ +' : dif < 0 ? '▼ ' : '= ') + (dif !== 0 ? fmt(dif) + ' ' : '') + 'vs. ' + diaBr(k.anterior.dia) + ' (' + fmt(k.anterior.incorretas) + ' · ' + pct(k.anterior.taxa) + ')';
+      d.textContent = (dif > 0 ? '▲ +' : dif < 0 ? '▼ ' : '= ') + (dif !== 0 ? fmt(dif) + ' ' : '') + 'vs. ' + diaBr(k.anterior.dia) + ' (' + fmt(k.anterior.incorretas) + ')';
+      d.title = 'Dia anterior: ' + fmt(k.anterior.incorretas) + ' na rota errada · ' + pct(k.anterior.taxa) + ' das conferidas';
     } else d.hidden = true;
     $('kConferidas').textContent = fmt(k.conferidas);
-    $('kConferidasSub').textContent = 'de ' + fmt(k.remessas) + ' remessas enviadas · ' + fmt(k.envios) + ' envio(s)';
+    $('kConferidasSub').textContent = 'de ' + fmt(k.remessas) + ' remessas enviadas';
     $('kViagens').textContent = fmt(k.viagensComErro);
     $('kViagensSub').textContent = 'de ' + fmt(k.viagens) + ' IDs conferidos';
+    $('kEnvios').textContent = fmt(k.envios);
+    ['cLogin', 'cTurno', 'cDestino', 'cSegmento'].forEach(id => {
+      const filtro = {cLogin: st.filtros.login, cTurno: st.filtros.turno, cDestino: st.filtros.rota, cSegmento: st.filtros.seg1}[id];
+      $(id).classList.toggle('filtrando', !!filtro);
+    });
     const logins = (g.logins || []).filter(o => o.k !== NAO_INFORMADO), lg = logins[0], semNome = (g.logins || []).find(o => o.k === NAO_INFORMADO);
     $('kLogin').textContent = lg ? lg.k : '–';
     $('kLoginSub').textContent = lg ? fmt(lg.n) + ' erro(s) de ' + fmt(lg.total) + ' remessas bipadas (' + pct(lg.total ? lg.n / lg.total : 0) + ')' + (semNome ? ' · ' + fmt(semNome.n) + ' sem o nome' : '')
@@ -650,6 +757,8 @@
   }
 
   // ------------------------------------------------------------------------------------------------- gráficos
+  // V2.3: no padrão do DashMaster — cartão com ícone, título e subtítulo, "Gráfico | Tabela", e os números embaixo
+  // (Total geral, Maior, ...). Cores do tema (claro/escuro) lidas das variáveis do CSS.
   function carregarChart() {
     if (window.Chart) return Promise.resolve(true);
     return CHART_URLS.reduce((anterior, url) => anterior.then(ok => ok || new Promise(fim => {
@@ -664,17 +773,52 @@
       document.head.appendChild(s);
     })), Promise.resolve(false));
   }
+  function cores() {
+    const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+    return {red: v('--red') || '#E60012', ink: v('--ink') || '#1F2430', muted: v('--muted') || '#6B7280', muted2: v('--muted-2') || '#9AA0AB',
+      line: v('--line') || '#ECECEF', card: v('--card') || '#FFFFFF', T1: v('--t1') || '#E60012', T2: v('--t2') || '#2A78D6', T3: v('--t3') || '#4A3AA7'};
+  }
+  function svgUso(id) {
+    const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use');
+    u.setAttribute('href', '#' + id);
+    s.appendChild(u);
+    return s;
+  }
+  /** Cria os cartões dos gráficos (uma vez). */
+  function montarGraficos() {
+    trocar($('graficos'), Object.keys(GRAFICOS).map(nome => {
+      const g = GRAFICOS[nome];
+      const seg = el('div', {classe: 'seg', role: 'tablist'}, [
+        el('button', {type: 'button', role: 'tab', 'aria-selected': 'true', 'data-vista': 'grafico', texto: 'Gráfico'}),
+        el('button', {type: 'button', role: 'tab', 'aria-selected': 'false', 'data-vista': 'tabela', texto: 'Tabela'})]);
+      seg.addEventListener('click', ev => {
+        const b = ev.target.closest('button[data-vista]');
+        if (!b) return;
+        st.verTabela[nome] = b.dataset.vista === 'tabela';
+        seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+        if (st.ultimo && st.ultimo.graficos) desenharGrafico(nome, dadosGrafico(nome, st.ultimo.graficos));
+      });
+      const area = el('div', {classe: 'chart-wrap' + (g.tipo === 'rosca' ? ' baixo' : '')}, [el('canvas', {role: 'img', 'aria-label': g.titulo}), el('div', {classe: 'chart-empty', hidden: true})]);
+      const corpo = g.tipo === 'rosca' ? el('div', {classe: 'pie-layout'}, [area, el('div', {classe: 'pie-legend'})]) : area;
+      return el('article', {classe: 'card chart-card' + (g.full ? ' full' : ''), 'data-grafico': nome}, [
+        el('div', {classe: 'chart-head'}, [el('span', {classe: 'chart-ico'}, [svgUso(g.ico)]),
+          el('div', {classe: 'chart-titles'}, [el('h3', {texto: g.titulo}), el('small', {texto: g.sub})]), el('div', {classe: 'chart-tools'}, [seg])]),
+        el('div', {classe: 'chart-corpo'}, [corpo]),
+        el('div', {classe: 'chart-table', hidden: true}),
+        el('div', {classe: 'rp-stats'})
+      ]);
+    }));
+  }
   const pluginValores = {
     id: 'valores',
     afterDatasetsDraw(chart) {
-      if (chart.options.indexAxis !== 'y') return;
-      const ctx = chart.ctx, meta = chart.getDatasetMeta(0), dados = chart.data.datasets[0].data;
+      const ctx = chart.ctx, meta = chart.getDatasetMeta(0), dados = chart.data.datasets[0].data, c = cores(), deitado = chart.options.indexAxis === 'y';
       ctx.save();
-      ctx.font = '600 11.5px ' + FONTE;
-      ctx.fillStyle = COR.tinta;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      meta.data.forEach((barra, i) => { if (dados[i]) ctx.fillText(fmt(dados[i]), barra.x + 6, barra.y); });
+      ctx.font = '700 11.5px ' + FONTE;
+      ctx.fillStyle = c.ink;
+      ctx.textAlign = deitado ? 'left' : 'center';
+      ctx.textBaseline = deitado ? 'middle' : 'bottom';
+      meta.data.forEach((barra, i) => { if (dados[i]) ctx.fillText(fmt(dados[i]), deitado ? barra.x + 6 : barra.x, deitado ? barra.y : barra.y - 4); });
       ctx.restore();
     }
   };
@@ -683,23 +827,25 @@
     afterDraw(chart) {
       const meta = chart.getDatasetMeta(0);
       if (!meta.data.length) return;
-      const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0), x = meta.data[0].x, y = meta.data[0].y;
+      const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0), x = meta.data[0].x, y = meta.data[0].y, c = cores();
       const ctx = chart.ctx;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = COR.tinta;
-      ctx.font = '800 26px ' + FONTE;
+      ctx.fillStyle = c.ink;
+      ctx.font = '900 30px ' + FONTE;
       ctx.fillText(fmt(total), x, y - 8);
-      ctx.fillStyle = COR.apagado;
+      ctx.fillStyle = c.muted;
       ctx.font = '600 11.5px ' + FONTE;
-      ctx.fillText('na rota errada', x, y + 14);
+      ctx.fillText('na rota errada', x, y + 16);
       ctx.restore();
     }
   };
   function dadosGrafico(nome, g) {
     const lista = (g && g[nome]) || [];
-    if (nome === 'logins') return lista.map(o => ({rotulo: o.k, valor: o.n, extra: o.total ? 'de ' + fmt(o.total) + ' remessas bipadas (' + pct(o.n / o.total) + ')' : '', chave: o.k, cor: o.k === NAO_INFORMADO ? COR.cinza : ''}));
+    if (nome === 'dias') return lista.map(o => ({rotulo: diaBr(o.k), valor: o.n, chave: o.k, total: o.total,
+      extra: o.total ? pct(o.n / o.total) + ' das ' + fmt(o.total) + ' conferidas' : (o.remessas ? 'nenhuma conferida' : 'sem análises')}));
+    if (nome === 'logins') return lista.map(o => ({rotulo: o.k, valor: o.n, extra: o.total ? 'de ' + fmt(o.total) + ' remessas bipadas (' + pct(o.n / o.total) + ')' : '', chave: o.k, cinza: o.k === NAO_INFORMADO}));
     if (nome === 'viagens') return lista.map(o => ({rotulo: o.k, valor: o.n, extra: o.extra ? 'Rota: ' + o.extra : '', chave: o.k}));
     if (nome === 'segmentos') return lista.map(o => ({rotulo: o.k, valor: o.n, extra: o.extra ? 'Deveria ir para: ' + o.extra : '', chave: o.k}));
     if (nome === 'turnos') return lista.map(o => ({rotulo: o.k, valor: o.n, extra: o.total ? fmt(o.total) + ' remessas no turno · ' + pct(o.n / o.total) + ' com erro' : '', chave: o.k}));
@@ -709,15 +855,16 @@
     if (!chave) return;
     const cfg = GRAFICOS[nome];
     if (cfg.filtro === 'segmento') filtrarSegmento(chave);
+    else if (cfg.filtro === 'dia') { st.filtros.ini = chave; st.filtros.fim = chave; mudou(); }
     else if (cfg.filtro) setFiltro(cfg.filtro, chave);
   }
   function opcoesChart(nome, itens) {
-    const cfg = GRAFICOS[nome], total = itens.reduce((a, b) => a + b.valor, 0);
+    const cfg = GRAFICOS[nome], total = itens.reduce((a, b) => a + b.valor, 0), c = cores();
     const dica = {
       backgroundColor: '#1C1F26', titleFont: {family: FONTE, weight: '700'}, bodyFont: {family: FONTE}, padding: 10, cornerRadius: 8, displayColors: cfg.tipo === 'rosca',
       callbacks: {
-        title: ctx => (ctx[0] && itens[ctx[0].dataIndex] ? itens[ctx[0].dataIndex].rotulo : ''),
-        label: ctx => { const it = itens[ctx.dataIndex]; return it ? ' ' + fmt(it.valor) + ' remessa' + (it.valor === 1 ? '' : 's') + ' na rota errada' + (total ? ' (' + pct(it.valor / total) + ')' : '') : ''; },
+        title: ctx => (ctx[0] && itens[ctx[0].dataIndex] ? (nome === 'dias' ? 'Dia ' : '') + itens[ctx[0].dataIndex].rotulo : ''),
+        label: ctx => { const it = itens[ctx.dataIndex]; return it ? ' ' + fmt(it.valor) + ' remessa' + (it.valor === 1 ? '' : 's') + ' na rota errada' + (total && nome !== 'dias' ? ' (' + pct(it.valor / total) + ')' : '') : ''; },
         afterLabel: ctx => { const it = itens[ctx.dataIndex]; return it && it.extra ? ' ' + it.extra : ''; }
       }
     };
@@ -727,11 +874,15 @@
       onHover: (ev, elementos) => { if (ev.native && ev.native.target) ev.native.target.style.cursor = elementos.length && cfg.filtro ? 'pointer' : 'default'; },
       plugins: {legend: {display: false}, tooltip: dica}
     };
-    if (cfg.tipo === 'rosca') return Object.assign(base, {cutout: '68%', layout: {padding: 6}});
-    const eixoValor = {beginAtZero: true, grid: {color: COR.grade}, border: {display: false}, ticks: {color: COR.apagado, font: {family: FONTE, size: 11}, precision: 0}};
-    const eixoNome = {grid: {display: false}, border: {color: COR.grade}, ticks: {color: COR.tinta, font: {family: FONTE, size: 11.5}, autoSkip: false,
+    if (cfg.tipo === 'rosca') return Object.assign(base, {cutout: '66%', layout: {padding: 6}});
+    const eixoValor = {beginAtZero: true, grid: {color: c.line}, border: {display: false}, ticks: {color: c.muted, font: {family: FONTE, size: 11}, precision: 0}};
+    if (cfg.tipo === 'colunas') {
+      return Object.assign(base, {layout: {padding: {top: 22}}, scales: {y: eixoValor,
+        x: {grid: {display: false}, border: {color: c.line}, ticks: {color: c.ink, font: {family: FONTE, size: 11, weight: '600'}, autoSkip: true, maxRotation: 0}}}});
+    }
+    const eixoNome = {grid: {display: false}, border: {color: c.line}, ticks: {color: c.ink, font: {family: FONTE, size: 11.5, weight: '600'}, autoSkip: false,
       callback(v) { return corta(this.getLabelForValue(v), 24); }}};
-    return Object.assign(base, {indexAxis: 'y', layout: {padding: {right: 44}}, scales: {x: eixoValor, y: eixoNome}});
+    return Object.assign(base, {indexAxis: 'y', layout: {padding: {right: 48}}, scales: {x: eixoValor, y: eixoNome}});
   }
   function desenharGraficos(g) {
     Object.keys(GRAFICOS).forEach(nome => {
@@ -739,21 +890,28 @@
       catch (e) { console.error('Gráfico ' + nome, e); }
     });
   }
+  /** Tema trocado: os gráficos são refeitos com as cores novas. */
+  function refazerGraficos() {
+    Object.keys(st.graficos).forEach(k => { try { st.graficos[k].destroy(); } catch (e) { /* já foi */ } });
+    st.graficos = {};
+    if (st.ultimo && st.ultimo.graficos) desenharGraficos(st.ultimo.graficos);
+  }
   function desenharGrafico(nome, itens) {
     const cfg = GRAFICOS[nome], cartao = document.querySelector('[data-grafico="' + nome + '"]');
     if (!cartao) return;
-    const area = cartao.querySelector('.grafico-area'), canvas = area.querySelector('canvas'), vazio = area.querySelector('.grafico-vazio');
-    const total = itens.reduce((a, b) => a + b.valor, 0);
-    const corDe = i => (cfg.tipo === 'rosca' ? COR[i.rotulo.toLowerCase()] || COR.vermelho : i.cor || COR.vermelho);
+    const c = cores(), area = cartao.querySelector('.chart-wrap'), canvas = area.querySelector('canvas'), vazio = area.querySelector('.chart-empty');
+    const total = itens.reduce((a, b) => a + b.valor, 0), tabela = !!st.verTabela[nome];
+    const corDe = i => (cfg.tipo === 'rosca' ? c[i.rotulo] || c.red : i.cinza ? c.muted2 : c.red);
+    cartao.querySelector('.chart-corpo').hidden = tabela;
     vazio.hidden = total > 0;
-    vazio.textContent = total > 0 ? '' : cfg.vazio;
+    trocar(vazio, total > 0 ? [] : [el('div', null, [el('b', {texto: 'Sem dados no período'}), cfg.vazio])]);
     let lista = area.querySelector('.lista-barras');
     if (st.chartOk === true) {
       if (lista) lista.remove();
       canvas.hidden = total === 0;
-      const cores = itens.map(corDe);
-      const dataset = {data: itens.map(i => i.valor), backgroundColor: cores, hoverBackgroundColor: cfg.tipo === 'rosca' ? cores : itens.map(i => (i.cor ? '#6B7280' : COR.vermelhoEscuro)),
-        borderWidth: cfg.tipo === 'rosca' ? 2 : 0, borderColor: '#FFFFFF', borderRadius: cfg.tipo === 'rosca' ? 0 : 4, maxBarThickness: 18};
+      const cores_ = itens.map(corDe);
+      const dataset = {data: itens.map(i => i.valor), backgroundColor: cores_, hoverBackgroundColor: cfg.tipo === 'rosca' ? cores_ : itens.map(i => (i.cinza ? c.muted : '#B5000E')),
+        borderWidth: cfg.tipo === 'rosca' ? 3 : 0, borderColor: c.card, borderRadius: cfg.tipo === 'rosca' ? 0 : 6, maxBarThickness: cfg.tipo === 'colunas' ? 42 : 18};
       let ch = st.graficos[nome];
       if (!ch) {
         ch = new window.Chart(canvas.getContext('2d'), {type: cfg.tipo === 'rosca' ? 'doughnut' : 'bar', data: {labels: itens.map(i => i.rotulo), datasets: [dataset]},
@@ -777,35 +935,61 @@
       ])) : []);
     }
     if (cfg.tipo === 'rosca') {
-      trocar(cartao.querySelector('.legenda'), itens.map(i => el('button', {type: 'button', onclick: () => aoClicar(nome, i.chave), title: 'Filtrar ' + i.rotulo}, [
-        el('i', {style: 'background:' + corDe(i)}), el('span', {texto: i.rotulo}), el('b', {texto: fmt(i.valor)}),
-        el('span', {classe: 'apagado', texto: total ? '(' + pct(i.valor / total) + ')' : ''})
-      ])));
+      const horas = {T1: '06h–14h', T2: '14h–22h', T3: '22h–06h'};
+      trocar(cartao.querySelector('.pie-legend'), itens.map(i => el('button', {type: 'button', classe: 'pl-row', onclick: () => aoClicar(nome, i.chave), title: 'Filtrar ' + i.rotulo}, [
+        el('i', {style: 'background:' + corDe(i)}), el('span', {classe: 'pl-name'}, [i.rotulo, el('small', {texto: horas[i.rotulo] || ''})]),
+        el('b', {texto: fmt(i.valor)}), el('em', {texto: total ? pct(i.valor / total) : '–'}),
+        el('span', {classe: 'pl-bar'}, [el('span', {style: 'width:' + (total ? Math.round(100 * i.valor / total) : 0) + '%;background:' + corDe(i)})])
+      ])).concat([el('div', {classe: 'pl-total'}, ['Total na rota errada', el('b', {texto: fmt(total)})])]));
     }
-    desenharMiniTabela(cartao, nome, itens);
+    desenharTabelaGrafico(cartao, nome, itens, tabela);
+    desenharStats(cartao, nome, itens);
   }
-  function desenharMiniTabela(cartao, nome, itens) {
-    let caixa = cartao.querySelector('.mini');
-    if (!st.verTabela[nome]) { if (caixa) caixa.remove(); return; }
-    if (!caixa) { caixa = el('div', {classe: 'mini'}); cartao.appendChild(caixa); }
-    const total = itens.reduce((a, b) => a + b.valor, 0);
-    trocar(caixa, [el('table', {classe: 'tabela-mini'}, [
-      el('thead', null, [el('tr', null, [el('th', {texto: 'Item'}), el('th', {classe: 'num', texto: 'Remessas'}), el('th', {classe: 'num', texto: '%'}), el('th', {texto: 'Detalhe'})])]),
-      el('tbody', null, itens.filter(i => i.valor > 0).map(i => el('tr', null, [el('td', {texto: i.rotulo}), el('td', {classe: 'num', texto: fmt(i.valor)}),
-        el('td', {classe: 'num', texto: total ? pct(i.valor / total) : ''}), el('td', {texto: i.extra || ''})])))
+  function desenharTabelaGrafico(cartao, nome, itens, ver) {
+    const caixa = cartao.querySelector('.chart-table');
+    caixa.hidden = !ver;
+    if (!ver) { caixa.replaceChildren(); return; }
+    const total = itens.reduce((a, b) => a + b.valor, 0), dias = nome === 'dias';
+    trocar(caixa, [el('table', {classe: 'data-table'}, [
+      el('thead', null, [el('tr', null, [el('th', {texto: dias ? 'Dia' : 'Item'}), el('th', {classe: 'num', texto: 'Rota errada'}), el('th', {classe: 'num', texto: dias ? 'Conferidas' : '%'}),
+        el('th', {texto: 'Detalhe'})])]),
+      el('tbody', null, itens.filter(i => i.valor > 0 || dias).map(i => el('tr', null, [el('td', {classe: 'forte', texto: i.rotulo}), el('td', {classe: 'num', texto: fmt(i.valor)}),
+        el('td', {classe: 'num', texto: dias ? fmt(i.total) : total ? pct(i.valor / total) : ''}), el('td', {texto: i.extra || ''})])))
     ])]);
+  }
+  /** Os números embaixo do gráfico, como no DashMaster: Total geral, o maior e o segundo (ou o menor, nos turnos e dias). */
+  function desenharStats(cartao, nome, itens) {
+    const caixa = cartao.querySelector('.rp-stats'), total = itens.reduce((a, b) => a + b.valor, 0);
+    const k = st.ultimo && st.ultimo.kpis, geral = nome === 'dias' || nome === 'turnos' || !k ? total : k.incorretas;
+    if (!total) { caixa.replaceChildren(); return; }
+    const stat = (ico, rotulo, valor, sub, nomeado) => el('div', {classe: 'rp-stat' + (nomeado ? ' named' : '')}, [
+      el('span', {classe: 'rp-ico'}, [svgUso(ico)]),
+      el('div', {classe: 'rp-copy'}, [el('span', {classe: 'rp-label', texto: rotulo}), el('span', {classe: 'rp-value', texto: valor, title: valor}), sub ? el('span', {classe: 'rp-sub'}, sub) : null])]);
+    const parte = v => [el('em', {texto: fmt(v)}), ' · ' + (geral ? pct(v / geral) : '–')];
+    const ord = itens.filter(i => i.valor > 0 || nome === 'dias').slice().sort((a, b) => b.valor - a.valor);
+    const lista = [stat('i-box', nome === 'dias' ? 'Total no período' : 'Total geral', fmt(geral), [pct(1) + (nome === 'dias' ? ' · ' + fmt(itens.length) + ' dia(s)' : '')])];
+    if (nome === 'turnos' || nome === 'dias') {
+      const com = nome === 'dias' ? ord.filter(i => i.total > 0) : ord;
+      const maior = com[0], menor = com[com.length - 1];
+      if (maior) lista.push(stat('i-up', nome === 'dias' ? 'Pior dia' : 'Maior turno', maior.rotulo, parte(maior.valor), true));
+      if (menor && menor !== maior) lista.push(stat('i-down', nome === 'dias' ? 'Melhor dia' : 'Menor turno', menor.rotulo, parte(menor.valor), true));
+    } else {
+      if (ord[0]) lista.push(stat('i-up', 'Maior', ord[0].rotulo, parte(ord[0].valor), true));
+      if (ord[1]) lista.push(stat('i-down', '2º maior', ord[1].rotulo, parte(ord[1].valor), true));
+    }
+    trocar(caixa, lista);
   }
 
   // ------------------------------------------------------------------------------------------------- envios e remessas
   function desenharEnvios(envios) {
     trocar($('enviosCorpo'), envios.map(e => el('tr', null, [
-      el('td', {classe: 'forte', texto: String(e.n)}), el('td', {texto: dataHoraBr(e.quandoTexto)}), el('td', {texto: e.viagem}), el('td', {texto: e.rota}),
-      el('td', {classe: 'num', texto: fmt(e.remessas)}), el('td', {classe: e.incorretas ? 'vermelho' : null, texto: fmt(e.incorretas)}),
-      el('td', {texto: e.conferidas ? pct(e.taxa) : '–'}), el('td', {title: e.msg || null}, [el('span', {classe: 'estado-envio ' + e.estado, texto: ESTADOS[e.estado] || e.estado})]),
+      el('td', {classe: 'num forte', texto: String(e.n)}), el('td', {texto: dataHoraBr(e.quandoTexto)}), el('td', {texto: e.viagem}), el('td', {texto: e.rota}),
+      el('td', {classe: 'num', texto: fmt(e.remessas)}), el('td', {classe: 'num' + (e.incorretas ? ' vermelho' : ''), texto: fmt(e.incorretas)}),
+      el('td', {classe: 'num', texto: e.conferidas ? pct(e.taxa) : '–'}), el('td', {title: e.msg || null}, [el('span', {classe: 'estado-envio ' + e.estado, texto: ESTADOS[e.estado] || e.estado})]),
       el('td', null, [el('div', {classe: 'acoes-linha'}, [
-        el('button', {type: 'button', classe: 'btn btn-p', texto: 'Ver', onclick: () => abrirEnvio(e.dia, e.n, true)}),
-        el('button', {type: 'button', classe: 'btn btn-p', texto: String(st.filtros.envio) === String(e.n) ? 'Tirar filtro' : 'Filtrar', onclick: () => setFiltro('envio', String(e.n))}),
-        el('button', {type: 'button', classe: 'btn btn-p btn-perigo', texto: 'Apagar', onclick: () => apagarEnvio(e.dia, e.n)})
+        el('button', {type: 'button', classe: 'btn btn-light', texto: 'Abrir', onclick: () => abrirEnvio(e.dia, e.n, true)}),
+        el('button', {type: 'button', classe: 'btn btn-light', texto: String(st.filtros.envio) === String(e.n) ? 'Tirar filtro' : 'Filtrar', onclick: () => setFiltro('envio', String(e.n))}),
+        el('button', {type: 'button', classe: 'btn btn-perigo', texto: 'Apagar', onclick: () => apagarEnvio(e.dia, e.n)})
       ])])
     ])));
     $('enviosVazio').hidden = envios.length > 0;
@@ -892,7 +1076,8 @@
       $('cfgOperadorResultado').textContent = '';
       $('cfgSoLocal').hidden = !!j.local;
       $('cfgForm').hidden = !j.local;
-      $('cfgDias').textContent = j.diasGravados && j.diasGravados.length ? j.diasGravados.map(diaBr).join(', ') : 'nenhum ainda';
+      $('cfgDias').textContent = j.diasGravados && j.diasGravados.length ? fmt(j.diasGravados.length) + ' dia(s), desde ' + dataBr(j.diasGravados[0]) : 'nenhum ainda';
+      $('cfgGuarda').textContent = j.diasGuardados ? 'guardadas por ' + guardaTexto(j.diasGuardados) + ' (diasGuardados no config.json)' : '…';
       $('cfgRegistroBloco').hidden = !j.local;
       const pre = $('cfgRegistro');
       pre.scrollTop = pre.scrollHeight;
@@ -1027,12 +1212,16 @@
     $('cTurno').addEventListener('click', () => { if ($('cTurno').dataset.valor) setFiltro('turno', $('cTurno').dataset.valor); });
     $('cDestino').addEventListener('click', () => { if ($('cDestino').dataset.valor) setFiltro('rota', $('cDestino').dataset.valor); });
     $('cSegmento').addEventListener('click', () => { if ($('cSegmento').dataset.valor) filtrarSegmento($('cSegmento').dataset.valor); });
-    document.querySelectorAll('[data-ver-tabela]').forEach(b => b.addEventListener('click', () => {
-      const nome = b.closest('[data-grafico]').dataset.grafico;
-      st.verTabela[nome] = !st.verTabela[nome];
-      b.textContent = st.verTabela[nome] ? 'Esconder tabela' : 'Tabela';
-      if (st.ultimo && st.ultimo.graficos) desenharGrafico(nome, dadosGrafico(nome, st.ultimo.graficos));
+    document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => { mostrarAba(b.dataset.aba); salvarHash(); if (b.dataset.aba === 'conferir') carregarAnalises(); }));
+    $('btnTema').addEventListener('click', trocarTema);
+    $('resFechar').addEventListener('click', fecharEnvio);
+    document.querySelectorAll('[data-anper]').forEach(b => b.addEventListener('click', () => {
+      st.analises.dias = b.dataset.anper;
+      guardar('rre_anper', st.analises.dias);
+      carregarAnalises();
     }));
+    let atrasoAn = null;
+    $('anBusca').addEventListener('input', () => { clearTimeout(atrasoAn); atrasoAn = setTimeout(() => { st.analises.busca = $('anBusca').value.trim(); carregarAnalises(); }, 350); });
     document.querySelectorAll('dialog [data-fechar]').forEach(b => b.addEventListener('click', () => fechar(b.closest('dialog'))));
     $('dlgSenha').addEventListener('cancel', ev => ev.preventDefault());
     $('formSenha').addEventListener('submit', entrar);
@@ -1051,7 +1240,13 @@
   }
 
   function iniciar() {
+    const abaSalva = lembrar('rre_aba');
+    if (abaSalva && ABAS[abaSalva]) st.aba = abaSalva;
+    const per = lembrar('rre_anper');
+    if (per && ['hoje', '7', '30', '90'].indexOf(String(per)) >= 0) st.analises.dias = String(per);
     lerHash();
+    montarGraficos();
+    mostrarAba(st.aba);
     montarCabecalho();
     ligar();
     sincronizarCampos();
@@ -1063,7 +1258,7 @@
     if (envio && /^\d{4}-\d{2}-\d{2}$/.test(envio.dia) && Number(envio.n) > 0) {
       st.envioAtual = {dia: envio.dia, n: Number(envio.n)};
       $('resultadoEnvio').hidden = false;
-      $('resTitulo').textContent = 'Envio nº ' + envio.n;
+      $('resTitulo').textContent = 'Análise nº ' + envio.n;
     }
     carregarRotas();
     carregarChart().then(ok => {
