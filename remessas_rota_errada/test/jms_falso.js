@@ -73,6 +73,7 @@ function criar() {
     for await (const p of req) partes.push(p);
     const corpo = Buffer.concat(partes);
     const url = new URL(req.url, 'http://x'), p = url.searchParams, caminho = url.pathname;
+    if (caminho === '/networkmanagement/omsWaybill/shippingWaybillList') chamadas.gestaoTentativas = (chamadas.gestaoTentativas || 0) + 1;
     if (req.headers.authtoken !== TOKEN_BOM) { chamadas.semToken++; return responder(res, {code: 401, msg: 'token失效，请重新登录', succ: false, fail: true}); }
     if (estado.modo === 'html') { res.writeHead(200, {'Content-Type': 'text/html'}); res.end('<html><head><title>Acesso negado</title></head><body>bloqueado</body></html>'); return; }
     const m = /^\/transportation\/(trackingDeatil|tmsBranchTrackingDetail)\/(loading|unloading)\/scan\/(list|page)$/.exec(caminho);

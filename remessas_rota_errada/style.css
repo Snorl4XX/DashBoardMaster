@@ -247,6 +247,22 @@ footer { padding: 14px 24px 18px; text-align: center; color: var(--apagado); fon
 .res-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .res-barra h3 { margin: 0; font-size: 14px; }
 
+/* ---------------------------------------------------------------------------------------------------------- importação do JMS */
+.modo-consulta { border: 1px solid var(--linha); border-radius: var(--raio-p); padding: 8px 12px 10px; margin: 0; display: flex; gap: 8px 24px; flex-wrap: wrap; }
+.modo-consulta legend { font-size: 11.5px; font-weight: 700; color: var(--apagado); text-transform: uppercase; letter-spacing: .4px; padding: 0 4px; }
+.opcao { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--tinta-2); cursor: pointer; max-width: 560px; }
+.opcao input { margin-top: 3px; accent-color: var(--vermelho); }
+.estado-envio.importacao { background: var(--ambar-fundo); color: var(--ambar); border-color: var(--ambar-linha); }
+.importacao { border: 1px solid var(--ambar-linha); background: var(--ambar-fundo); border-radius: var(--raio-p); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.imp-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.imp-topo h3 { margin: 0; font-size: 14px; color: var(--ambar); }
+.imp-passos { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--tinta-2); }
+.imp-passos li { padding-left: 2px; }
+.imp-passos input[type=file] { font-size: 12.5px; max-width: 100%; }
+a.btn { text-decoration: none; }
+.imp-nota { margin: 0; font-size: 12px; }
+.imp-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+
 /* ---------------------------------------------------------------------------------------------------------- histórico */
 .divisor { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--linha); }
 .divisor h2 { margin: 0; font-size: 17px; }

@@ -178,6 +178,23 @@ function testarLeitura() {
   assert.throws(() => app.lerArquivo(Buffer.from('PK\u0003\u0004 quebrado')), /não é (um )?\.xlsx|danificado/);
   verificacoes += 2;
   igual(app.lerArquivo(Buffer.from('﻿888500000001\r\n888500000002', 'utf8')).itens.length, 2, 'arquivo .txt/.csv');
+
+  // Importação do JMS: planilha modelo (ida e volta) e planilha do resultado (Central de Downloads)
+  const modelo = app.escreverModelo(['888700000001', '888700000002']);
+  const abas = app.lerXlsx(modelo);
+  igual(abas[0].linhas, [['运单号Número de pedido JMS'], ['888700000001'], ['888700000002']], 'planilha modelo: cabeçalho na A1 e as remessas como texto');
+  igual(app.lerArquivo(modelo).itens.map(i => i.remessa), ['888700000001', '888700000002'], 'a planilha modelo também serve de envio');
+  assert.throws(() => app.escreverModelo(Array.from({length: app.LIMITE_IMPORTACAO + 1}, (_, k) => String(888000000000 + k))), /no máximo 50000/);
+  verificacoes++;
+  const res = app.lerResultadoJms(planilha([['运单号Número de pedido JMS', '三段码3 Segmentos', 'Horário da última operação', 'Base de entrega', 'Tempo de digitação'],
+    ['888700000001', 'BAU,412-02,015', '2026-11-29 07:19:16', 'F BASE-SP', '2026-11-29 06:00:00'], [888700000002, '--', '', '', ''], ['888700000002', '', '', '', '']]));
+  igual([res.linhas, res.semCodigo, res.mapa.get('888700000001'), res.mapa.get('888700000002').c], [3, 2, {c: 'BAU,412-02,015', o: '2026-11-29 07:19:16', e: 'F BASE-SP'}, ''],
+    'resultado da importação (cabeçalho em chinês e português, número na célula, "--")');
+  igual(app.lerResultadoJms(Buffer.from('Número de pedido JMS;3 Segmentos\n888700000003;GRU,404-06,1\n')).mapa.get('888700000003').c, 'GRU,404-06,1', 'resultado em CSV');
+  assert.throws(() => app.lerResultadoJms(planilha([['Número de pedido JMS', 'Base de entrega'], ['888700000001', 'X']])), /não tem a coluna "3 Segmentos"/);
+  assert.throws(() => app.lerResultadoJms(planilha([['qualquer'], ['coisa']])), /Não achei as colunas/);
+  assert.throws(() => app.lerResultadoJms(Buffer.alloc(0)), /vazio/);
+  verificacoes += 3;
 }
 /** Planilha .xlsx mínima (texto como inlineStr, número como número). */
 function planilha(linhas) {
@@ -212,6 +229,16 @@ async function esperarEnvio(porta, dia, n, limiteMs) {
     const r = await http(porta, '/api/envio?dia=' + dia + '&n=' + n);
     if (r.status === 200 && (r.corpo.envio.estado === 'pronto' || r.corpo.envio.estado === 'erro')) return r.corpo;
     if (Date.now() > fim) throw new Error('O envio ' + n + ' não terminou a tempo: ' + JSON.stringify(r.corpo && r.corpo.envio));
+    await esperar(150);
+  }
+}
+/** Espera o envio chegar a um destes estados. */
+async function esperarEstado(porta, dia, n, estados, limiteMs) {
+  const fim = Date.now() + (limiteMs || 20000);
+  for (;;) {
+    const r = await http(porta, '/api/envio?dia=' + dia + '&n=' + n);
+    if (r.status === 200 && estados.indexOf(r.corpo.envio.estado) >= 0) return r.corpo;
+    if (Date.now() > fim) throw new Error('O envio ' + n + ' não chegou a ' + estados.join('/') + ': ' + JSON.stringify(r.corpo && r.corpo.envio));
     await esperar(150);
   }
 }
@@ -458,6 +485,42 @@ async function testarApp() {
     p = (await http(porta, '/api/painel?situacao=todas')).corpo;
     igual(p.kpis.remessas, 0, 'arquivo corrompido: o dia fica vazio (sem derrubar o painel)');
     ok(fs.readdirSync(path.join(tmp, 'dados')).some(f => /com-erro/.test(f)), 'arquivo corrompido separado');
+
+    // ---------------------------------------------------------------- importação do JMS (o AuthToken está vencido: não precisa dele)
+    const tentativas = () => jms.chamadas.gestaoTentativas || 0, t0 = tentativas();
+    const ids9 = lista('888700', 6, 15);
+    r = await conferir({viagem: 'DKGX950', rota: 'SP BRE', texto: ids9.join('\n'), modo: 'importacao'});
+    ok(r.corpo.ok && r.corpo.modo === 'importacao', 'envio pela importação');
+    const nImp = r.corpo.n;
+    ev = await esperarEstado(porta, hoje, nImp, ['importacao']);
+    igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando], ['importacao', 10, 10], 'esperando o resultado do JMS (10 remessas)');
+    const bruto2 = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nImp)).arrayBuffer());
+    igual(app.lerXlsx(bruto2)[0].linhas, [['运单号Número de pedido JMS']].concat(ids9.map(w => [w])), 'planilha para o JMS com as 10 remessas do envio');
+    igual((await http(porta, '/api/modelo?dia=' + hoje + '&n=99999')).status, 404, 'planilha de envio que não existe');
+    const resultadoArq = (linhas, cab) => planilha([cab || ['Número de pedido JMS', '3 Segmentos', 'Horário da última operação', 'Base de entrega']].concat(linhas)).toString('base64');
+    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq([['888999999999', 'SP,1,1', '', '']])}});
+    ok(r.status === 400 && /Nenhuma das 10 remessas/.test(r.corpo.erro), 'resultado de outro envio: recusado');
+    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq([[R('888700', 6), 'X']], ['Número de pedido JMS', 'Base de entrega'])}});
+    ok(r.status === 400 && /3 Segmentos/.test(r.corpo.erro), 'resultado sem a coluna 3 Segmentos: recusado com o motivo');
+    const linhasRes = [[R('888700', 6), 'SP,397-00,1', '2026-11-29 07:00:00', 'F A'], [R('888700', 7), 'BAU,412-02,015', '', ''], [R('888700', 8), '', '', '']]
+      .concat(lista('888700', 10, 15).map(w => [w, 'VCP,362-28,203', '', '']));
+    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq(linhasRes), nomeArquivo: 'resultado.xlsx'}});
+    ok(r.corpo.ok && r.corpo.achadas === 9 && r.corpo.naoVieram === 1, 'resultado do JMS lido (9 achadas, 1 não veio)');
+    ev = await esperarEnvio(porta, hoje, nImp);
+    igual([ev.envio.estado, ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.sem_segmento], ['pronto', 1, 7, 2], 'conferido pelo resultado da importação');
+    igual(ev.erradas.map(l => [l.remessa, l.destinoCorreto]), [[R('888700', 7), 'DC BAU-SP']], 'a errada da importação');
+    ok(ev.envio.avisos.some(a => /Quem bipou: .*AuthToken novo/.test(a)), 'AuthToken vencido: só "quem bipou" fica de fora, com aviso (o envio não para)');
+    ok(ev.envio.avisos.some(a => /1 remessa\(s\) deste envio não vieram/.test(a)) && ev.envio.resultado.arquivo === 'resultado.xlsx', 'aviso da que não veio e nome do arquivo');
+    igual(tentativas(), t0, 'pela importação, nenhuma consulta de 1.000 em 1.000 à Gestão de pedido');
+    // envio automático que parou (AuthToken vencido) → "Usar a importação do JMS"
+    r = await conferir({viagem: 'DKGX951', rota: 'SP BRE', texto: lista('888700', 16, 17).join('\n')});
+    const nAuto = r.corpo.n;
+    ev = await esperarEnvio(porta, hoje, nAuto);
+    igual(ev.envio.estado, 'erro', 'automático com AuthToken vencido: parou');
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nAuto, {method: 'POST', json: {acao: 'importacao'}});
+    ok(r.corpo.ok, 'trocou para a importação');
+    ev = await esperarEstado(porta, hoje, nAuto, ['importacao']);
+    igual([ev.envio.modo, ev.faltam], ['importacao', 2], 'agora espera o resultado do JMS');
   } catch (e) {
     if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
     throw e;

@@ -56,6 +56,11 @@
           <label for="eRemessas">Remessas</label>
           <textarea id="eRemessas" rows="7" spellcheck="false" placeholder="Uma remessa por linha (ou separadas por vírgula).&#10;Ou cole as colunas copiadas da Digitalização de carregamento do JMS, com o cabeçalho (Número de pedido JMS, Digitalizado por, Tempo de digitalização…): assim o painel já sabe quem bipou."></textarea>
         </div>
+        <fieldset class="modo-consulta">
+          <legend>Como consultar o 3 Segmentos</legend>
+          <label class="opcao"><input type="radio" name="eModo" value="automatico" checked><span><b>Automática</b> · o app consulta a Gestão de pedido de 1.000 em 1.000</span></label>
+          <label class="opcao"><input type="radio" name="eModo" value="importacao"><span><b>Importação do JMS</b> · até 50.000 de uma vez: você baixa a planilha, importa no JMS e envia o resultado aqui</span></label>
+        </fieldset>
         <div class="envio-acoes">
           <span class="apagado" id="eContagem">Nenhuma remessa colada.</span>
           <span class="sep"></span>
@@ -83,12 +88,26 @@
         <div class="res-num"><span class="res-rotulo">Não conferidas</span><b id="resPendentes">–</b><span id="resPendentesSub">&nbsp;</span></div>
       </div>
       <div class="res-avisos" id="resAvisos"></div>
+      <div class="importacao" id="resImportacao" hidden>
+        <div class="imp-topo"><h3>Importação do JMS (Consultas por importação)</h3><span class="apagado" id="impInfo"></span></div>
+        <ol class="imp-passos">
+          <li><a class="btn btn-primario btn-p" id="impBaixar" href="#" download>Baixar a planilha para o JMS</a> <span class="apagado" id="impBaixarInfo"></span></li>
+          <li>No JMS, em <b>Gestão de pedido JMS de remessa</b>: <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> (escolha a planilha baixada) › <b>Confirmação de importação</b>.</li>
+          <li>Abra a <b>Central de Downloads</b>, espere o arquivo ficar pronto e baixe.</li>
+          <li><input type="file" id="impArquivo" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain">
+            <button type="button" class="btn btn-primario btn-p" id="impEnviar" disabled>Enviar o resultado do JMS</button></li>
+        </ol>
+        <div class="resultado" id="impResultado" role="status"></div>
+        <p class="apagado imp-nota">O JMS exporta as colunas da lista da tela: deixe a coluna <b>3 Segmentos</b> na lista da Gestão de pedido.</p>
+        <div class="imp-acoes"><button type="button" class="btn btn-p" id="impAutomatico">Consultar automático (1.000 por vez)</button></div>
+      </div>
       <div class="res-barra">
         <h3 id="resListaTitulo">Remessas na rota errada deste ID</h3>
         <span class="sep"></span>
         <button type="button" class="btn btn-p" id="resCopiar">Copiar as remessas erradas</button>
         <button type="button" class="btn btn-p" id="resHistorico">Ver no histórico</button>
         <button type="button" class="btn btn-p" id="resRepetir" hidden>Tentar de novo</button>
+        <button type="button" class="btn btn-p" id="resUsarImportacao" hidden>Usar a importação do JMS</button>
         <button type="button" class="btn btn-p btn-perigo" id="resApagar">Apagar este envio</button>
       </div>
       <div class="tabela-rolagem">
