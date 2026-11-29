@@ -1,50 +1,53 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.6
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.7
 ================================================================================================
 
 O que faz
 ---------
-Você informa o ID DE VIAGEM, a ROTA desse ID e anexa o ARQUIVO DO JMS (o que a Central de Downloads gera depois da
-Consultas por importação, com o "3 Segmentos" de cada remessa). O app confere na hora, pela tabela de rotas do SC, e
-mostra quais remessas estão na ROTA ERRADA, com o destino correto e a doca. Cada envio fica guardado: o histórico mostra
-os erros por dia, por ID, por rota, por turno, por segmento e QUEM FEZ MAIS ERROS.
-O app não pesquisa nada remessa por remessa no JMS e não fica esperando importação: anexou, conferiu.
+Você informa o ID DE VIAGEM, a ROTA desse ID e anexa o MODELO DO JMS com as remessas (运单号导入查询模板, remessas na
+coluna "运单号Número de pedido JMS"). No JMS você faz a "Consultas por importação" com esse mesmo arquivo; o app acha o
+resultado (o "3 Segmentos" de cada remessa) na Central de Downloads sozinho, confere na tabela de rotas do SC e mostra
+quais remessas estão na ROTA ERRADA, com o destino correto e a doca. Cada envio fica guardado: o histórico mostra os
+erros por dia, por ID, por rota, por turno, por segmento e QUEM FEZ MAIS ERROS.
+O app não pesquisa nada remessa por remessa no JMS: o 3 Segmentos vem só da importação.
 
-1. No JMS, pegue o arquivo (Gestão de pedido JMS de remessa):
-   - Consultas por importação › Download modelo › coloque as remessas do caminhão na coluna "运单号Número de pedido JMS"
-     (até 50.000) e salve.
-   - Fazer upload de arquivo (o modelo preenchido) › Confirmação de importação.
-   - Central de Downloads › Consultar › Baixar (coluna Operação) o arquivo "寄件运单导入查询导出…" com Estado Sucesso.
-   O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista da Gestão de pedido.
-2. No app (no topo da página):
+1. No app (no topo da página):
    - ID de viagem: ex.: DKGX26112900051 (troncal) ou SRTR22606546911 (secundária).
    - Rota do ID: escolha na lista (é a tabela de rotas do SC, com a doca).
-   - Arquivo do JMS (Central de Downloads): anexe o arquivo baixado no passo 1 (.xlsx, .csv ou .zip). NÃO anexe o
-     modelo (运单号导入查询模板): ele só tem as remessas, e o app avisa.
-   - Clique em "Conferir". O resultado aparece logo abaixo.
-   Guarda só o 3 Segmentos, o horário da última operação e a base de entrega. Nada de nome, endereço, telefone ou CPF
-   (mesmo que o arquivo do JMS traga essas colunas).
-   Leitura do arquivo: qualquer aba e qualquer linha de cabeçalho; acha as colunas pelo nome (运单号/Número de pedido JMS
-   e 三段码/3 Segmentos) ou, sem nome, pelo conteúdo (números de remessa e códigos como GRU,404-06,123). Se não conseguir
-   ler, a mensagem diz o motivo e mostra o "Começo da planilha".
-3. Conferência (tabela de rotas do SC):
+   - Modelo com as remessas: o 运单号导入查询模板 preenchido (até 50.000 remessas). Serve também uma planilha só com as
+     remessas, ou o arquivo que a Central de Downloads gera (寄件运单导入查询导出…): esse confere na hora.
+   - Clique em "Conferir".
+2. No JMS, antes ou depois (se já fez, não precisa fazer de novo): Gestão de pedido JMS de remessa › Consultas por
+   importação › Fazer upload de arquivo (o mesmo modelo) › Confirmação de importação. Faça com o mesmo usuário do
+   AuthToken do app. O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista.
+3. O app procura o resultado na Central de Downloads (logo depois do envio e a cada 30 s, por 6 horas; olha os arquivos
+   desde 6 horas antes do envio), baixa o arquivo "寄件运单导入查询导出" com Estado Sucesso que tem as remessas do envio e
+   confere. Enquanto isso o envio fica em "Esperando o resultado do JMS", com o que o app achou na Central e o botão
+   "Procurar agora". Também dá para baixar o arquivo na Central e anexar ali ("Conferir com este arquivo"), ou no
+   formulário com o mesmo ID: completa o envio, sem criar outro.
+   Código do seu usuário no JMS (ex.: 0201xxxxSPE, no fim do nome do arquivo exportado e na marca d'água do JMS): o app
+   aprende sozinho no primeiro arquivo achado. Se a Central de Downloads vier vazia, informe em Configurações ›
+   "Código do seu usuário no JMS".
+   Guarda só o 3 Segmentos, o horário da última operação e a base de entrega. Nada de nome, endereço, telefone ou CPF.
+4. Conferência (tabela de rotas do SC):
    - 1º segmento GRU, SP, SBN ou MOO: o 1º e o 2º segmento juntos. Ex.: GRU,404-06,123 → GRU,404-06 → F S-PENHA 03-SP.
    - os outros: só o 1º. Ex.: BAU,412-02,015 → BAU → DC BAU-SP.
    - a rota que cita o 2º segmento vence a geral: SP,402-01 → DC TBT-SP; SP,395-05 → DC GRU-SP; SP,397-00 → SP BRE
      (SP com 2º segmento que não está em nenhuma outra rota fica no SP BRE, que tem o SP geral).
-   A rota da tabela não é a rota do ID → ROTA ERRADA. Remessa com o 3 Segmentos vazio no arquivo → "Sem 3 Segmentos".
-4. Quem bipou (para o "Quem fez mais erros"): o app procura as remessas erradas no "Bipe de carregamento" do SP GRU
-   desse ID no JMS (Info de carga e descarga › Digitalização de carregamento), pelo ID de viagem. Precisa do AuthToken.
-   Sem AuthToken (ou com o JMS em pausa) o envio é conferido do mesmo jeito e o nome fica "Não informado"; quando o
-   AuthToken entra, o app procura de novo sozinho. Se o ID não existir no JMS, ou a remessa não estiver no bipe, fica
-   "Não informado" e o resultado avisa.
+   A rota da tabela não é a rota do ID → ROTA ERRADA. Remessa com o 3 Segmentos vazio no resultado → "Sem 3 Segmentos".
+5. Quem bipou (para o "Quem fez mais erros"): o app procura as remessas erradas no "Bipe de carregamento" do SP GRU
+   desse ID no JMS (Info de carga e descarga › Digitalização de carregamento), pelo ID de viagem. Sem AuthToken (ou com
+   o JMS em pausa) o nome fica "Não informado"; quando o AuthToken entra, o app procura de novo sozinho. Se o ID não
+   existir no JMS, ou a remessa não estiver no bipe, fica "Não informado" e o resultado avisa.
    Turno: T1 06h–14h, T2 14h–22h, T3 22h–06h, pelo horário do bipe (sem ele, pelo horário do envio).
 
-Envios das versões antigas (até a 2.5)
---------------------------------------
-Os envios que ficaram em "Esperando a importação do JMS" viram "Conferido" ao abrir a versão 2.6: o que tinha o
-3 Segmentos é conferido, e as remessas sem ele ficam como "Sem o arquivo do JMS", com aviso. Para completar, mande um
-envio com o MESMO ID de viagem e o arquivo do JMS dessas remessas (elas contam uma vez só e o envio antigo é conferido
-de novo), ou apague o envio antigo.
+Atualizou o app? Feche a janela preta e abra o iniciar.bat de novo. Se a janela preta continuar com a versão antiga, a
+tela mostra um aviso vermelho no topo ("A janela preta está rodando a versão…").
+
+Envios das versões antigas
+--------------------------
+Envio antigo parado esperando o resultado vira "Conferido" ao abrir esta versão: o que tinha o 3 Segmentos é
+conferido, e as remessas sem ele ficam com aviso. Para completar, anexe o arquivo da Central de Downloads com o mesmo ID
+de viagem e a mesma rota (completa o envio antigo, sem criar outro), clique em "Procurar agora", ou apague o envio.
 
 Resultado do envio
 ------------------
@@ -54,6 +57,8 @@ Resultado do envio
 - "Ver no histórico": abre o histórico filtrado nesse ID.
 - "Apagar este envio": apaga o envio (ex.: ID ou rota errada). As remessas de outros envios ficam.
 - "Tentar de novo": aparece quando o envio parou ou quando "quem bipou" ficou sem acesso ao JMS.
+- "Esperando o resultado do JMS": o quadro amarelo mostra o passo da importação, o que o app achou na Central de
+  Downloads, "Procurar agora" e o campo para anexar o arquivo da Central.
 - Quem bipou: se o JMS não responder (AuthToken vencido, pausa), o envio é conferido mesmo assim e só o nome fica
   "Não informado", com aviso.
 Mandou outro arquivo do mesmo ID? As remessas somam no ID; as que já tinham sido enviadas contam uma vez só.
@@ -77,8 +82,8 @@ Rota errada              remessa de outra rota no caminhão. "Destino correto" d
 Rota certa               remessa da rota do ID.
 Código fora da tabela    o 3 Segmentos não está em nenhuma rota (ex.: PPB, que saiu do SP BRE em 23/11 e não entrou em
                          outra rota). Inclua no rotas.json.
-Sem 3 Segmentos          a remessa veio com o 3 Segmentos vazio no arquivo do JMS.
-Sem o arquivo do JMS     só em envios das versões antigas: a remessa ficou sem o 3 Segmentos (veja acima).
+Sem 3 Segmentos          a remessa veio com o 3 Segmentos vazio no resultado do JMS (ou não veio nele).
+Esperando o JMS          ainda sem o resultado da importação do JMS (veja "Esperando o resultado do JMS").
 Rota fora da tabela      a rota do ID saiu do rotas.json.
 
 Como abrir (Windows, no computador do DashMaster)
@@ -116,13 +121,19 @@ colado em Configurações). Não mande a pasta dados para ninguém.
 
 Se der problema
 ---------------
-- "Esse é o arquivo MODELO da importação": você anexou o 运单号导入查询模板 (só as remessas). Faça a importação no JMS
-  com ele e anexe o arquivo que a Central de Downloads gera (寄件运单导入查询导出…).
-- "Esse arquivo só tem as remessas, sem a coluna 3 Segmentos": anexe o arquivo da Central de Downloads. Se ele também vier
-  sem a coluna: na Gestão de pedido, deixe a coluna 3 Segmentos na lista da tela e faça a importação de novo.
+- Envio em "Esperando o resultado do JMS": a mensagem embaixo de "Procurar agora" diz o que o app achou na Central:
+  · "A Central de Downloads veio vazia": informe o código do seu usuário em Configurações (ou importe no JMS com o
+    mesmo usuário do AuthToken);
+  · "Nenhum arquivo da importação ainda": faça a importação do modelo no JMS;
+  · "ainda está gerando": espere, o app olha de novo sozinho;
+  · "não têm as remessas que faltam": a importação feita é de outro modelo.
+  Sempre dá para baixar o arquivo na Central e anexar no envio ("Conferir com este arquivo").
+- "A planilha não tem a coluna 3 Segmentos": na Gestão de pedido, deixe a coluna 3 Segmentos na lista e importe de novo.
+- "Nenhuma remessa nesse arquivo": as remessas vão na coluna "运单号Número de pedido JMS" do modelo.
+- "O Excel cortou o número (8,88003E+14)": formate a coluna das remessas como Texto, cole de novo e salve.
 - "Planilha .xls antiga": abra no Excel e salve como .xlsx.
-- "AuthToken do JMS vencido ou ausente" (só "quem bipou" usa): Configurações > cole um AuthToken novo (ou troque no
-  DashMaster). Os envios que ficaram com "Não informado" são procurados de novo assim que o AuthToken entrar.
+- "AuthToken do JMS vencido ou ausente" (a Central de Downloads e "quem bipou" usam): Configurações > cole um AuthToken
+  novo (ou troque no DashMaster). Os envios são procurados de novo assim que o AuthToken entrar.
 - "O JMS bloqueou as consultas": espere o horário que o aviso mostra e clique em "Tentar de novo". Se acontecer sempre,
   diminua "consultasPorSegundo" no config.json (ex.: 2).
 - "A porta 3900 já está em uso": o app já está aberto em outra janela.
@@ -131,8 +142,8 @@ Se der problema
 
 Para quem mexe no código
 ------------------------
-scraper.js (servidor, leitura do arquivo do JMS, quem bipou, conferência e somas), dashboard.js (tela), index.html,
+scraper.js (servidor, leitura dos arquivos do JMS, Central de Downloads, quem bipou, conferência e somas), dashboard.js (tela), index.html,
 style.css, rotas.json.
 node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura do arquivo do JMS, envios, quem bipou, histórico,
                       planilha, AuthToken, senha, segurança, gravação, bloqueio e envios das versões antigas)
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_6_0.zip)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_7_0.zip)

@@ -14,7 +14,7 @@
       <span class="logo" aria-hidden="true">J&amp;T</span>
       <div>
         <h1>Conferência de remessas na rota errada</h1>
-        <p id="subtitulo">SP GRU · ID de viagem + rota + arquivo do JMS (3 Segmentos) → tabela de rotas do SC</p>
+        <p id="subtitulo">SP GRU · ID de viagem + rota + modelo do JMS → 3 Segmentos (Central de Downloads) → tabela de rotas do SC</p>
       </div>
     </div>
     <div class="topo-acoes">
@@ -34,9 +34,8 @@
     <!-- ===================================================================================== conferir -->
     <section class="card envio-form" aria-labelledby="tituloConferir">
       <div class="secao-titulo">
-        <h2 id="tituloConferir">Conferir remessas pelo arquivo do JMS</h2>
-        <p>Digite o ID de viagem, escolha a rota desse ID e anexe o arquivo que o JMS gera na Central de Downloads. O resultado sai na hora
-          e cada envio fica guardado no histórico.</p>
+        <h2 id="tituloConferir">Conferir remessas pelo modelo do JMS</h2>
+        <p>Digite o ID de viagem, escolha a rota desse ID e anexe o modelo com as remessas (运单号导入查询模板). Cada envio fica guardado no histórico.</p>
       </div>
       <form id="formEnvio" autocomplete="off">
         <div class="envio-grade">
@@ -49,13 +48,14 @@
             <select id="eRota" required><option value="">Carregando a tabela de rotas…</option></select>
           </div>
           <div class="campo campo-arquivo">
-            <label for="eArquivo">Arquivo do JMS (Central de Downloads)</label>
+            <label for="eArquivo">Modelo com as remessas</label>
             <input type="file" id="eArquivo" required accept=".xlsx,.csv,.txt,.zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,application/zip">
           </div>
         </div>
-        <p class="como-funciona">Como pegar o arquivo: no JMS, <b>Gestão de pedido JMS de remessa</b> › <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b>
-          (o modelo com as remessas do caminhão) › <b>Confirmação de importação</b> › <b>Central de Downloads</b> › <b>Baixar</b> o arquivo
-          <b>寄件运单导入查询导出…</b> (com a coluna 3 Segmentos). Anexe esse arquivo aqui, não o modelo. Até 50.000 remessas por envio.</p>
+        <p class="como-funciona">Como funciona: anexe aqui o modelo com as remessas e, no JMS, faça a importação com esse mesmo arquivo
+          (<b>Gestão de pedido JMS de remessa</b> › <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> › <b>Confirmação de importação</b>),
+          antes ou depois. O app acha o resultado na <b>Central de Downloads</b> sozinho e mostra as remessas na rota errada. Também aceita o arquivo
+          que a Central gera (<b>寄件运单导入查询导出…</b>): aí confere na hora. Até 50.000 remessas por envio.</p>
         <div class="envio-acoes">
           <span class="apagado" id="eContagem">Nenhum arquivo anexado.</span>
           <span class="sep"></span>
@@ -82,6 +82,21 @@
         <div class="res-num"><span class="res-rotulo">Não conferidas</span><b id="resPendentes">–</b><span id="resPendentesSub">&nbsp;</span></div>
       </div>
       <div class="res-avisos" id="resAvisos"></div>
+      <div class="importacao" id="resImportacao" hidden>
+        <div class="imp-topo"><h3>Esperando o resultado da importação do JMS</h3><span class="apagado" id="impInfo"></span></div>
+        <ol class="imp-passos">
+          <li>No JMS, em <b>Gestão de pedido JMS de remessa</b>: <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> (o mesmo modelo que você anexou) › <b>Confirmação de importação</b>. Se já fez, não precisa fazer de novo.</li>
+          <li>O app acha o resultado na <b>Central de Downloads</b> sozinho e confere. <button type="button" class="btn btn-p" id="impCentral">Procurar agora</button>
+            <div class="imp-central" id="impCentralMsg" role="status"></div></li>
+        </ol>
+        <div class="imp-manual">
+          <span>Ou anexe o arquivo que a Central de Downloads gerou (寄件运单导入查询导出…):</span>
+          <input type="file" id="impArquivo" accept=".xlsx,.csv,.txt,.zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,application/zip">
+          <button type="button" class="btn btn-primario btn-p" id="impEnviar" disabled>Conferir com este arquivo</button>
+        </div>
+        <div class="resultado" id="impResultado" role="status"></div>
+        <p class="apagado imp-nota">O JMS exporta as colunas da lista da tela: deixe a coluna <b>3 Segmentos</b> na lista da Gestão de pedido.</p>
+      </div>
       <div class="res-barra">
         <h3 id="resListaTitulo">Remessas na rota errada deste ID</h3>
         <span class="sep"></span>
@@ -178,7 +193,7 @@
         <div class="pendencias">
           <span>Sem 3 Segmentos <b id="kSemSeg">–</b></span>
           <span>Código fora da tabela <b id="kFora">–</b></span>
-          <span>Sem o arquivo do JMS <b id="kAguardando">–</b></span>
+          <span>Esperando o JMS <b id="kAguardando">–</b></span>
         </div>
       </article>
     </section>
@@ -295,6 +310,11 @@
           <button type="button" class="btn" id="cfgApagar">Apagar o AuthToken deste app</button>
         </div>
         <div class="resultado" id="cfgResultado" role="status"></div>
+      </div>
+      <div class="cfg-operador">
+        <label for="cfgOperador"><strong>Código do seu usuário no JMS</strong> <span class="apagado">· para o app achar o resultado da importação na Central de Downloads (ex.: 0201xxxxSPE: aparece no fim do nome do arquivo exportado e na marca d'água do JMS). O app aprende sozinho no primeiro arquivo achado.</span></label>
+        <div class="dlg-acoes"><input type="text" id="cfgOperador" maxlength="30" spellcheck="false" autocomplete="off" placeholder="Ex.: 0201xxxxSPE"><button type="button" class="btn" id="cfgOperadorSalvar">Salvar o código</button></div>
+        <div class="resultado" id="cfgOperadorResultado" role="status"></div>
       </div>
       <div><strong>Dias guardados</strong> · <span id="cfgDias" class="apagado">…</span></div>
       <div id="cfgRegistroBloco" hidden><strong>Registro (últimas linhas)</strong><pre id="cfgRegistro"></pre></div>

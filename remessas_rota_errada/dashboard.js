@@ -1,7 +1,9 @@
 /* =====================================================================================================================
    J&T · Conferência de remessas na rota errada · SP GRU — tela (dashboard.js)
-   - Envio: ID de viagem + rota + o arquivo do JMS (Central de Downloads, depois da Consultas por importação: remessas com o
-     3 Segmentos) → /api/conferir. Conferido na hora; nada de busca remessa por remessa nem de espera pela importação.
+   - Envio: ID de viagem + rota + um arquivo do JMS → /api/conferir. O modelo da importação (só as remessas) espera o
+     resultado da "Consultas por importação" feita no JMS com esse arquivo: o servidor acha na Central de Downloads e
+     confere. O arquivo da Central (com o 3 Segmentos) confere na hora. Nada é pesquisado remessa por remessa.
+   - A tela avisa quando a janela preta roda outra versão (o iniciar.bat não foi aberto de novo depois de atualizar).
    - Histórico: /api/painel (o servidor já confere e soma tudo): filtros, cartões, gráficos (Chart.js), envios e remessas.
    - Um pedido por vez (o anterior é cancelado); resposta atrasada é descartada; para quando a aba fica escondida.
    - Gráficos criados uma vez e só atualizados (sem vazar memória). Sem internet para o Chart.js: listas no lugar.
@@ -17,11 +19,12 @@
   const FONTE = '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
   const CHART_URLS = ['https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js'];
   const NAO_INFORMADO = 'Não informado';
+  const VERSAO_TELA = '2.7.0'; // igual ao package.json (o teste confere)
   const FILTROS = ['ini', 'fim', 'linha', 'rota', 'correto', 'seg1', 'seg2', 'viagem', 'login', 'turno', 'envio'];
   const CAMPOS = {ini: 'fIni', fim: 'fFim', linha: 'fLinha', rota: 'fRota', correto: 'fCorreto', seg1: 'fSeg1', seg2: 'fSeg2', viagem: 'fViagem', login: 'fLogin', turno: 'fTurno'};
   const SITUACOES = [['incorreta', 'Rota errada'], ['correta', 'Rota certa'], ['fora_tabela', 'Código fora da tabela'], ['sem_segmento', 'Sem 3 Segmentos'],
-    ['aguardando', 'Sem o arquivo do JMS'], ['sem_rota', 'Rota fora da tabela'], ['todas', 'Todas']];
-  const ESTADOS = {aguardando: 'Conferindo…', consultando: 'Conferindo…', importacao: 'Conferindo…', pronto: 'Conferido', erro: 'Parou'};
+    ['aguardando', 'Esperando o JMS'], ['sem_rota', 'Rota fora da tabela'], ['todas', 'Todas']];
+  const ESTADOS = {aguardando: 'Conferindo…', consultando: 'Conferindo…', importacao: 'Esperando o resultado do JMS', pronto: 'Conferido', erro: 'Parou'};
   const COLUNAS = [
     {k: 'remessa', t: 'Remessa', ord: 'remessa', cls: 'forte'},
     {k: 'situacao', t: 'Situação', ord: 'situacao', selo: true},
@@ -158,7 +161,8 @@
   function agendar() {
     clearTimeout(st.timer);
     if (document.hidden) return;
-    st.timer = setTimeout(ciclo, st.falhaRede ? 15000 : ocupado() ? 1500 : 30000);
+    const env = st.envio && st.envio.envio, esperandoJms = env && env.estado === 'importacao';
+    st.timer = setTimeout(ciclo, st.falhaRede ? 15000 : ocupado() ? 1500 : esperandoJms ? 5000 : 30000);
   }
   async function carregar() {
     const seq = ++st.seq;
@@ -246,6 +250,10 @@
     if (st.falhaRede) lista.push({tipo: 'erro', texto: st.falhaRede});
     if (st.aviso) lista.push({tipo: 'info', texto: st.aviso});
     if (j && j.semTabela) lista.push({tipo: 'erro', texto: 'Sem tabela de rotas: ' + (e && e.rotas && e.rotas.erro || 'confira o arquivo rotas.json na pasta do app.')});
+    if (e && e.versao && e.versao !== VERSAO_TELA) {
+      lista.push({tipo: 'erro', texto: 'A janela preta está rodando a versão ' + e.versao + ' e esta tela é da versão ' + VERSAO_TELA + '.',
+        extra: 'Feche a janela preta (o app) e abra o iniciar.bat de novo; depois aperte F5 aqui.'});
+    }
     if (e) {
       if (e.auth) lista.push({tipo: 'erro', texto: e.authMsg || 'AuthToken do JMS vencido ou ausente.', acoes: [{rotulo: 'Abrir Configurações', acao: abrirConfig}],
         extra: 'Os envios ficam guardados e são conferidos assim que o AuthToken entrar.'});
@@ -306,7 +314,7 @@
     const erro = m => { res.className = 'resultado erro'; res.textContent = m; };
     if (!viagem) { erro('Digite o ID de viagem.'); $('eViagem').focus(); return; }
     if (!rota) { erro('Escolha a rota do ID.'); $('eRota').focus(); return; }
-    if (!arq) { erro('Anexe o arquivo do JMS (o que a Central de Downloads gera depois da Consultas por importação).'); $('eArquivo').focus(); return; }
+    if (!arq) { erro('Anexe o modelo com as remessas (运单号导入查询模板) ou o arquivo da Central de Downloads.'); $('eArquivo').focus(); return; }
     if (arq.size > 15 * 1024 * 1024) { erro('Arquivo grande demais (máximo 15 MB).'); return; }
     st.enviando = true;
     $('eEnviar').disabled = true;
@@ -318,7 +326,11 @@
       if (!j.ok) { erro(j.erro || 'Não consegui conferir.'); return; }
       guardar('rre_ultimo', {viagem: j.viagem, rota: j.rota});
       res.className = 'resultado ok';
-      res.textContent = 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s) do arquivo' + (j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '') + '. Conferindo…';
+      const ja = j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '';
+      res.textContent = j.modo === 'completou' ? j.msg + ' Conferindo o envio nº ' + j.n + '…'
+        : j.modo === 'modelo' && j.faltam ? 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s) do modelo' + ja + '. O app está procurando o resultado da importação ' +
+          'na Central de Downloads. Se ainda não fez: no JMS, Consultas por importação › Fazer upload deste mesmo arquivo › Confirmação de importação.'
+          : 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s)' + ja + '. Conferindo…';
       res.dataset.envio = String(j.n);
       $('eArquivo').value = '';
       mostrarArquivo();
@@ -385,22 +397,24 @@
     const pill = $('resEstado');
     pill.className = 'estado-envio ' + e.estado;
     pill.textContent = ESTADOS[e.estado] || e.estado;
+    desenharImportacao(j);
     const prog = $('resProgresso'), agora = es.envio && es.envio.dia === e.dia && es.envio.n === e.n;
     prog.hidden = !(e.estado === 'consultando' || e.estado === 'aguardando');
+    if (e.estado === 'importacao') prog.hidden = true;
     prog.firstElementChild.style.width = agora && es.progresso && es.progresso.total ? Math.max(4, Math.round(100 * es.progresso.feito / es.progresso.total)) + '%' : e.estado === 'aguardando' ? '3%' : '12%';
     const pronto = e.estado === 'pronto';
     const caixa = $('resErros').parentElement;
     caixa.classList.toggle('zero', pronto && !e.incorretas);
     $('resultadoEnvio').classList.toggle('com-erro', e.incorretas > 0);
     $('resErros').textContent = !pronto && !e.conferidas ? '–' : fmt(e.incorretas); // "0" só quando já conferiu
-    $('resErrosSub').textContent = e.conferidas ? pct(e.taxa) + ' das conferidas' + (pronto && !e.incorretas ? ' · tudo certo' : '') : (pronto ? 'Nenhuma remessa conferida' : 'Conferindo…');
+    $('resErrosSub').textContent = e.conferidas ? pct(e.taxa) + ' das conferidas' + (pronto && !e.incorretas ? ' · tudo certo' : '') : (pronto ? 'Nenhuma remessa conferida' : e.estado === 'importacao' ? 'Esperando o resultado do JMS' : 'Conferindo…');
     $('resConferidas').textContent = fmt(e.conferidas);
     $('resConferidasSub').textContent = 'de ' + fmt(e.remessas) + ' remessa(s) novas deste envio';
     $('resViagem').textContent = fmt(v.incorretas);
     $('resViagemSub').textContent = 'na rota errada de ' + fmt(v.conferidas) + ' conferidas (' + pct(v.taxa) + ') · ' + fmt(v.envios) + ' envio(s) do ID hoje';
     const pend = (s.sem_segmento || 0) + (s.fora_tabela || 0) + (s.aguardando || 0) + (s.sem_rota || 0);
     $('resPendentes').textContent = fmt(pend);
-    $('resPendentesSub').textContent = [s.aguardando ? fmt(s.aguardando) + ' sem o arquivo do JMS' : '', s.sem_segmento ? fmt(s.sem_segmento) + ' sem 3 Segmentos' : '',
+    $('resPendentesSub').textContent = [s.aguardando ? fmt(s.aguardando) + (e.estado === 'importacao' ? ' esperando o resultado do JMS' : ' sem o resultado do JMS') : '', s.sem_segmento ? fmt(s.sem_segmento) + ' sem 3 Segmentos' : '',
       s.fora_tabela ? fmt(s.fora_tabela) + ' código fora da tabela' : '', s.sem_rota ? fmt(s.sem_rota) + ' rota fora da tabela' : ''].filter(Boolean).join(' · ') || 'nenhuma';
     const avisos = [];
     if (e.estado === 'erro' && e.msg) avisos.push(alerta('erro', e.msg));
@@ -418,11 +432,52 @@
     const vazia = $('resVazia');
     vazia.hidden = mostrar.length > 0;
     vazia.textContent = pronto ? 'Nenhuma remessa na rota errada neste ID.' : e.estado === 'erro' ? 'A consulta parou: veja o aviso acima.'
-      : 'Conferindo: as remessas erradas aparecem aqui.';
+      : e.estado === 'importacao' ? 'Esperando o resultado da importação do JMS: veja acima.' : 'Conferindo: as remessas erradas aparecem aqui.';
     if (j.totalErradas > mostrar.length) {
       vazia.hidden = false;
       vazia.textContent = 'Mostrando 500 de ' + fmt(j.totalErradas) + ': use "Ver no histórico" ou baixe a planilha.';
     }
+  }
+  /** Envio do modelo esperando o resultado da "Consultas por importação": o que o app achou na Central de Downloads. */
+  function desenharImportacao(j) {
+    const e = j.envio, caixa = $('resImportacao'), mostrar = e.estado === 'importacao';
+    caixa.hidden = !mostrar;
+    if (!mostrar) return;
+    const es = j.estado || {}, semToken = !es.token;
+    $('impInfo').textContent = fmt(j.faltam) + ' remessa(s) esperando o 3 Segmentos';
+    $('impCentral').disabled = semToken;
+    $('impCentralMsg').textContent = semToken ? 'Sem AuthToken o app não olha a Central de Downloads: baixe o arquivo lá e anexe abaixo (ou cole o AuthToken em Configurações).'
+      : e.central && e.central.msg ? hora(e.central.quando) + ' · ' + e.central.msg + ' (o app olha de novo a cada 30 s)'
+        : 'Procurando na Central de Downloads…';
+    $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length);
+  }
+  async function procurarCentral() {
+    const e = st.envio && st.envio.envio;
+    if (!e) return;
+    $('impCentral').disabled = true;
+    $('impCentralMsg').textContent = 'Procurando na Central de Downloads…';
+    try {
+      const j = await pedirJson('api/envio?dia=' + encodeURIComponent(e.dia) + '&n=' + encodeURIComponent(e.n), {method: 'POST', json: {acao: 'central'}});
+      $('impCentralMsg').textContent = j.ok ? j.msg : j.erro;
+    } catch (err) { $('impCentralMsg').textContent = 'Não consegui procurar: ' + err.message; }
+    finally { $('impCentral').disabled = false; }
+    ciclo();
+  }
+  /** O arquivo da Central de Downloads anexado no envio que espera: completa o envio (mesmo ID e rota). */
+  async function enviarResultado() {
+    const e = st.envio && st.envio.envio, arq = $('impArquivo').files && $('impArquivo').files[0], res = $('impResultado');
+    if (!e || !arq) return;
+    $('impEnviar').disabled = true;
+    res.className = 'resultado';
+    res.textContent = 'Lendo o arquivo…';
+    try {
+      const j = await pedirJson('api/conferir', {method: 'POST', json: {viagem: e.viagem, rota: e.rota, arquivo: base64(await arq.arrayBuffer()), nomeArquivo: arq.name}});
+      res.className = 'resultado ' + (j.ok ? 'ok' : 'erro');
+      res.textContent = j.ok ? (j.modo === 'completou' ? j.msg : 'Envio nº ' + j.n + ' criado com as remessas novas do arquivo.') : j.erro;
+      if (j.ok) $('impArquivo').value = '';
+    } catch (err) { res.className = 'resultado erro'; res.textContent = err.message; }
+    finally { $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length); }
+    ciclo();
   }
   async function copiarErradas() {
     const lista = st.envio && st.envio.erradas ? st.envio.erradas.map(l => l.remessa) : [];
@@ -814,6 +869,8 @@
     $('cfgApagar').hidden = !j.token.proprio;
     $('cfgRegistro').textContent = (j.registro || []).join('\n');
     if (completo) {
+      $('cfgOperador').value = j.codigoOperador || '';
+      $('cfgOperadorResultado').textContent = '';
       $('cfgSoLocal').hidden = !!j.local;
       $('cfgForm').hidden = !j.local;
       $('cfgDias').textContent = j.diasGravados && j.diasGravados.length ? j.diasGravados.map(diaBr).join(', ') : 'nenhum ainda';
@@ -843,6 +900,15 @@
       lerConfig(false).catch(() => {});
     } catch (e) { res.className = 'resultado erro'; res.textContent = e.message; }
     finally { $('cfgSalvar').disabled = false; }
+  }
+  async function salvarOperador() {
+    const res = $('cfgOperadorResultado');
+    try {
+      const j = await pedirJson('api/operador', {method: 'POST', json: {codigo: $('cfgOperador').value}});
+      res.className = 'resultado ' + (j.ok ? 'ok' : 'erro');
+      res.textContent = j.ok ? j.msg : j.erro;
+      if (j.ok) $('cfgOperador').value = $('cfgOperador').value.trim().toUpperCase();
+    } catch (e) { res.className = 'resultado erro'; res.textContent = e.message; }
   }
   async function apagarToken() {
     if (!window.confirm('Apagar o AuthToken salvo neste app? (Se o DashMaster deste computador tiver um, o app passa a usar o dele.)')) return;
@@ -898,6 +964,10 @@
     $('resCopiar').addEventListener('click', copiarErradas);
     $('resHistorico').addEventListener('click', verNoHistorico);
     $('resRepetir').addEventListener('click', repetirEnvio);
+    $('impEnviar').addEventListener('click', enviarResultado);
+    $('impCentral').addEventListener('click', procurarCentral);
+    $('impArquivo').addEventListener('change', () => { $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length); $('impResultado').textContent = ''; });
+    $('cfgOperadorSalvar').addEventListener('click', salvarOperador);
     $('resApagar').addEventListener('click', () => { const e = st.envio && st.envio.envio; if (e) apagarEnvio(e.dia, e.n); });
     Object.keys(CAMPOS).forEach(k => {
       const c = $(CAMPOS[k]);
