@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Teste do app (sem JMS de verdade): regras da tabela de rotas, leitura das remessas enviadas (lista, colunas do JMS, .xlsx),
- * envios contra o JMS de mentira (3 Segmentos, quem bipou, remessas repetidas, rota trocada, apagar), histórico, filtros,
- * planilha, AuthToken, senha, segurança, gravação no disco e bloqueio do JMS.
+ * Teste do app (sem JMS de verdade): regras da tabela de rotas, leitura do arquivo do JMS (Central de Downloads: .xlsx, .csv,
+ * .zip, o modelo anexado por engano), envios (ID + rota + arquivo) contra o JMS de mentira (quem bipou, remessas repetidas,
+ * rota trocada, apagar, envios de versões antigas), histórico, filtros, planilha, AuthToken, senha, segurança, gravação no
+ * disco e bloqueio do JMS.
  * Uso: node test/teste.js
  */
 const assert = require('assert');
@@ -102,8 +103,8 @@ function testarRegras() {
   igual(app.conferir(R, [0], {c: '--', f: ''}).st, 'sem_segmento', 'código "--"');
   igual(app.conferir(R, [0], {c: null, f: ''}).st, 'sem_segmento', 'código null');
   igual(app.conferir(R, [0], {c: '', f: 'nfi'}).st, 'sem_segmento', 'não veio no resultado da importação');
-  igual(app.conferir(R, [0], {c: '', f: 'nf'}).st, 'aguardando', '"não encontrada" da consulta automática antiga: volta a esperar a importação');
-  igual(app.conferir(R, [0], null).st, 'aguardando', 'ainda não consultada');
+  igual(app.conferir(R, [0], {c: '', f: 'nf'}).st, 'aguardando', '"não encontrada" da consulta automática antiga: sem o arquivo do JMS');
+  igual(app.conferir(R, [0], null).st, 'aguardando', 'sem o 3 Segmentos (envio antigo sem o arquivo do JMS)');
   igual(app.conferir(R, [], {c: 'GO,1,1', f: ''}).st, 'sem_rota', 'caminhão fora da tabela');
   // Segmento conferido (chave dos gráficos)
   igual(app.conferir(R, [0], {c: 'BAU,412-02,015', f: ''}).sk, 'BAU', 'troncal: só o 1º');
@@ -147,53 +148,22 @@ function testarRegras() {
 
 // ============================================================================================ 2. leitura das remessas enviadas
 function testarLeitura() {
-  let r = app.lerTexto('888500000001\n888500000002\n\n888500000001\n888500000003-001\n');
-  igual(r.itens.map(i => i.remessa), ['888500000001', '888500000002', '888500000003'], 'lista uma por linha (repetida e volume)');
-  igual(r.repetidas, 1, 'repetida contada');
-  r = app.lerTexto('888500000001, 888500000002;888500000003 888500000004');
-  igual(r.itens.length, 4, 'lista com vírgula, ponto e vírgula e espaço');
-  r = app.lerTexto('8,88003E+14\n888500000001');
-  igual([r.itens.length, r.cientificas], [1, 1], 'número cortado pelo Excel');
-  const jms = 'Nº\tNúmero de pedido JMS\tNúmero do lote\tBase de escaneamento\tPróxima parada\tUnidade de destino\tMunicípio de Destino\tEstação de saída\tPreparação das saídas de saída\tTipo de bipagem\tDigitalizado por\tTempo de digitalização\n' +
-    '1\t888600000001\tBR10536563765\tSP GRU\tF S-PENHA 03-SP\tF JES-RJ\tCabo Frio\t--\t--\tBipe de carregamento\tStefania Teresa da Silva\t2026-11-13 03:24:47\n' +
-    '2\t888600000002\t--\tSP GRU\tF S-PENHA 03-SP\tILH -BA\tIlhéus\t--\t--\tBipe de carregamento\tJULIANA PEREIRA\t13/11/2026 15:37\n';
-  r = app.lerTexto(jms);
-  igual(r.itens.map(i => [i.remessa, i.login, i.horario, i.saca, i.proxima, i.destino]), [
-    ['888600000001', 'Stefania Teresa da Silva', '2026-11-13 03:24:47', 'BR10536563765', 'F S-PENHA 03-SP', 'F JES-RJ'],
-    ['888600000002', 'JULIANA PEREIRA', '2026-11-13 15:37:00', '', 'F S-PENHA 03-SP', 'ILH -BA']], 'colunas copiadas da Digitalização de carregamento');
-  ok(r.colunas.indexOf('login') >= 0 && r.colunas.indexOf('horario') >= 0, 'colunas reconhecidas');
-  r = app.lerTexto('DKGX900\t888500000001\tBR1\nDKGX900\t888500000002\tBR1\nDKGX900\t888500000003\tBR2\n');
-  igual(r.itens.map(i => i.remessa), ['888500000001', '888500000002', '888500000003'], 'colunas sem cabeçalho: a coluna com mais remessas diferentes');
-  r = app.lerTexto('Remessa;Digitalizado por\n888500000001;ANA\n');
-  igual([r.itens[0].remessa, r.itens[0].login], ['888500000001', 'ANA'], 'CSV com ;');
-  r = app.lerTexto('texto qualquer sem remessa');
-  igual(r.itens.length, 0, 'texto sem remessa');
   igual(app.horarioNorm('29/11/2026 23:10'), '2026-11-29 23:10:00', 'data brasileira');
   igual(app.horarioNorm(46355.5), '2026-11-29 12:00:00', 'data do Excel');
   igual(app.horarioNorm('ontem'), '', 'texto que não é data');
-  // Planilha .xlsx (texto e número na célula)
-  const xlsx = planilha([['Número de pedido JMS', 'Digitalizado por', 'Tempo de digitalização'], ['888600000001', 'ANA', '2026-11-29 08:00:00'], [888600000002, 'BRUNO', 46355.5]]);
-  r = app.lerArquivo(xlsx);
-  igual(r.itens.map(i => [i.remessa, i.login, i.horario]), [['888600000001', 'ANA', '2026-11-29 08:00:00'], ['888600000002', 'BRUNO', '2026-11-29 12:00:00']], 'planilha .xlsx');
-  assert.throws(() => app.lerArquivo(Buffer.from([0xD0, 0xCF, 0x11, 0xE0])), /\.xls antiga/);
-  assert.throws(() => app.lerArquivo(Buffer.from('PK\u0003\u0004 quebrado')), /não é (um )?\.xlsx|danificado/);
+  assert.throws(() => app.lerResultadoJms(Buffer.from([0xD0, 0xCF, 0x11, 0xE0])), /\.xls antiga/);
+  assert.throws(() => app.lerResultadoJms(Buffer.from('PK\u0003\u0004 quebrado')), /não é (um )?\.xlsx|danificado/);
   verificacoes += 2;
-  igual(app.lerArquivo(Buffer.from('﻿888500000001\r\n888500000002', 'utf8')).itens.length, 2, 'arquivo .txt/.csv');
-
-  // Importação do JMS: planilha modelo (ida e volta) e planilha do resultado (Central de Downloads)
-  const modelo = app.escreverModelo(['888700000001', '888700000002']);
-  const abas = app.lerXlsx(modelo);
-  igual(abas[0].linhas, [['运单号Número de pedido JMS', '客户订单编号EncomendaNº', '第三方单号Nº pedidos terceiros'], ['888700000001'], ['888700000002']],
-    'planilha modelo: os 3 cabeçalhos do JMS e as remessas como texto na coluna A');
-  igual(app.lerArquivo(modelo).itens.map(i => i.remessa), ['888700000001', '888700000002'], 'a planilha modelo também serve de envio');
-  assert.throws(() => app.escreverModelo(Array.from({length: app.LIMITE_IMPORTACAO + 1}, (_, k) => String(888000000000 + k))), /no máximo 50000/);
-  verificacoes++;
+  // O arquivo do JMS (Central de Downloads, depois da Consultas por importação)
   const res = app.lerResultadoJms(planilha([['运单号Número de pedido JMS', '三段码3 Segmentos', 'Horário da última operação', 'Base de entrega', 'Tempo de digitação'],
     ['888700000001', 'BAU,412-02,015', '2026-11-29 07:19:16', 'F BASE-SP', '2026-11-29 06:00:00'], [888700000002, '--', '', '', ''], ['888700000002', '', '', '', '']]));
   igual([res.linhas, res.semCodigo, res.mapa.get('888700000001'), res.mapa.get('888700000002').c], [3, 2, {c: 'BAU,412-02,015', o: '2026-11-29 07:19:16', e: 'F BASE-SP'}, ''],
     'resultado da importação (cabeçalho em chinês e português, número na célula, "--")');
   igual(app.lerResultadoJms(Buffer.from('Número de pedido JMS;3 Segmentos\n888700000003;GRU,404-06,1\n')).mapa.get('888700000003').c, 'GRU,404-06,1', 'resultado em CSV');
-  assert.throws(() => app.lerResultadoJms(planilha([['Número de pedido JMS', 'Base de entrega'], ['888700000001', 'X']])), /não tem a coluna "3 Segmentos"/);
+  assert.throws(() => app.lerResultadoJms(planilha([['Número de pedido JMS', 'Base de entrega'], ['888700000001', 'X']])), /só tem as remessas, sem a coluna "3 Segmentos"/);
+  assert.throws(() => app.lerResultadoJms(planilha([app.CABECALHOS_MODELO, ['888700000001'], ['888700000002']])), /arquivo MODELO da importação.*Central de Downloads/);
+  assert.throws(() => app.lerResultadoJms(Buffer.from('888700000001\n888700000002\n')), /só tem as remessas/);
+  verificacoes += 2;
   assert.throws(() => app.lerResultadoJms(planilha([['qualquer'], ['coisa']])), /Não achei as colunas/);
   assert.throws(() => app.lerResultadoJms(Buffer.alloc(0)), /vazio/);
   verificacoes += 3;
@@ -320,34 +290,32 @@ async function testarApp() {
 
     // ---------------------------------------------------------------- validação do envio
     const conferir = (corpo, extra) => http(porta, '/api/conferir', Object.assign({json: corpo}, extra || {}));
-    // A importação, como no JMS: baixa a planilha do envio, o "JMS" devolve o 3 Segmentos de cada remessa (as que ele não tem
-    // ficam de fora) e o resultado é enviado de volta. → {modelo: remessas da planilha, resposta, envio (conferido)}
-    const importar = async n => {
-      const buf = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + n)).arrayBuffer());
-      const modelo = app.lerXlsx(buf)[0].linhas.slice(1).map(l => String(l[0]));
-      const linhas = modelo.filter(w => jms.dados.remessas.has(w) && jms.dados.remessas.get(w) !== null).map(w => [w, jms.dados.remessas.get(w)]);
-      const rr = await http(porta, '/api/resultado', {json: {dia: hoje, n, nomeArquivo: 'resultado_envio' + n + '.xlsx',
-        arquivo: planilha([['Número de pedido JMS', '3 Segmentos']].concat(linhas)).toString('base64')}});
-      if (!rr.corpo.ok) throw new Error('importação do envio ' + n + ': ' + rr.corpo.erro);
-      return {modelo, resposta: rr.corpo, envio: await esperarEnvio(porta, hoje, n)};
-    };
-    r = await conferir({viagem: '', rota: 'SP BRE', texto: '888500000001'});
+    // O arquivo que o JMS gera na Central de Downloads depois da Consultas por importação: as remessas com o 3 Segmentos
+    // (a que o JMS não tem vem com o 3 Segmentos vazio) e colunas com dados pessoais, que o app não pode guardar.
+    const CAB_JMS = ['运单号Número de pedido JMS', '三段码3 Segmentos', 'Horário da última operação', 'Base de entrega', 'Nome do destinatário', 'Telefone'];
+    const arquivoDe = linhas => planilha([CAB_JMS].concat(linhas.map(l => [l[0], l[1] || '', l[2] || '2026-11-29 07:00:00', l[3] || 'F BASE-SP', 'CLIENTE SIGILOSO', '99999888']))).toString('base64');
+    const arquivoJms = ids => arquivoDe(ids.map(w => [w, jms.dados.remessas.get(w) || '']));
+    const enviar = (viagem, rota, ids, extra) => conferir({viagem, rota, arquivo: arquivoJms(ids), nomeArquivo: '寄件运单导入查询导出_teste.xlsx'}, extra);
+    r = await conferir({viagem: '', rota: 'SP BRE', arquivo: arquivoJms(['888500000001'])});
     ok(r.status === 400 && /ID de viagem/.test(r.corpo.erro), 'sem ID de viagem');
-    r = await conferir({viagem: 'DKGX900', rota: 'ROTA QUE NAO EXISTE', texto: '888500000001'});
+    r = await conferir({viagem: 'DKGX900', rota: 'ROTA QUE NAO EXISTE', arquivo: arquivoJms(['888500000001'])});
     ok(r.status === 400 && /rota/.test(r.corpo.erro), 'rota fora da tabela');
-    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: 'sem remessa nenhuma'});
-    ok(r.status === 400 && /Nenhuma remessa/.test(r.corpo.erro), 'texto sem remessa');
-    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: '8,88003E+14'});
-    ok(r.status === 400 && /cortou/.test(r.corpo.erro), 'número cortado pelo Excel');
-    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: lista('888800', 1, 501).join('\n')});
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: '888500000001'});
+    ok(r.status === 400 && /Anexe o arquivo do JMS/.test(r.corpo.erro), 'sem o arquivo do JMS (remessas coladas não valem mais)');
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', arquivo: planilha([app.CABECALHOS_MODELO, ['888500000001']]).toString('base64'), nomeArquivo: '运单号导入查询模板 (8).xlsx'});
+    ok(r.status === 400 && /arquivo MODELO/.test(r.corpo.erro), 'o modelo anexado por engano: recusado, dizendo qual arquivo anexar');
+    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', arquivo: planilha([['Número de pedido JMS', 'Digitalizado por'], ['888500000001', 'ANA']]).toString('base64')});
+    ok(r.status === 400 && /sem a coluna "3 Segmentos"/.test(r.corpo.erro), 'arquivo sem o 3 Segmentos: recusado');
+    r = await enviar('DKGX900', 'SP BRE', lista('888800', 1, 501));
     ok(r.status === 400 && /máximo por envio é 500/.test(r.corpo.erro), 'limite de remessas por envio');
-    r = await conferir({viagem: '<script>', rota: 'SP BRE', texto: '888500000001'});
+    r = await enviar('<script>', 'SP BRE', ['888500000001']);
     igual(r.status, 400, 'ID com caracteres inválidos');
+    igual((await http(porta, '/api/painel')).corpo.kpis.envios, 0, 'envio recusado não fica guardado (nada de envio travado)');
 
     // ---------------------------------------------------------------- segurança
     r = await http(porta, '/api/painel', {headers: {'X-Forwarded-For': '10.0.0.9'}});
     ok(r.status === 401 && r.corpo.senha, 'pelo link pede a senha');
-    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: '888500000001'}, {headers: {'X-Forwarded-For': '10.0.0.9'}});
+    r = await enviar('DKGX900', 'SP BRE', ['888500000001'], {headers: {'X-Forwarded-For': '10.0.0.9'}});
     igual(r.status, 401, 'pelo link, sem senha, não envia');
     r = await http(porta, '/api/entrar', {json: {senha: 'errada'}, headers: {'X-Forwarded-For': '10.0.0.9'}});
     igual(r.status, 401, 'senha errada');
@@ -361,76 +329,68 @@ async function testarApp() {
     for (const c of ['/scraper.js', '/config.json', '/rotas.json', '/dados/registro.log', '/../scraper.js', '/%2e%2e/scraper.js', '/package.json']) {
       igual((await http(porta, c)).status, 404, 'arquivo do servidor não é servido: ' + c);
     }
+    for (const c of ['/api/modelo?dia=' + hoje + '&n=1', '/api/resultado', '/api/operador']) igual((await http(porta, c)).status, 404, 'rota antiga da importação não existe mais: ' + c);
     r = await http(porta, '/');
-    ok(r.status === 200 && /<title>Rota Errada/.test(r.corpo) && /formEnvio/.test(r.corpo), 'página inicial com o envio');
+    ok(r.status === 200 && /<title>Rota Errada/.test(r.corpo) && /formEnvio/.test(r.corpo) && !/eRemessas/.test(r.corpo), 'página inicial com o envio (sem campo de remessas)');
     ok(/script-src 'self' https:\/\/cdn.jsdelivr.net/.test(r.headers.get('content-security-policy') || ''), 'CSP');
 
-    // ---------------------------------------------------------------- envio sem AuthToken: guardado, espera o AuthToken
+    // ---------------------------------------------------------------- envio 1 sem AuthToken: conferido na hora, só "quem bipou" espera
     const ids1 = lista('888500', 1, 60);
-    r = await conferir({viagem: ' dkgx900 ', rota: 'SP BRE', texto: ids1.join('\n')});
+    r = await enviar(' dkgx900 ', 'SP BRE', ids1);
     ok(r.status === 200 && r.corpo.ok && r.corpo.n === 1 && r.corpo.viagem === 'DKGX900', 'envio 1 recebido (ID em minúsculas e com espaço)');
-    igual(r.corpo.faltam, 60, 'o envio já diz quantas vão na planilha do JMS (a tela baixa a planilha na hora)');
-    igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [60, 60, 0], 'envio 1: 60 remessas novas');
-    let ev = await esperarEstado(porta, hoje, 1, ['importacao']);
-    igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando], ['importacao', 60, 60], 'envio 1 espera a importação do JMS (não precisa de AuthToken)');
+    igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas, r.corpo.semCodigo], [60, 60, 0, 1], 'envio 1: 60 remessas do arquivo (1 sem 3 Segmentos)');
+    let ev = await esperarEnvio(porta, hoje, 1);
+    const esp1 = contarSit(E.DKGX900, ids1);
+    igual([ev.envio.estado, ev.faltam, ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.fora_tabela, ev.envio.situacoes.sem_segmento],
+      ['pronto', 0, esp1.incorreta, esp1.correta, esp1.fora_tabela, esp1.sem_segmento], 'envio 1 conferido na hora, sem AuthToken: certas, erradas, fora da tabela e sem 3 Segmentos');
+    ok(ev.erradas.every(l => l.login === 'Não informado') && ev.envio.avisos.some(a => /^Quem bipou: sem acesso ao JMS/.test(a)), 'sem AuthToken: quem bipou fica "Não informado", com aviso');
 
-    // ---------------------------------------------------------------- AuthToken certo: o envio é conferido sozinho
+    // ---------------------------------------------------------------- AuthToken certo: quem bipou é procurado sozinho
     r = await http(porta, '/api/token', {json: {token: 'TOKEN-ERRADO-000'}});
     ok(r.corpo.ok === false && r.corpo.salvo && /recusou/.test(r.corpo.erro), 'AuthToken errado: salvo, mas o teste avisa');
     r = await http(porta, '/api/token', {json: {token: 'authToken: ' + falso.TOKEN_BOM}});
-    ok(r.corpo.ok === true, 'AuthToken certo aceito');
-    ok(jms.chamadas.pageBalance.length >= 1, 'o AuthToken é testado na Central de Downloads (a consulta da importação)');
-    const imp1 = await importar(1);
-    ev = imp1.envio;
-    igual(imp1.modelo.length, 60, 'planilha do envio 1 com as 60 remessas');
-    igual(ev.envio.estado, 'pronto', 'envio 1 conferido pela importação');
-    const esp1 = contarSit(E.DKGX900, ids1);
-    igual([ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.fora_tabela, ev.envio.situacoes.sem_segmento],
-      [esp1.incorreta, esp1.correta, esp1.fora_tabela, esp1.sem_segmento], 'envio 1: certas, erradas, fora da tabela e sem 3 Segmentos');
+    ok(r.corpo.ok === true && /Conferindo 1 envio/.test(r.corpo.msg), 'AuthToken certo aceito: o envio sem "quem bipou" é conferido de novo');
+    const fimEspera = Date.now() + 20000;
+    do { ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=1')).corpo; if (ev.envio.estado === 'pronto' && ev.erradas.some(l => l.login !== 'Não informado')) break; await esperar(150); } while (Date.now() < fimEspera);
     igual(ev.totalErradas, esp1.incorreta, 'lista das erradas do ID');
     const porLogin = {};
     ev.erradas.forEach(l => { porLogin[l.login] = (porLogin[l.login] || 0) + 1; });
     igual(porLogin, {'ANA SOUZA': 10, 'BRUNO LIMA': 9, 'Não informado': 1}, 'quem bipou (pelo bipe de carregamento do ID no JMS)');
     ok(ev.erradas.every(l => l.login === 'Não informado' || l.loginFonte === 'Bipe de carregamento (JMS)'), 'origem do nome: bipe do JMS');
-    ok(ev.envio.avisos.some(a => /1 remessa\(s\) errada\(s\) não estão no bipe/.test(a)), 'aviso: errada fora do bipe');
+    ok(ev.envio.avisos.some(a => /1 remessa\(s\) errada\(s\) não estão no bipe/.test(a)) && !ev.envio.avisos.some(a => /sem acesso ao JMS/.test(a)), 'aviso: errada fora do bipe (o de sem acesso saiu)');
     const bau = ev.erradas.find(l => l.remessa === R('888500', 1));
     igual([bau.destinoCorreto, bau.docaCorreta, bau.segmento, bau.turno, bau.horario.slice(11, 16)], ['DC BAU-SP', '22', 'BAU', 'T2', '15:59'], 'BAU no SP BRE (2º volume: bipe mais recente)');
     const gru = ev.erradas.find(l => l.remessa === R('888500', 3));
     igual([gru.destinoCorreto, gru.docaCorreta, gru.turno, gru.login], ['F S-PENHA 03-SP', '13', 'T1', 'BRUNO LIMA'], 'GRU,404-06 no SP BRE');
-    igual([jms.chamadas.gestaoTentativas || 0, jms.chamadas.gestaoRemessas], [0, 0], 'nenhuma busca remessa por remessa na Gestão de pedido (nem para testar o AuthToken)');
     igual(ev.erradas.length + ev.envio.situacoes.correta + ev.envio.situacoes.fora_tabela + ev.envio.situacoes.sem_segmento, 60, 'todas as 60 com situação');
 
-    // ---------------------------------------------------------------- envio 2: colunas do JMS com "Digitalizado por" (não busca o bipe)
-    const cab = 'Número de pedido JMS\tNúmero do lote\tPróxima parada\tDigitalizado por\tTempo de digitalização\n';
+    // ---------------------------------------------------------------- envio 2: secundária (quem bipou pelo "unloading")
     const ids2 = lista('888600', 1, 12);
-    r = await conferir({viagem: 'SRTR900', rota: 'F S-PENHA 03-SP', texto: cab + ids2.map(w => w + '\tBR77\tF S-PENHA 03-SP\tDIEGO\t29/11/2026 23:10').join('\n')});
-    ok(r.corpo.ok && r.corpo.n === 2 && r.corpo.colunas.indexOf('login') >= 0, 'envio 2 com as colunas do JMS');
-    ev = (await importar(2)).envio;
+    r = await enviar('SRTR900', 'F S-PENHA 03-SP', ids2);
+    ok(r.corpo.ok && r.corpo.n === 2, 'envio 2 (secundária)');
+    ev = await esperarEnvio(porta, hoje, 2);
     igual([ev.envio.incorretas, ev.envio.situacoes.correta], [6, 6], 'envio 2: 6 erradas e 6 certas');
-    ok(ev.erradas.every(l => l.login === 'DIEGO' && l.loginFonte === 'Lista enviada' && l.turno === 'T3'), 'quem bipou e turno pela lista enviada');
-    igual(jms.chamadas.bipes.SRTR900 || 0, 0, 'com "Digitalizado por" na lista, não vai ao bipe do JMS');
+    ok(ev.erradas.every(l => l.login === 'DIEGO' && l.loginFonte === 'Bipe de carregamento (JMS)' && l.turno === 'T3'), 'quem bipou e turno pelo bipe da secundária');
     igual(ev.erradas.find(l => l.remessa === R('888600', 2)).destinoCorreto, 'DC TBT-SP', 'SP,402-01 → DC TBT-SP');
 
     // ---------------------------------------------------------------- envio 3: mesmo ID, remessas repetidas + novas
     const ids3 = lista('888500', 55, 70);
     const paginasAntes = jms.chamadas.paginas.DKGX900;
-    r = await conferir({viagem: 'DKGX900', rota: 'SP BRE', texto: ids3.join(',')});
+    r = await enviar('DKGX900', 'SP BRE', ids3);
     igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas], [16, 10, 6], 'envio 3: 10 novas, 6 já enviadas');
     ok(r.corpo.avisos.some(a => /6 remessa\(s\) já tinham sido enviadas/.test(a)), 'aviso das já enviadas');
-    const imp3 = await importar(3);
-    ev = imp3.envio;
-    igual(imp3.modelo.slice().sort(), lista('888500', 61, 70), 'a planilha do envio 3 leva só as 10 novas');
+    ev = await esperarEnvio(porta, hoje, 3);
     igual([ev.envio.remessas, ev.envio.incorretas], [10, 1], 'envio 3: conta só as novas (1 errada: MG)');
     igual([ev.viagem.remessas, ev.viagem.incorretas, ev.viagem.envios], [70, 21, 2], 'o ID até agora: 70 remessas, 21 erradas, 2 envios');
     ok((jms.chamadas.paginas.DKGX900 || 0) > paginasAntes, 'a errada nova não estava no bipe guardado: busca o bipe de novo');
     igual(ev.erradas.find(l => l.remessa === R('888500', 65)).login, 'ANA SOUZA', 'quem bipou a errada nova');
 
     // ---------------------------------------------------------------- envio 4 e 5: rota trocada no mesmo ID (e ID que o JMS não tem)
-    r = await conferir({viagem: 'DKGX777', rota: 'SP BRE', texto: R('888500', 1) + '\n' + R('888500', 2)});
+    r = await enviar('DKGX777', 'SP BRE', [R('888500', 1), R('888500', 2)]);
     ev = await esperarEnvio(porta, hoje, 4);
-    igual([ev.envio.estado, ev.envio.incorretas], ['pronto', 1], 'envio 4: remessas que já têm o 3 Segmentos no dia não precisam de importação (BAU no SP BRE)');
+    igual([ev.envio.estado, ev.envio.incorretas], ['pronto', 1], 'envio 4: BAU no SP BRE');
     ok(ev.envio.avisos.some(a => /Quem bipou: o JMS não achou o ID DKGX777/.test(a)), 'ID que o JMS não tem: aviso, e "Não informado"');
-    r = await conferir({viagem: 'DKGX777', rota: 'DC BAU-SP', texto: R('888500', 1)});
+    r = await enviar('DKGX777', 'DC BAU-SP', [R('888500', 1)]);
     ok(r.corpo.avisos.some(a => /estava com a rota SP BRE: agora todas as remessas dele são conferidas com DC BAU-SP/.test(a)), 'rota trocada: aviso');
     ev = await esperarEnvio(porta, hoje, 5);
     igual([ev.viagem.rota, ev.viagem.incorretas], ['DC BAU-SP', 1], 'rota trocada: o ID todo é conferido de novo (agora o VCP está errado)');
@@ -455,7 +415,6 @@ async function testarApp() {
     igual(q.tabela.total, 70, 'filtro ID (minúsculas)');
     q = (await http(porta, '/api/painel?linha=secundaria')).corpo;
     igual(q.kpis.incorretas, 7, 'filtro linha secundária (SRTR900 e o DKGX777, que agora é DC BAU-SP, da tabela secundária)');
-    // (a errada sem bipe tem o turno pela hora do envio: o teste olha só as da ANA, que têm o horário do bipe)
     q = (await http(porta, '/api/painel?turno=T2&viagem=DKGX900&login=' + encodeURIComponent('ANA SOUZA'))).corpo;
     igual(q.kpis.incorretas, 11, 'filtro turno T2');
     q = (await http(porta, '/api/painel?turno=T1&viagem=DKGX900&login=' + encodeURIComponent('ANA SOUZA'))).corpo;
@@ -472,13 +431,13 @@ async function testarApp() {
     ok(bruto[0] === 0xEF && bruto[1] === 0xBB && bruto[2] === 0xBF && /^Dia do envio;Envio nº;/.test(bruto.slice(3).toString('utf8')), 'planilha com BOM e cabeçalho');
     ok(/Digitalizado por \(quem bipou\)/.test(bruto.toString('utf8')), 'planilha com quem bipou');
 
-    // ---------------------------------------------------------------- planilha .xlsx enviada
-    const xlsx = planilha([['Número de pedido JMS', 'Digitalizado por'], [R('888700', 1), 'ELIS'], [R('888700', 2), 'ELIS']]);
-    r = await conferir({viagem: 'DKGX300', rota: 'SP BRE', arquivo: xlsx.toString('base64'), nomeArquivo: 'remessas.xlsx'});
-    ok(r.corpo.ok && r.corpo.lidas === 2, 'envio por planilha .xlsx');
-    ev = (await importar(6)).envio;
-    ok(ev.envio.incorretas === 2 && ev.erradas.every(l => l.login === 'ELIS' && l.destinoCorreto === 'RJ SJM'), 'planilha: RJ no SP BRE, quem bipou da planilha');
-    igual(ev.envio.arquivo, 'remessas.xlsx', 'nome da planilha guardado');
+    // ---------------------------------------------------------------- envio 6: arquivo em CSV, com o nome guardado
+    r = await conferir({viagem: 'DKGX300', rota: 'SP BRE', nomeArquivo: 'export.csv',
+      arquivo: Buffer.from('Número de pedido JMS;3 Segmentos\n' + R('888700', 1) + ';RJ,123-00,001\n' + R('888700', 2) + ';RJ,123-00,001\n').toString('base64')});
+    ok(r.corpo.ok && r.corpo.lidas === 2, 'envio pelo arquivo do JMS em CSV');
+    ev = await esperarEnvio(porta, hoje, 6);
+    ok(ev.envio.incorretas === 2 && ev.erradas.every(l => l.destinoCorreto === 'RJ SJM'), 'RJ no SP BRE');
+    igual(ev.envio.arquivo, 'export.csv', 'nome do arquivo guardado');
 
     // ---------------------------------------------------------------- apagar envio
     r = await http(porta, '/api/envio?dia=' + hoje + '&n=3', {method: 'DELETE'});
@@ -492,7 +451,7 @@ async function testarApp() {
     const arquivoDia = path.join(tmp, 'dados', 'envios-' + hoje + '.json');
     ok(fs.existsSync(arquivoDia), 'envios gravados no disco');
     const gravado = fs.readFileSync(arquivoDia, 'utf8');
-    ok(!/SIGILOSO|99999888/.test(gravado), 'nome e telefone do cliente não são gravados');
+    ok(!/SIGILOSO|99999888/.test(gravado), 'nome e telefone do cliente (colunas do arquivo do JMS) não são gravados');
     ok(!/TOKEN-OK/.test(gravado) && !/TOKEN-OK/.test(fs.readFileSync(path.join(tmp, 'dados', 'registro.log'), 'utf8')), 'AuthToken fora dos dados e do registro');
 
     // ---------------------------------------------------------------- reinicia: tudo continua
@@ -500,14 +459,14 @@ async function testarApp() {
     filho = await subir(env, porta);
     p = (await http(porta, '/api/painel?situacao=todas')).corpo;
     igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios], [60 + 12 + 2 + 2, 20 + 6 + 1 + 2, 5], 'depois de reiniciar, os números continuam');
-    r = await conferir({viagem: 'DKGX301', rota: 'SP BRE', texto: R('888700', 3)});
+    r = await enviar('DKGX301', 'SP BRE', [R('888700', 3)]);
     igual(r.corpo.n, 7, 'o número dos envios continua depois de reiniciar');
-    await importar(7);
+    await esperarEnvio(porta, hoje, 7);
 
     // ---------------------------------------------------------------- JMS bloqueou (página em vez de dados)
     jms.estado.modo = 'html';
-    r = await conferir({viagem: 'DKGX302', rota: 'SP BRE', texto: R('888700', 4)});
-    ev = (await importar(8)).envio;
+    r = await enviar('DKGX302', 'SP BRE', [R('888700', 4)]);
+    ev = await esperarEnvio(porta, hoje, 8);
     ok(ev.envio.estado === 'pronto' && ev.envio.avisos.some(a => /Quem bipou: .*página em vez de dados/.test(a) && /Acesso negado/.test(a)),
       'JMS bloqueado: o envio é conferido e só "quem bipou" avisa (com o título da página)');
     ok(ev.estado.pausaAte > Date.now() + 14 * 60000, 'bloqueio: pausa de 15 min');
@@ -521,10 +480,10 @@ async function testarApp() {
     jms.estado.modo = 'normal';
     fs.writeFileSync(path.join(tmp, 'dados', 'authtoken.json'), JSON.stringify({authToken: 'VENCIDO-123456'}));
     filho = await subir(env, porta);
-    r = await conferir({viagem: 'DKGX303', rota: 'SP BRE', texto: R('888700', 5)});
-    ev = (await importar(r.corpo.n)).envio;
+    r = await enviar('DKGX303', 'SP BRE', [R('888700', 5)]);
+    ev = await esperarEnvio(porta, hoje, r.corpo.n);
     ok(ev.envio.estado === 'pronto' && ev.envio.avisos.some(a => /Quem bipou: .*AuthToken novo/.test(a)) && ev.estado.auth,
-      'AuthToken vencido: conferido pela importação; só "quem bipou" avisa');
+      'AuthToken vencido: conferido pelo arquivo; só "quem bipou" avisa');
     await parar(filho);
     fs.writeFileSync(arquivoDia, '{"formato":2, quebrado');
     filho = await subir(env, porta);
@@ -532,106 +491,41 @@ async function testarApp() {
     igual(p.kpis.remessas, 0, 'arquivo corrompido: o dia fica vazio (sem derrubar o painel)');
     ok(fs.readdirSync(path.join(tmp, 'dados')).some(f => /com-erro/.test(f)), 'arquivo corrompido separado');
 
-    // ---------------------------------------------------------------- importação do JMS (o AuthToken está vencido: não precisa dele)
-    const tentativas = () => jms.chamadas.gestaoTentativas || 0, t0 = tentativas();
-    const ids9 = lista('888700', 6, 15);
-    r = await conferir({viagem: 'DKGX950', rota: 'SP BRE', texto: ids9.join('\n')});
-    ok(r.corpo.ok && r.corpo.modo === 'importacao', 'envio pela importação');
-    const nImp = r.corpo.n;
-    ev = await esperarEstado(porta, hoje, nImp, ['importacao']);
-    igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando], ['importacao', 10, 10], 'esperando o resultado do JMS (10 remessas)');
-    const bruto2 = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nImp)).arrayBuffer());
-    igual(app.lerXlsx(bruto2)[0].linhas, [app.CABECALHOS_MODELO].concat(ids9.map(w => [w])), 'planilha para o JMS com as 10 remessas do envio');
-    igual((await http(porta, '/api/modelo?dia=' + hoje + '&n=99999')).status, 404, 'planilha de envio que não existe');
-    const resultadoArq = (linhas, cab) => planilha([cab || ['Número de pedido JMS', '3 Segmentos', 'Horário da última operação', 'Base de entrega']].concat(linhas)).toString('base64');
-    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq([['888999999999', 'SP,1,1', '', '']])}});
-    ok(r.status === 400 && /Nenhuma das 10 remessas/.test(r.corpo.erro), 'resultado de outro envio: recusado');
-    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq([[R('888700', 6), 'X']], ['Número de pedido JMS', 'Base de entrega'])}});
-    ok(r.status === 400 && /3 Segmentos/.test(r.corpo.erro), 'resultado sem a coluna 3 Segmentos: recusado com o motivo');
-    const linhasRes = [[R('888700', 6), 'SP,397-00,1', '2026-11-29 07:00:00', 'F A'], [R('888700', 7), 'BAU,412-02,015', '', ''], [R('888700', 8), '', '', '']]
-      .concat(lista('888700', 10, 15).map(w => [w, 'VCP,362-28,203', '', '']));
-    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq(linhasRes), nomeArquivo: 'resultado.xlsx'}});
-    ok(r.corpo.ok && r.corpo.achadas === 9 && r.corpo.naoVieram === 1, 'resultado do JMS lido (9 achadas, 1 não veio)');
-    ev = await esperarEnvio(porta, hoje, nImp);
-    igual([ev.envio.estado, ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.sem_segmento], ['pronto', 1, 7, 2], 'conferido pelo resultado da importação');
-    igual(ev.erradas.map(l => [l.remessa, l.destinoCorreto]), [[R('888700', 7), 'DC BAU-SP']], 'a errada da importação');
-    ok(ev.envio.avisos.some(a => /Quem bipou: .*AuthToken novo/.test(a)), 'AuthToken vencido: só "quem bipou" fica de fora, com aviso (o envio não para)');
-    ok(ev.envio.avisos.some(a => /1 remessa\(s\) deste envio não vieram/.test(a)) && ev.envio.resultado.arquivo === 'resultado.xlsx', 'aviso da que não veio e nome do arquivo');
-    igual(tentativas(), t0, 'pela importação, nenhuma consulta de 1.000 em 1.000 à Gestão de pedido');
+    // ---------------------------------------------------------------- arquivo com remessa sem 3 Segmentos, linha repetida e o horário da operação
+    const linhas9 = [[R('888700', 6), 'SP,397-00,1', '2026-11-29 07:00:00', 'F A'], [R('888700', 7), 'BAU,412-02,015'], [R('888700', 8), ''], [R('888700', 6), 'SP,397-00,1']]
+      .concat(lista('888700', 10, 15).map(w => [w, 'VCP,362-28,203']));
+    r = await conferir({viagem: 'DKGX950', rota: 'SP BRE', arquivo: arquivoDe(linhas9), nomeArquivo: 'resultado.xlsx'});
+    igual([r.corpo.ok, r.corpo.lidas, r.corpo.semCodigo, r.corpo.repetidas], [true, 9, 1, 1], 'arquivo lido: 9 remessas, 1 sem 3 Segmentos, 1 linha repetida');
+    ev = await esperarEnvio(porta, hoje, r.corpo.n);
+    igual([ev.envio.estado, ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.sem_segmento], ['pronto', 1, 7, 1], 'conferido pelo arquivo do JMS');
+    igual(ev.erradas.map(l => [l.remessa, l.destinoCorreto]), [[R('888700', 7), 'DC BAU-SP']], 'a errada do arquivo');
+    ok(ev.envio.avisos.some(a => /1 remessa\(s\) vieram sem o 3 Segmentos/.test(a)) && ev.envio.resultado.arquivo === 'resultado.xlsx', 'aviso da sem 3 Segmentos e nome do arquivo');
+    igual([jms.chamadas.gestaoTentativas || 0, jms.chamadas.gestaoRemessas, jms.chamadas.pageBalance.length], [0, 0, 0],
+      'nenhuma busca remessa por remessa na Gestão de pedido e nada de Central de Downloads (nem para testar o AuthToken)');
 
-    // ---------------------------------------------------------------- Central de Downloads: o app acha o resultado sozinho
-    await parar(filho);
-    fs.writeFileSync(path.join(tmp, 'dados', 'authtoken.json'), JSON.stringify({authToken: falso.TOKEN_BOM}));
-    filho = await subir(Object.assign({}, env, {RRE_CENTRAL_SEGUNDOS: '1'}), porta);
+    // ---------------------------------------------------------------- envio de versão antiga, parado em "Esperando a importação"
     const ids10 = lista('888700', 18, 25);
-    r = await conferir({viagem: 'DKGX960', rota: 'SP BRE', texto: ids10.join('\n')});
-    const nC = r.corpo.n;
-    await esperarEstado(porta, hoje, nC, ['importacao']);
-    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC, {method: 'POST', json: {acao: 'central'}});
-    ok(!r.corpo.ok && /veio vazia.*código do seu usuário/.test(r.corpo.erro), 'Central de Downloads vazia e sem o código do usuário: pede o código');
-    igual(jms.chamadas.pageBalance.slice(-1)[0], '', 'sem o código do usuário: pede sem operatorCode');
-    r = await http(porta, '/api/operador', {json: {codigo: ' 0201teste '}});
-    ok(r.corpo.ok, 'código do usuário do JMS salvo');
-    igual((await http(porta, '/api/operador', {json: {codigo: '<x>'}})).status, 400, 'código inválido recusado');
-    igual((await http(porta, '/api/config')).corpo.codigoOperador, '0201TESTE', 'código em Configurações');
-    await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nC); // baixar a planilha marca a hora
-    jms.estado.exportacoes = [{id: 'X1', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 0, createTime: hoje + ' 23:59:00', fileUrl: '', jobName: 'EXP_ESTA'}];
-    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC, {method: 'POST', json: {acao: 'central'}});
-    ok(!r.corpo.ok && /ainda está gerando 1 arquivo/.test(r.corpo.erro), 'arquivo ainda sendo gerado: espera');
-    igual(jms.chamadas.pageBalance.slice(-1)[0], '0201TESTE', 'pede com o código do usuário (operatorCode)');
-    const resArq = linhas => planilha([['运单号Número de pedido JMS', '三段码3 Segmentos']].concat(linhas));
-    jms.estado.blobs.set('pasta/outra.xlsx', resArq([['888999999998', 'SP,1,1']]));
-    jms.estado.blobs.set('pasta/esta.xlsx', resArq(ids10.map((w, k) => [w, k === 0 ? 'BAU,412-02,015' : 'SP,397-00,1'])));
-    jms.estado.exportacoes = [
-      {id: 'X2', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 1, createTime: hoje + ' 23:59:30', fileUrl: 'pasta/outra.xlsx', jobName: 'EXP_OUTRA'},
-      {id: 'X1', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 1, createTime: hoje + ' 23:59:00', fileUrl: 'pasta/esta.xlsx', jobName: 'EXP_ESTA'},
-      {id: 'X3', modelType: 'OUTRO_EXPORT', statusType: 1, createTime: hoje + ' 23:59:40', fileUrl: 'pasta/outra.xlsx', jobName: 'OUTRO'}];
-    ev = await esperarEstado(porta, hoje, nC, ['pronto'], 15000);
-    igual([ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.resultado.arquivo], [1, 7, 'EXP_ESTA'],
-      'achou sozinho, na Central de Downloads, o arquivo deste envio (e pulou o de outra importação)');
-    ok(/Resultado achado na Central de Downloads/.test(ev.envio.central.msg), 'mensagem da Central de Downloads no envio');
-    ok(jms.chamadas.blob >= 2 && jms.chamadas.blobComToken === 0, 'baixa pelo link assinado, sem mandar o AuthToken para o armazenamento');
-
-    // ---------------------------------------------------------------- envio da versão antiga com "não encontradas" da consulta automática
+    r = await conferir({viagem: 'DKGX960', rota: 'SP BRE', arquivo: arquivoDe(ids10.map(w => [w, 'SP,397-00,1']))});
+    const nL = r.corpo.n;
+    await esperarEnvio(porta, hoje, nL);
+    await esperar(5600);
     await parar(filho);
     const arqDia = path.join(tmp, 'dados', 'envios-' + hoje + '.json');
     const salvo = JSON.parse(fs.readFileSync(arqDia, 'utf8'));
-    salvo.seg[ids10[1]] = ['', '', '', Date.now(), 'nf', 1];
-    salvo.seg[ids10[2]] = ['', '', '', Date.now(), 'nf', 1];
+    salvo.seg[ids10[1]] = ['', '', '', Date.now(), 'nf', 1]; // "não encontrada" da consulta automática antiga
+    delete salvo.seg[ids10[2]]; // nunca teve o 3 Segmentos
+    salvo.envios.find(x => x.n === nL).estado = 'importacao';
     fs.writeFileSync(arqDia, JSON.stringify(salvo));
     filho = await subir(env, porta);
-    ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC)).corpo;
-    igual([ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.situacoes.sem_segmento || 0], [2, 2, 0],
-      '"não encontrada" da consulta automática antiga volta a faltar (esperando a importação)');
-    igual(ev.envio.estado, 'importacao', 'envio antigo "Conferido" com remessas faltando volta a "Esperando a importação"');
-    const bruto3 = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nC)).arrayBuffer());
-    igual(app.lerXlsx(bruto3)[0].linhas.slice(1).map(l => l[0]).sort(), [ids10[1], ids10[2]].sort(), 'a planilha leva só as 2 que faltam');
-    // o arquivo da importação foi gerado ANTES (meia hora atrás) e o código do usuário não está salvo: o app acha e aprende o código
-    await http(porta, '/api/operador', {json: {codigo: ''}});
-    const horaSp = ms => new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit',
-      minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).format(ms);
-    jms.estado.blobs.set('pasta/legado-0201AUTO.xlsx', planilha([['运单号Número de pedido JMS', '三段码3 Segmentos'], [ids10[1], 'SP,397-00,1'], [ids10[2], 'MG,555-01,010']]));
-    jms.estado.exportacoes = [{id: 'L1', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 1, createTime: horaSp(Date.now() - 30 * 60000),
-      fileUrl: 'pasta/legado-0201AUTO.xlsx', jobName: 'EXP_LEGADO'}];
-    await parar(filho);
-    filho = await subir(Object.assign({}, env, {RRE_CENTRAL_SEGUNDOS: '1'}), porta);
-    ev = await esperarEstado(porta, hoje, nC, ['pronto'], 15000);
-    igual([ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.resultado.arquivo], [0, 0, 'EXP_LEGADO'], 'achou sozinho o arquivo de antes, na Central de Downloads');
-    igual((await http(porta, '/api/config')).corpo.codigoOperador, '0201AUTO', 'aprendeu o código do usuário pelo nome do arquivo');
-
-    // ---------------------------------------------------------------- um arquivo com remessas de dois envios: os dois são conferidos
-    r = await conferir({viagem: 'DKGX980', rota: 'SP BRE', texto: [R('888700', 40), R('888700', 41)].join('\n')});
-    const nA = r.corpo.n;
-    r = await conferir({viagem: 'DKGX981', rota: 'DC BAU-SP', texto: [R('888700', 42), R('888700', 43)].join('\n')});
-    const nB = r.corpo.n;
-    await esperarEstado(porta, hoje, nA, ['importacao']);
-    await esperarEstado(porta, hoje, nB, ['importacao']);
-    r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nA, nomeArquivo: 'dois.xlsx', arquivo: planilha([['Número de pedido JMS', '3 Segmentos'],
-      [R('888700', 40), 'BAU,412-02,015'], [R('888700', 41), 'SP,397-00,1'], [R('888700', 42), 'BAU,412-02,015'], [R('888700', 43), 'SP,397-00,1']]).toString('base64')}});
-    ok(r.corpo.ok, 'resultado com remessas dos dois envios');
-    const evA = await esperarEnvio(porta, hoje, nA), evB = await esperarEnvio(porta, hoje, nB);
-    igual([evA.envio.estado, evA.envio.incorretas, evB.envio.estado, evB.envio.incorretas], ['pronto', 1, 'pronto', 1],
-      'os dois envios conferidos (BAU errada no SP BRE; SP errada no DC BAU-SP)');
+    ev = await esperarEnvio(porta, hoje, nL);
+    igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando || 0], ['pronto', 2, 2], 'envio antigo "Esperando a importação": não fica travado, vira "Conferido"');
+    ok(ev.envio.avisos.some(a => /^Sem o arquivo do JMS: 2 remessa\(s\)/.test(a)), 'aviso das 2 que ficaram sem o arquivo do JMS');
+    r = await conferir({viagem: 'DKGX960', rota: 'SP BRE', arquivo: arquivoDe([[ids10[1], 'SP,397-00,1'], [ids10[2], 'MG,555-01,010']])});
+    igual([r.corpo.ok, r.corpo.novas, r.corpo.jaConferidas], [true, 0, 2], 'o arquivo do JMS com as 2 que faltavam, no mesmo ID');
+    const fimL = Date.now() + 15000;
+    do { ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nL)).corpo; if (ev.envio.estado === 'pronto' && !ev.faltam) break; await esperar(150); } while (Date.now() < fimL);
+    igual([ev.faltam, ev.envio.situacoes.aguardando || 0, ev.envio.incorretas], [0, 0, 1], 'o envio antigo é completado (a MG errada aparece)');
+    ok(!ev.envio.avisos.some(a => /^Sem o arquivo do JMS/.test(a)), 'o aviso de "sem o arquivo do JMS" sai');
   } catch (e) {
     if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
     throw e;
@@ -647,7 +541,7 @@ async function testarApp() {
   testarRegras();
   console.log('Regras: ok (' + verificacoes + ' verificações)');
   testarLeitura();
-  console.log('Leitura das remessas: ok (' + verificacoes + ' verificações)');
+  console.log('Leitura do arquivo do JMS: ok (' + verificacoes + ' verificações)');
   await testarApp();
   console.log('TUDO CERTO: ' + verificacoes + ' verificações em ' + Math.round((Date.now() - t0) / 1000) + ' s.');
 })().catch(e => { console.error('FALHOU:', e && e.stack || e); process.exit(1); });

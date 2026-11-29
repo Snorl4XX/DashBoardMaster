@@ -1,7 +1,8 @@
 'use strict';
 /**
  * JMS de mentira para o teste: as mesmas rotas e respostas do gw.jtjms-br.com (PDFs de 26/10 a 13/11).
- * - Gestão de pedido JMS de remessa: 3 Segmentos de cada remessa (no máximo 100 por resposta, como a tela).
+ * - 3 Segmentos de cada remessa: o que o arquivo da Central de Downloads traria (o teste monta o arquivo com eles).
+ * - Gestão de pedido (shippingWaybillList) e Central de Downloads (pageBalance): só contam as chamadas (o app não usa mais).
  * - Info de carga e descarga + Digitalização de carregamento: quem bipou cada remessa no SP GRU (Digitalizado por).
  * A situação esperada de cada remessa vem escrita à mão, a partir das tabelas do SC (troncal 23/11, secundária 16/11).
  */
@@ -17,7 +18,7 @@ const R = (prefixo, i) => prefixo + String(i).padStart(6, '0');
  *   i = 60: a Gestão não devolve (sem 3 Segmentos). 61…70: SP,397-00 certa, menos 65: MG errada (MG CGE).
  *   Quem bipou (bipe do SP GRU): BAU → ANA SOUZA (15h, T2); GRU,404-06 → BRUNO LIMA (08h, T1); as outras → CARLA DIAS (10h, T1);
  *   a 57 não está no bipe; a 65 → ANA SOUZA.
- * ID SRTR900 (rota F S-PENHA 03-SP, secundária): 12 remessas 888600000001…012, enviadas com as colunas do JMS (Digitalizado por).
+ * ID SRTR900 (rota F S-PENHA 03-SP, secundária): 12 remessas 888600000001…012, bipadas por DIEGO às 23:10 (T3), só no "unloading".
  *   i%4: 0 GRU,404-06 certa · 1 GRU,404-05 errada (F S-PENHA-SP) · 2 SP,402-01 errada (DC TBT-SP) · 3 GRU,404-06 certa
  */
 function base() {
@@ -54,7 +55,7 @@ function bipes(dia) {
     if (i === 65) { login = 'ANA SOUZA'; h = 16; }
     out.DKGX900.push({billCode: R('888500', i), scanUser: login, scanTime: dia + ' ' + z(h) + ':' + z(i % 60) + ':00.0', packageCode: 'BR1050000' + z(i % 7)});
   }
-  for (let i = 1; i <= 12; i++) out.SRTR900.push({billCode: R('888600', i), scanUser: 'NAO-DEVE-SER-USADO', scanTime: dia + ' 12:00:00.0', packageCode: 'BR0'});
+  for (let i = 1; i <= 12; i++) out.SRTR900.push({billCode: R('888600', i), scanUser: 'DIEGO', scanTime: dia + ' 23:10:00.0', packageCode: 'BR77'});
   return out;
 }
 

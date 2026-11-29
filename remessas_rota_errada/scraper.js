@@ -5,27 +5,24 @@
  * ==========================================================================================================
  * Roda no computador (Node.js 22.13 ou mais novo, sem instalar nada). Abre em http://localhost:3900.
  *
- * Cada ENVIO (lote de remessas):
- *   1. A pessoa digita o ID de viagem, escolhe a rota desse ID (tabela de rotas do SC, rotas.json) e cola as remessas
- *      (uma por linha, separadas por vírgula, ou as colunas copiadas do JMS com o cabeçalho) ou envia a planilha
- *      (.xlsx, .csv, .txt). Com as colunas "Digitalizado por" e "Tempo de digitalização", já fica quem bipou e o turno.
- *   2. O "3 Segmentos" vem da importação da Gestão de pedido JMS de remessa (Consultas por importação, até 50.000): o app
- *      gera a planilha modelo com as remessas, a pessoa faz o upload e a Confirmação de importação no JMS, e o app pega o
- *      resultado na Central de Downloads (ou recebe o arquivo). Remessa que já tem o 3 Segmentos não vai de novo.
- *      É a única busca do 3 Segmentos: o app nunca pesquisa remessa por remessa no JMS.
+ * Cada ENVIO:
+ *   1. No JMS, a pessoa faz a "Consultas por importação" (Gestão de pedido JMS de remessa: modelo com as remessas do caminhão ›
+ *      Fazer upload de arquivo › Confirmação de importação) e baixa na Central de Downloads o arquivo gerado (寄件运单导入查询导出…).
+ *   2. No app: ID de viagem + rota desse ID (tabela de rotas do SC, rotas.json) + esse arquivo. O app lê as remessas e o
+ *      "3 Segmentos" de cada uma e confere na hora. Não pesquisa nada remessa por remessa no JMS.
  *      Só o 3 Segmentos, o horário da última operação e a base de entrega são guardados (nada de nome ou CPF).
  *   3. Confere na tabela de rotas do SC:
  *        1º segmento GRU, SP, SBN ou MOO → 1º e 2º segmento juntos (GRU,404-06 → F S-PENHA 03-SP);
  *        os outros → só o 1º (BAU,412-02,015 → BAU → DC BAU-SP);
  *        a rota que cita o 2º segmento vence a geral (SP,402-01 → DC TBT-SP; SP,397-00 → SP BRE).
  *      A rota da tabela não é a do ID → ROTA ERRADA, com o destino correto e a doca.
- *   4. Quem bipou: a coluna "Digitalizado por" da lista enviada; sem ela, o app procura as remessas erradas no
- *      "Bipe de carregamento" do SP GRU desse ID no JMS (Info de carga e descarga › Digitalização de carregamento).
+ *   4. Quem bipou: o app procura as remessas erradas no "Bipe de carregamento" do SP GRU desse ID no JMS
+ *      (Info de carga e descarga › Digitalização de carregamento), pelo ID de viagem.
  *   Tudo fica guardado (um arquivo por dia em dados/): histórico, filtros, gráficos (quem fez mais erros, turnos, rotas,
  *   segmentos, IDs, destino correto), tabela e planilha.
  *
- * Erros: AuthToken vencido ou JMS fora → só "quem bipou" e a busca na Central de Downloads ficam de fora, com aviso (o arquivo
- * do resultado pode ser enviado à mão). Nenhuma falha derruba o painel.
+ * Erros: AuthToken vencido ou JMS fora → só "quem bipou" fica de fora, com aviso. Arquivo errado (ex.: o modelo, sem o
+ * 3 Segmentos) → a tela diz qual arquivo anexar. Nenhuma falha derruba o painel.
  *
  * Arquivos: config.json (criado na 1ª vez), rotas.json (tabela de rotas), dados/ (envios, registro, AuthToken).
  * Teste: node test/teste.js
@@ -53,8 +50,8 @@ const ARQ_ROTAS = path.resolve(process.env.RRE_ROTAS || path.join(PASTA, 'rotas.
 const JMS_URL = String(process.env.RRE_JMS_URL || 'https://gw.jtjms-br.com').replace(/\/+$/, '');
 
 // ===================================================================================================== configuração
-/** "Consultas por importação" da Gestão de pedido: até 50.000 remessas por planilha (e 10 MB). */
-const LIMITE_IMPORTACAO = 50000;
+/** Remessas por envio: o limite da "Consultas por importação" do JMS (50.000 por arquivo). */
+const LIMITE_ENVIO = 50000;
 const PADRAO = {
   versaoConfig: 3,
   porta: 3900,                 // livre: DashMaster 3000, Sorter 3100/3500, Pesquisa 3200, Expedição 3300, Lotes 3400, Monitor 3600, Pátio 3700, Rota Certa 3800
@@ -98,7 +95,7 @@ function lerConfig() {
         lido.maxDiasPeriodo = Math.max(Number(lido.maxDiasPeriodo) || 0, PADRAO.maxDiasPeriodo);
       }
       // Versão 3: no máximo 50.000 remessas por envio (o limite da importação do JMS).
-      if (!(Number(lido.maxRemessasPorEnvio) <= LIMITE_IMPORTACAO)) lido.maxRemessasPorEnvio = LIMITE_IMPORTACAO;
+      if (!(Number(lido.maxRemessasPorEnvio) <= LIMITE_ENVIO)) lido.maxRemessasPorEnvio = LIMITE_ENVIO;
       lido.versaoConfig = PADRAO.versaoConfig;
       const novo = Object.assign({}, PADRAO, lido);
       try { fs.writeFileSync(ARQ_CONFIG, JSON.stringify(novo, null, 2) + '\n'); } catch (e) { AVISOS_CONFIG.push('Não consegui atualizar o config.json: ' + e.message); }
@@ -309,7 +306,7 @@ function rotaPorNome(R, nome) {
  *   st: correta | incorreta | fora_tabela | sem_segmento | aguardando | sem_rota
  */
 function conferir(R, caminhao, seg) {
-  if (!seg || seg.f === 'nf') return {st: 'aguardando', s1: '', s2: '', sk: '', corretas: [], det: 'Esperando o resultado da importação do JMS'};
+  if (!seg || seg.f === 'nf') return {st: 'aguardando', s1: '', s2: '', sk: '', corretas: [], det: 'Falta o arquivo do JMS com esta remessa (envio de uma versão antiga)'};
   if (seg.f === 'nfi') return {st: 'sem_segmento', s1: '', s2: '', sk: '', corretas: [], det: 'Não veio no resultado da importação do JMS'};
   const cod = lerCodigo(seg.c);
   if (!cod) return {st: 'sem_segmento', s1: '', s2: '', sk: '', corretas: [], det: 'O JMS não tem o 3 Segmentos'};
@@ -324,7 +321,6 @@ function conferir(R, caminhao, seg) {
 /** Número de pedido JMS: até 4 letras + 8 a 20 algarismos (+ "-001" do volume). */
 const REMESSA_RE = /^[A-Z]{0,4}\d{8,20}(?:-\d{1,4})?$/;
 /** "8,88003E+14": o Excel cortou o número (a remessa se perdeu). */
-const CIENTIFICA_RE = /^\d[.,]\d+E\+?\d+$/i;
 function celula(v) {
   if (v === null || v === undefined) return '';
   if (typeof v === 'number') return Number.isInteger(v) && Math.abs(v) < 1e21 ? v.toFixed(0) : String(v);
@@ -344,94 +340,6 @@ function horarioNorm(v) {
   m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
   if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') + ' ' + m[4].padStart(2, '0') + ':' + m[5] + ':' + (m[6] || '00');
   return '';
-}
-/** Colunas reconhecidas pelo cabeçalho (sem acento, maiúsculas). A ordem importa: "Tempo de digitalização" antes de "Digitalizado por". */
-const CAMPOS = [
-  ['horario', /TEMPO DE DIGITALIZ|HORA DO BIPE|DATA DE DIGITALIZ|SCAN ?TIME|扫描时间/],
-  ['login', /DIGITALIZADO POR|LOGIN|OPERADOR|SCAN ?USER|扫描人/],
-  ['saca', /NUMERO DO LOTE|LOTE|SACA|PACKAGE ?CODE|包号/],
-  ['destino', /UNIDADE DE DESTINO|BASE (DE )?DESTINO|DEST ?SITE|目的网点/],
-  ['proxima', /PROXIMA PARADA|NEXT ?STATION|下一站/],
-  ['viagem', /ID DE VIAGEM|NUMERO DA TAREFA|NUMERO DO ID|VIAGEM|SHIPMENT|车次/],
-  ['remessa', /PEDIDO|REMESSA|WAYBILL|BILL ?CODE|运单|AWB|RASTREIO/]
-];
-/** Linha de cabeçalho → {campo: coluna} (precisa da coluna das remessas) | null */
-function cabecalho(linha) {
-  const out = {};
-  (linha || []).forEach((c, i) => {
-    const n = normCab(celula(c));
-    if (!n || ehRemessa(n)) return;
-    const k = CAMPOS.find(x => !(x[0] in out) && x[1].test(n));
-    if (k) out[k[0]] = i;
-  });
-  return 'remessa' in out ? out : null;
-}
-/** Remessas válidas, sem repetir. → {itens: [{remessa, horario, login, saca, destino, proxima, viagem}], colunas, repetidas, ignoradas, cientificas} */
-function montarItens(linhas, colunas) {
-  const vistos = new Set(), itens = [];
-  let repetidas = 0, ignoradas = 0, cientificas = 0;
-  linhas.forEach(l => {
-    const w = limparRemessa(l.remessa);
-    if (!w) return;
-    if (!REMESSA_RE.test(w)) {
-      if (CIENTIFICA_RE.test(w)) cientificas++;
-      else if (/\d{4}/.test(w)) ignoradas++; // texto sem números (cabeçalho, nome) não conta
-      return;
-    }
-    const r = remessaBase(w);
-    if (vistos.has(r)) { repetidas++; return; }
-    vistos.add(r);
-    const t = (v, n) => { const c = celula(v); return /^-+$/.test(c) ? '' : c.slice(0, n); }; // "--" do JMS = vazio
-    itens.push({remessa: r, horario: horarioNorm(l.horario), login: t(l.login, 80), saca: t(l.saca, 40), destino: t(l.destino, 60), proxima: t(l.proxima, 60),
-      viagem: t(l.viagem, 40).toUpperCase()});
-  });
-  return {itens, colunas: colunas.filter(k => itens.some(i => i[k])), repetidas, ignoradas, cientificas};
-}
-/** Tabela (linhas de células): com cabeçalho, as colunas reconhecidas; sem, a coluna com mais remessas diferentes. */
-function lerTabela(linhas) {
-  let cab = null, ini = 0;
-  for (let i = 0; i < Math.min(10, linhas.length) && !cab; i++) { cab = cabecalho(linhas[i]); if (cab) ini = i + 1; }
-  if (!cab) {
-    // A coluna com mais remessas DIFERENTES (o ID de viagem repete em todas as linhas e também parece remessa).
-    const cont = [];
-    linhas.forEach(l => (l || []).forEach((c, i) => { if (ehRemessa(c)) (cont[i] = cont[i] || new Set()).add(limparRemessa(c)); }));
-    let melhor = 0;
-    cont.forEach((n, i) => { if (n && n.size > (cont[melhor] ? cont[melhor].size : 0)) melhor = i; });
-    cab = {remessa: melhor};
-  }
-  const campos = Object.keys(cab);
-  return montarItens(linhas.slice(ini).map(l => {
-    const o = {};
-    campos.forEach(k => { o[k] = (l || [])[cab[k]]; });
-    return o;
-  }), campos.filter(k => k !== 'remessa'));
-}
-/** Texto colado: colunas de planilha (tab, ";" ou "," com cabeçalho) ou uma lista (linhas, vírgulas, espaços). */
-function lerTexto(textoColado) {
-  const txt = String(textoColado || '').replace(/^﻿/, '');
-  const linhas = txt.split(/\r?\n/).filter(l => l.trim());
-  if (!linhas.length) return montarItens([], []);
-  for (const sep of ['\t', ';', ',']) {
-    const tab = linhas.map(l => l.split(sep));
-    if (!tab.some(l => l.length > 1)) continue;
-    if (tab.slice(0, 10).some(l => cabecalho(l))) return lerTabela(tab);
-    if (sep === '\t' && tab.filter(l => l.length > 1).length > linhas.length / 2) return lerTabela(tab);
-  }
-  // "8,88003E+14" (número cortado pelo Excel em português) não é uma lista separada por vírgula.
-  return montarItens(txt.replace(/(\d),(\d+E\+?\d+)/gi, '$1.$2').split(/[\s,;|]+/).map(t => ({remessa: t})), []);
-}
-/** Arquivo enviado: .xlsx (a aba com mais remessas), .csv ou .txt. */
-function lerArquivo(buf) {
-  if (!Buffer.isBuffer(buf) || !buf.length) throw new Error('Arquivo vazio.');
-  if (buf[0] === 0xD0 && buf[1] === 0xCF) throw new Error('Planilha .xls antiga: salve como .xlsx (Excel: Salvar como › Pasta de Trabalho do Excel) ou copie e cole as remessas.');
-  if (buf[0] === 0x50 && buf[1] === 0x4B) {
-    let melhor = null;
-    lerXlsx(buf).forEach(aba => { const r = lerTabela(aba.linhas); if (!melhor || r.itens.length > melhor.itens.length) melhor = r; });
-    return melhor || montarItens([], []);
-  }
-  let txt = buf[0] === 0xFF && buf[1] === 0xFE ? buf.toString('utf16le') : buf.toString('utf8');
-  if (txt.indexOf('�') >= 0) txt = buf.toString('latin1');
-  return lerTexto(txt);
 }
 
 /** Arquivos de um ZIP pelo diretório central (aceita "data descriptor", do Excel e do WPS). → {nome: Buffer} */
@@ -582,87 +490,15 @@ function lerCsv(txt) {
   return linhas;
 }
 
-// ===================================================================================================== importação do JMS (planilha modelo e resultado)
+// ===================================================================================================== arquivo do JMS (resultado da importação)
 /**
- * "Consultas por importação" da Gestão de pedido JMS de remessa: a planilha modelo (运单号导入查询模板.xlsx) tem só a coluna A,
- * com o cabeçalho "运单号Número de pedido JMS" na linha 1; as remessas vão da linha 2 em diante (até 50.000, até 10 MB).
- * Depois da importação, o JMS gera na Central de Downloads a planilha com as colunas da lista da tela (precisa ter "3 Segmentos").
+ * "Consultas por importação" da Gestão de pedido JMS de remessa: a pessoa põe as remessas no modelo (运单号导入查询模板.xlsx,
+ * coluna A), faz o upload e a Confirmação de importação no JMS e baixa na Central de Downloads o arquivo gerado
+ * (寄件运单导入查询导出…), com as colunas da lista da tela (precisa ter "3 Segmentos"). É esse arquivo que vem no envio.
  */
-/** Os 3 cabeçalhos do modelo do JMS (运单号导入查询模板.xlsx); as remessas vão na coluna A. */
+/** Os 3 cabeçalhos do modelo do JMS (运单号导入查询模板.xlsx): o modelo anexado por engano é reconhecido por eles. */
 const CABECALHOS_MODELO = ['运单号Número de pedido JMS', '客户订单编号EncomendaNº', '第三方单号Nº pedidos terceiros'];
 const CABECALHO_MODELO = CABECALHOS_MODELO[0];
-const TABELA_CRC = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-  return t;
-})();
-function crc32(buf) {
-  let c = 0xFFFFFFFF;
-  for (let i = 0; i < buf.length; i++) c = TABELA_CRC[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
-  return (c ^ 0xFFFFFFFF) >>> 0;
-}
-/** ZIP (deflate), nomes em UTF-8, data fixa. [{nome, dados: Buffer|string}] → Buffer */
-function zipar(entradas) {
-  const locais = [], centrais = [];
-  let desl = 0;
-  entradas.forEach(e => {
-    const nome = Buffer.from(e.nome, 'utf8'), dados = Buffer.isBuffer(e.dados) ? e.dados : Buffer.from(String(e.dados), 'utf8');
-    const comp = zlib.deflateRawSync(dados, {level: 6}), crc = crc32(dados);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(8, 8);
-    local.writeUInt16LE(0, 10); local.writeUInt16LE(0x21, 12); local.writeUInt32LE(crc, 14); local.writeUInt32LE(comp.length, 18);
-    local.writeUInt32LE(dados.length, 22); local.writeUInt16LE(nome.length, 26); local.writeUInt16LE(0, 28);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x0800, 8);
-    central.writeUInt16LE(8, 10); central.writeUInt16LE(0, 12); central.writeUInt16LE(0x21, 14); central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(comp.length, 20); central.writeUInt32LE(dados.length, 24); central.writeUInt16LE(nome.length, 28); central.writeUInt32LE(desl, 42);
-    locais.push(local, nome, comp);
-    centrais.push(central, nome);
-    desl += local.length + nome.length + comp.length;
-  });
-  const cd = Buffer.concat(centrais), fim = Buffer.alloc(22);
-  fim.writeUInt32LE(0x06054b50, 0); fim.writeUInt16LE(entradas.length, 8); fim.writeUInt16LE(entradas.length, 10);
-  fim.writeUInt32LE(cd.length, 12); fim.writeUInt32LE(desl, 16);
-  return Buffer.concat(locais.concat([cd, fim]));
-}
-const escXml = v => String(v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-/**
- * Planilha modelo da importação já preenchida: coluna A, cabeçalho na linha 1, uma remessa por linha (como texto, com o
- * formato de célula "Texto", para o Excel não cortar o número se alguém abrir e salvar). → Buffer (.xlsx)
- */
-function escreverModelo(remessas) {
-  if (remessas.length > LIMITE_IMPORTACAO) throw new Error('A importação do JMS aceita no máximo ' + LIMITE_IMPORTACAO + ' remessas por planilha.');
-  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  const PNS = 'http://schemas.openxmlformats.org/package/2006/relationships';
-  const textos = CABECALHOS_MODELO.concat(remessas), h = CABECALHOS_MODELO.length;
-  const linhas = '<row r="1">' + CABECALHOS_MODELO.map((t, c) => '<c r="' + 'ABC'[c] + '1" t="s"><v>' + c + '</v></c>').join('') + '</row>' +
-    remessas.map((t, i) => '<row r="' + (i + 2) + '"><c r="A' + (i + 2) + '" t="s" s="1"><v>' + (i + h) + '</v></c></row>').join('');
-  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-  return zipar([
-    {nome: '[Content_Types].xml', dados: xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
-      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-      '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>'},
-    {nome: '_rels/.rels', dados: xml + '<Relationships xmlns="' + PNS + '"><Relationship Id="rId1" Type="' + RNS + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
-    {nome: 'xl/workbook.xml', dados: xml + '<workbook xmlns="' + NS + '" xmlns:r="' + RNS + '"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'},
-    {nome: 'xl/_rels/workbook.xml.rels', dados: xml + '<Relationships xmlns="' + PNS + '">' +
-      '<Relationship Id="rId1" Type="' + RNS + '/worksheet" Target="worksheets/sheet1.xml"/>' +
-      '<Relationship Id="rId2" Type="' + RNS + '/styles" Target="styles.xml"/>' +
-      '<Relationship Id="rId3" Type="' + RNS + '/sharedStrings" Target="sharedStrings.xml"/></Relationships>'},
-    {nome: 'xl/styles.xml', dados: xml + '<styleSheet xmlns="' + NS + '"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
-      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
-      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
-      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
-    {nome: 'xl/sharedStrings.xml', dados: xml + '<sst xmlns="' + NS + '" count="' + textos.length + '" uniqueCount="' + textos.length + '">' +
-      textos.map(t => '<si><t>' + escXml(t) + '</t></si>').join('') + '</sst>'},
-    {nome: 'xl/worksheets/sheet1.xml', dados: xml + '<worksheet xmlns="' + NS + '" xmlns:r="' + RNS + '"><dimension ref="A1:C' + (remessas.length + 1) + '"/>' +
-      '<cols><col min="1" max="3" width="30" customWidth="1"/></cols><sheetData>' + linhas + '</sheetData></worksheet>'}
-  ]);
-}
 /** Código de 3 segmentos: "SP,359-00,140", "LDB,E311-00,001", "GRU,404-06" (vírgula comum ou chinesa). */
 const COD3_RE = /^[A-Z0-9]{1,8}\s*[,，、]\s*[A-Z0-9-]{1,14}(\s*[,，、]\s*[A-Z0-9-]{0,10})?$/i;
 const ehCod3 = v => COD3_RE.test(celula(v));
@@ -762,9 +598,15 @@ function lerResultadoJms(buf) {
     if (!melhor || mapa.size > melhor.mapa.size) melhor = {mapa, linhas, semCodigo, como: col.como};
   });
   if (!melhor || !melhor.mapa.size) {
-    throw new Error((semColuna ? 'A planilha não tem a coluna "3 Segmentos". O JMS exporta as colunas da lista da tela: na Gestão de pedido JMS de remessa, ' +
-      'deixe a coluna 3 Segmentos na lista e faça a importação de novo.' : 'Não achei as colunas "Número de pedido JMS" e "3 Segmentos" nessa planilha.') +
-      ' Começo da planilha: ' + amostraDoArquivo(tabelas));
+    const inicio = t => t.linhas.slice(0, 50);
+    const modelo = tabelas.some(t => inicio(t).slice(0, 5).some(l => (l || []).some(v => /客户订单编号|第三方单号|ENCOMENDA ?N|PEDIDOS TERCEIROS/i.test(semAcento(celula(v))))));
+    const soRemessas = semColuna || tabelas.some(t => inicio(t).some(l => (l || []).some(ehRemessa)));
+    const PASSOS = 'No JMS: Gestão de pedido JMS de remessa › Consultas por importação › Fazer upload de arquivo › Confirmação de importação › ' +
+      'Central de Downloads › Baixar. Anexe aqui o arquivo baixado (寄件运单导入查询导出…).';
+    throw new Error((modelo ? 'Esse é o arquivo MODELO da importação (运单号导入查询模板): ele só tem as remessas, sem o 3 Segmentos. ' + PASSOS
+      : soRemessas ? 'Esse arquivo só tem as remessas, sem a coluna "3 Segmentos". ' + PASSOS + ' Se o arquivo da Central também vier sem ela: na Gestão de ' +
+        'pedido JMS de remessa, deixe a coluna 3 Segmentos na lista da tela e faça a importação de novo.'
+      : 'Não achei as colunas "Número de pedido JMS" e "3 Segmentos" nesse arquivo. ' + PASSOS) + ' Começo da planilha: ' + amostraDoArquivo(tabelas));
   }
   return melhor;
 }
@@ -773,8 +615,7 @@ function lerResultadoJms(buf) {
 const AUTH_RE = /token|登录|登陆|login|expired|expirad|过期|失效|会话|session|sess[aã]o|unauthori|未授权|认证/i;
 const ROUTENAME = {
   troncal: ['', 'monitoringSearch', 'tmsShipment', 'trackingDeatil', 'transportTaskManage'],
-  secundaria: ['', 'brancTaskTrackSearch', 'brancTaskTrackSearchLoading', 'tmsBranchTrackingDetail', 'branchTrackingDetail'],
-  gestao: ['', 'sendWaybillSite', 'omsWaybill', 'shippingWaybillList']
+  secundaria: ['', 'brancTaskTrackSearch', 'brancTaskTrackSearchLoading', 'tmsBranchTrackingDetail', 'branchTrackingDetail']
 };
 const PASTA_BIPES = {troncal: '/transportation/trackingDeatil', secundaria: '/transportation/tmsBranchTrackingDetail'};
 
@@ -920,31 +761,8 @@ class Jms {
     return paginaJms(await this.pedir(linha, PASTA_BIPES[linha] + '/' + tipo + '/scan/page?' + q({current: pagina, size: tamanho, shipmentNo: id,
       scanNetworkCode: codigoBase, countNum: total})));
   }
-  /** Central de Downloads (Download documento exportado): arquivos exportados no período. → registros */
-  async exportacoes(operador, ini, fim, pagina) {
-    const json = await this.pedir('gestao', '/networkmanagement/ft/ftExport/pageBalance?' + q({current: pagina || 1, size: 100, operatorCode: operador,
-      operatingStartTime: ini, operatingEndTime: fim}));
-    return paginaJms(json);
-  }
-  /** Link assinado (vale poucos minutos) para baixar um arquivo da Central de Downloads. */
-  async linkArquivo(caminho) {
-    const json = await this.pedir('gestao', '/networkmanagement/file/downloadFile?' + q({path: caminho}));
-    const link = texto(json && json.data), teste = /^http:\/\/127\.0\.0\.1[:/]/.test(this.base);
-    if (!/^https:\/\//i.test(link) && !(teste && /^http:\/\/127\.0\.0\.1[:/]/.test(link))) throw new ErroJms('O JMS não devolveu o link do arquivo da Central de Downloads.', {recusa: true});
-    return link;
-  }
 }
 
-/** Baixa o arquivo pelo link assinado (sem mandar o AuthToken para o armazenamento de arquivos). → Buffer */
-async function baixarArquivo(link) {
-  let resp;
-  try { resp = await fetch(link, {redirect: 'follow', signal: AbortSignal.timeout(120000)}); }
-  catch (e) { throw new ErroJms('Falha de rede ao baixar o arquivo da Central de Downloads: ' + String(e && (e.cause && e.cause.code || e.message) || e).slice(0, 120), {rede: true}); }
-  if (!resp.ok) throw new ErroJms('O arquivo da Central de Downloads não abriu (HTTP ' + resp.status + ').', {recusa: true});
-  const buf = Buffer.from(await resp.arrayBuffer());
-  if (buf.length > 40 * 1024 * 1024) throw new ErroJms('O arquivo da Central de Downloads é grande demais (mais de 40 MB).', {recusa: true});
-  return buf;
-}
 
 // ===================================================================================================== dados (um arquivo por dia)
 /**
@@ -1042,7 +860,7 @@ class Armazem {
     d.seg.forEach((s, r) => { seg[r] = [s.c, s.o, s.e, s.t, s.f, s.n]; });
     const envios = d.envios.map(e => ({n: e.n, quando: e.quando, quandoTexto: e.quandoTexto, viagem: e.viagem, rota: e.rota, rotaAnterior: e.rotaAnterior,
       lidas: e.lidas, novas: e.novas, jaConferidas: e.jaConferidas, repetidas: e.repetidas, ignoradas: e.ignoradas, cientificas: e.cientificas,
-      colunas: e.colunas, origem: e.origem, arquivo: e.arquivo, estado: e.estado, msg: e.msg, avisos: e.avisos, modo: e.modo, resultado: e.resultado, modeloEm: e.modeloEm, central: e.central}));
+      colunas: e.colunas, origem: e.origem, arquivo: e.arquivo, estado: e.estado, msg: e.msg, avisos: e.avisos, resultado: e.resultado}));
     return JSON.stringify({formato: 2, dia: d.dia, salvoEm: agoraTexto(), viagens, envios, dic, linhas, seg});
   }
   salvar(dia) {
@@ -1113,8 +931,6 @@ function novoEnvio(e) {
     rotaAnterior: texto(e.rotaAnterior), lidas: num('lidas'), novas: num('novas'), jaConferidas: num('jaConferidas'), repetidas: num('repetidas'),
     ignoradas: num('ignoradas'), cientificas: num('cientificas'), colunas: Array.isArray(e.colunas) ? e.colunas.map(texto) : [], origem: texto(e.origem),
     arquivo: texto(e.arquivo), estado: ['aguardando', 'consultando', 'importacao', 'pronto', 'erro'].indexOf(e.estado) >= 0 ? e.estado : 'aguardando',
-    modo: 'importacao', modeloEm: Number(e.modeloEm) || 0,
-    central: e.central && typeof e.central === 'object' ? {quando: Number(e.central.quando) || 0, msg: texto(e.central.msg)} : null,
     resultado: e.resultado && typeof e.resultado === 'object' ? {arquivo: texto(e.resultado.arquivo), quando: Number(e.resultado.quando) || 0,
       linhas: Number(e.resultado.linhas) || 0, achadas: Number(e.resultado.achadas) || 0, naoVieram: Number(e.resultado.naoVieram) || 0} : null,
     msg: texto(e.msg), avisos: Array.isArray(e.avisos) ? e.avisos.map(texto).slice(0, 20) : []};
@@ -1163,14 +979,11 @@ class Conferente {
     if (!env) return;
     const v = d.viagens.get(env.viagem);
     if (!v) { Object.assign(env, {estado: 'erro', msg: 'O ID de viagem do envio não foi encontrado.'}); a.marcar(d); return; }
-    env.avisos = env.avisos.filter(x => !/^Quem bipou/.test(x));
-    // O 3 Segmentos vem só da importação do JMS: as remessas deste envio que ainda não têm esperam a planilha do resultado.
-    if (this.pendentesDoEnvio(d, v, item.n).length) {
-      Object.assign(env, {estado: 'importacao', msg: ''});
-      a.marcar(d);
-      a.salvar(item.dia);
-      return;
-    }
+    env.avisos = env.avisos.filter(x => !/^(Quem bipou|Sem o arquivo do JMS)/.test(x));
+    // O 3 Segmentos vem do arquivo do JMS anexado no envio. Envio de versão antiga com remessas sem ele: confere o resto e avisa.
+    const semArquivo = this.pendentesDoEnvio(d, v, item.n).length;
+    if (semArquivo) env.avisos.push('Sem o arquivo do JMS: ' + semArquivo + ' remessa(s) deste envio estão sem o 3 Segmentos (envio feito numa versão antiga). ' +
+      'Anexe o arquivo do JMS com elas no mesmo ID de viagem, ou apague este envio.');
     const podeJms = this.temToken() && e.pausaAte <= Date.now();
     Object.assign(e, {rodando: true, envio: {dia: item.dia, n: item.n}, etapa: 'Envio ' + item.n + ' · conferindo…', progresso: null});
     Object.assign(env, {estado: 'consultando', msg: ''});
@@ -1216,7 +1029,7 @@ class Conferente {
     });
     return out;
   }
-  /** As pendentes que são deste envio (a planilha da importação leva só estas). */
+  /** As pendentes que são deste envio (envios de versões antigas, sem o arquivo do JMS). */
   pendentesDoEnvio(d, v, n) {
     const m = d.linhas.get(v.id);
     return m ? this.pendentes(d, v).filter(r => { const x = m.get(r); return x && x.en === n; }) : [];
@@ -1232,7 +1045,7 @@ class Conferente {
     if (!faltam.length) return '';
     if (!podeJms) {
       env.avisos.push('Quem bipou: sem acesso ao JMS agora (falta o AuthToken ou o JMS pediu pausa): ' + faltam.length +
-        ' remessa(s) errada(s) ficam com "Não informado". Cole a lista com "Digitalizado por" ou clique em "Tentar de novo" depois.');
+        ' remessa(s) errada(s) ficam com "Não informado" por enquanto. O app procura de novo quando o AuthToken entrar (ou clique em "Tentar de novo").');
       this.armazem.marcar(d);
       return 'quem bipou: sem acesso ao JMS';
     }
@@ -1250,7 +1063,7 @@ class Conferente {
     }
     v.bipe = {ok: b.ok, msg: b.msg, em: Date.now(), n: b.mapa ? b.mapa.size : 0};
     if (!b.mapa) {
-      env.avisos.push('Quem bipou: ' + b.msg + '. As remessas erradas ficam com "Não informado" (cole a lista com a coluna "Digitalizado por" para ter o nome).');
+      env.avisos.push('Quem bipou: ' + b.msg + '. As remessas erradas ficam com "Não informado".');
       this.armazem.marcar(d);
       return 'bipe do ID não encontrado';
     }
@@ -1327,7 +1140,7 @@ class Conferente {
 // ===================================================================================================== painel (filtros, cartões, gráficos, tabela)
 const SITUACOES = ['incorreta', 'correta', 'fora_tabela', 'sem_segmento', 'aguardando', 'sem_rota'];
 const NOME_SITUACAO = {incorreta: 'Rota errada', correta: 'Rota certa', fora_tabela: 'Código fora da tabela', sem_segmento: 'Sem 3 Segmentos',
-  aguardando: 'Esperando a importação', sem_rota: 'Rota fora da tabela'};
+  aguardando: 'Sem o arquivo do JMS', sem_rota: 'Rota fora da tabela'};
 const ORDENS = Object.assign(Object.create(null), {dia: 'dia', envio: 'en', viagem: 'viagem', rota: 'rn', remessa: 'r', saca: 'lo', login: 'lg', horario: 'h',
   turno: 'tu', codigo: 'c', segmento: 'sk', situacao: 'st', destinoCorreto: 'dc', proxima: 'px'});
 const ehOrdem = k => Object.prototype.hasOwnProperty.call(ORDENS, k);
@@ -1471,7 +1284,7 @@ function envioPublico(dia, e, conta) {
   const c = conta || {total: 0, incorretas: 0, conferidas: 0, sit: {}};
   return {dia, n: e.n, quando: e.quando, quandoTexto: e.quandoTexto, viagem: e.viagem, rota: e.rota, rotaAnterior: e.rotaAnterior, lidas: e.lidas,
     novas: e.novas, jaConferidas: e.jaConferidas, repetidas: e.repetidas, ignoradas: e.ignoradas, cientificas: e.cientificas, colunas: e.colunas,
-    origem: e.origem, arquivo: e.arquivo, estado: e.estado, msg: e.msg, avisos: e.avisos, modo: e.modo, resultado: e.resultado, modeloEm: e.modeloEm, central: e.central, remessas: c.total, incorretas: c.incorretas,
+    origem: e.origem, arquivo: e.arquivo, estado: e.estado, msg: e.msg, avisos: e.avisos, resultado: e.resultado, remessas: c.total, incorretas: c.incorretas,
     conferidas: c.conferidas, taxa: c.conferidas ? c.incorretas / c.conferidas : 0, situacoes: c.sit};
 }
 function somar(conta, x) {
@@ -1578,7 +1391,7 @@ function montarEnvio(armazem, dia, n) {
   erradas.sort((a, b) => b.x.en - a.x.en || (a.x.dc < b.x.dc ? -1 : a.x.dc > b.x.dc ? 1 : 0) || (a.x.r < b.x.r ? -1 : 1));
   let faltam = 0;
   m.forEach(x => { const s0 = x.en === n && d.seg.get(x.r); if (x.en === n && (!s0 || s0.f === 'nf')) faltam++; });
-  return {faltam, limiteImportacao: LIMITE_IMPORTACAO, envio: envioPublico(dia, e, doEnvio), viagem: v ? {id: v.id, rota: v.rotaNome || v.rota, doca: v.doca, linha: v.lt, bipe: v.bipe, envios: d.envios.filter(x => x.viagem === v.id).length,
+  return {faltam, envio: envioPublico(dia, e, doEnvio), viagem: v ? {id: v.id, rota: v.rotaNome || v.rota, doca: v.doca, linha: v.lt, bipe: v.bipe, envios: d.envios.filter(x => x.viagem === v.id).length,
     remessas: daViagem.total, incorretas: daViagem.incorretas, conferidas: daViagem.conferidas, taxa: daViagem.conferidas ? daViagem.incorretas / daViagem.conferidas : 0,
     situacoes: daViagem.sit} : null, erradas: erradas.slice(0, 3000).map(linhaTabela), totalErradas: erradas.length};
 }
@@ -1726,7 +1539,7 @@ function criarApp(cfg) {
   function estadoPublico() {
     const e = conferente.estado, R = rotas(), c = credenciais();
     return {versao: VERSAO, base: cfg.nomeBase, hoje: hojeSp(), agora: Date.now(), maxDiasPeriodo: cfg.maxDiasPeriodo, buscarLogin: cfg.buscarLogin,
-      maxRemessasPorEnvio: cfg.maxRemessasPorEnvio, limiteImportacao: LIMITE_IMPORTACAO, operador: !!armazem.get('codigoOperador'), rodando: e.rodando, etapa: e.etapa, progresso: e.progresso, envio: e.envio, fila: e.fila, ultimo: e.ultimo,
+      maxRemessasPorEnvio: cfg.maxRemessasPorEnvio, rodando: e.rodando, etapa: e.etapa, progresso: e.progresso, envio: e.envio, fila: e.fila, ultimo: e.ultimo,
       auth: e.auth, authMsg: e.authMsg, pausaAte: e.pausaAte > Date.now() ? e.pausaAte : 0, token: c.fonte,
       rotas: {ok: !!R, erro: ROTAS.erro, avisos: R ? R.avisos : [], atualizacao: R ? R.atualizacao : {}, total: R ? R.lista.length : 0},
       avisosConfig: AVISOS_CONFIG};
@@ -1740,7 +1553,10 @@ function criarApp(cfg) {
       if (!d) return;
       d.envios.forEach(e => {
         const v = d.viagens.get(e.viagem);
-        if (e.estado === 'pronto' && v && conferente.pendentesDoEnvio(d, v, e.n).length) { e.estado = 'importacao'; armazem.marcar(d); }
+        // Envio de versão antiga parado esperando a importação: confere o que tem e avisa das que ficaram sem o arquivo do JMS.
+        if (e.estado === 'pronto' && v && !e.avisos.some(a => /^Sem o arquivo do JMS/.test(a)) && conferente.pendentesDoEnvio(d, v, e.n).length) e.estado = 'aguardando';
+        // Ficou sem "quem bipou" por falta de acesso ao JMS: procura de novo (AuthToken novo, app reaberto).
+        if (e.estado === 'pronto' && !soComErro && e.avisos.some(a => /^Quem bipou: (sem acesso ao JMS|.*AuthToken)/.test(a))) e.estado = 'aguardando';
         if (e.estado === 'pronto' || (soComErro && e.estado !== 'erro')) return;
         conferente.pedir(dia, e.n).catch(err => log('erro', 'Fila: ' + err.message));
         n++;
@@ -1748,7 +1564,10 @@ function criarApp(cfg) {
     });
     return n;
   }
-  /** Novo envio: lê as remessas, guarda e põe na fila. → resposta para a tela */
+  /**
+   * Novo envio: ID de viagem + rota + o arquivo que o JMS gera na Central de Downloads depois da "Consultas por importação"
+   * (as remessas com o 3 Segmentos). Guarda, confere na hora e põe na fila só "quem bipou". → resposta para a tela
+   */
   function receberEnvio(b) {
     const R = rotas();
     if (!R) return {status: 503, corpo: {ok: false, erro: ROTAS.erro || 'Sem tabela de rotas (rotas.json).'}};
@@ -1756,20 +1575,16 @@ function criarApp(cfg) {
     if (!/^[A-Z0-9][A-Z0-9_-]{3,39}$/.test(id)) return {status: 400, corpo: {ok: false, erro: 'Digite o ID de viagem (ex.: DKGX26112900051 ou SRTR22606546911).'}};
     const i = rotaPorNome(R, b.rota);
     if (i < 0) return {status: 400, corpo: {ok: false, erro: 'Escolha a rota do ID na lista (tabela de rotas do SC).'}};
-    let lido;
+    if (!b.arquivo) return {status: 400, corpo: {ok: false, erro: 'Anexe o arquivo do JMS: o que a Central de Downloads gera depois da Consultas por importação (寄件运单导入查询导出…).'}};
+    let r;
     try {
-      if (b.arquivo) {
-        const buf = Buffer.from(String(b.arquivo), 'base64');
-        if (buf.length > 12 * 1024 * 1024) return {status: 400, corpo: {ok: false, erro: 'Planilha grande demais (máximo 12 MB). Envie só a coluna das remessas.'}};
-        lido = lerArquivo(buf);
-      } else lido = lerTexto(b.texto);
+      const buf = Buffer.from(String(b.arquivo), 'base64');
+      if (buf.length > 15 * 1024 * 1024) return {status: 400, corpo: {ok: false, erro: 'Arquivo grande demais (máximo 15 MB).'}};
+      r = lerResultadoJms(buf);
     } catch (e) { return {status: 400, corpo: {ok: false, erro: e.message}}; }
-    if (!lido.itens.length) {
-      return {status: 400, corpo: {ok: false, erro: 'Nenhuma remessa no que foi enviado.' + (lido.cientificas ? ' O Excel cortou ' + lido.cientificas +
-        ' número(s) (ex.: 8,88003E+14): formate a coluna como Texto e copie de novo.' : ' Cole uma remessa por linha, separadas por vírgula, ou as colunas copiadas do JMS.')}};
-    }
-    if (lido.itens.length > cfg.maxRemessasPorEnvio) {
-      return {status: 400, corpo: {ok: false, erro: 'São ' + lido.itens.length + ' remessas: o máximo por envio é ' + cfg.maxRemessasPorEnvio + ' (config.json, "maxRemessasPorEnvio"). Divida em envios menores.'}};
+    const itens = Array.from(r.mapa.keys());
+    if (itens.length > cfg.maxRemessasPorEnvio) {
+      return {status: 400, corpo: {ok: false, erro: 'São ' + itens.length + ' remessas: o máximo por envio é ' + cfg.maxRemessasPorEnvio + ' (config.json, "maxRemessasPorEnvio").'}};
     }
     const dia = hojeSp(), d = armazem.pegar(dia, true), rotaNome = R.lista[i].nome, agora = Date.now(), avisos = [];
     let v = d.viagens.get(id), rotaAnterior = '';
@@ -1782,41 +1597,45 @@ function criarApp(cfg) {
       Object.assign(v, {rota: rotaNome, linha: R.lista[i].linha});
     }
     v.atualizadoEm = agora;
-    if (lido.cientificas) avisos.push('O Excel cortou ' + lido.cientificas + ' número(s) (ex.: 8,88003E+14) e essas remessas ficaram de fora: formate a coluna como Texto e envie de novo.');
-    const outros = new Set(lido.itens.filter(it => it.viagem && it.viagem !== id).map(it => it.viagem));
-    if (outros.size) avisos.push('A lista tem outro(s) ID de viagem (' + Array.from(outros).slice(0, 3).join(', ') + '): todas as remessas foram conferidas com o ID ' + id + '.');
     const n = armazem.proximoEnvio(), m = d.linhas.get(id) || new Map();
     d.linhas.set(id, m);
     let novas = 0, ja = 0;
-    lido.itens.forEach(it => {
-      const x = m.get(it.remessa);
-      if (x) {
-        ja++;
-        // Já conferida neste ID: completa o que veio agora (quem bipou, horário, saca).
-        if (!x.lg && it.login) { x.lg = armazem.unico(d, it.login); x.ol = 'lista'; }
-        if (!x.h && it.horario) x.h = it.horario;
-        if (!x.lo && it.saca) x.lo = armazem.unico(d, it.saca);
-        if (!x.px && it.proxima) x.px = armazem.unico(d, it.proxima);
-        if (!x.dr && it.destino) x.dr = armazem.unico(d, it.destino);
-        return;
-      }
-      m.set(it.remessa, novaLinha(v, {r: it.remessa, h: it.horario, lg: armazem.unico(d, it.login), lo: armazem.unico(d, it.saca), px: armazem.unico(d, it.proxima),
-        dr: armazem.unico(d, it.destino), en: n, ol: it.login ? 'lista' : ''}));
+    // O 3 Segmentos do arquivo vale para a remessa no dia todo; as que estavam sem ele (envios de versões antigas) são completadas.
+    const completadas = new Set();
+    itens.forEach(w => {
+      const s0 = d.seg.get(w), x = r.mapa.get(w);
+      if (!s0 || s0.f === 'nf') completadas.add(w);
+      d.seg.set(w, {c: armazem.unico(d, x.c), o: x.o, e: armazem.unico(d, x.e), t: agora, f: '', n: 0});
+      if (m.has(w)) { ja++; return; }
+      m.set(w, novaLinha(v, {r: w, en: n}));
       novas++;
     });
     if (ja) avisos.push(ja + ' remessa(s) já tinham sido enviadas para este ID hoje: contam uma vez só.');
-    const env = novoEnvio({n, quando: agora, quandoTexto: agoraTexto(agora), viagem: id, rota: rotaNome, rotaAnterior, lidas: lido.itens.length, novas, jaConferidas: ja,
-      repetidas: lido.repetidas, ignoradas: lido.ignoradas, cientificas: lido.cientificas, colunas: lido.colunas, origem: b.arquivo ? 'arquivo' : 'texto',
-      arquivo: celula(b.nomeArquivo).slice(0, 120), estado: 'aguardando', msg: '', avisos, modo: 'importacao'});
+    if (r.semCodigo) avisos.push(r.semCodigo + ' remessa(s) vieram sem o 3 Segmentos no arquivo do JMS (ficam como "Sem 3 Segmentos").');
+    const nomeArquivo = celula(b.nomeArquivo).slice(0, 120);
+    const env = novoEnvio({n, quando: agora, quandoTexto: agoraTexto(agora), viagem: id, rota: rotaNome, rotaAnterior, lidas: itens.length, novas, jaConferidas: ja,
+      repetidas: Math.max(0, r.linhas - itens.length), origem: 'arquivo', arquivo: nomeArquivo, estado: 'aguardando', msg: '', avisos,
+      resultado: {arquivo: nomeArquivo, quando: agora, linhas: r.linhas, achadas: itens.length, naoVieram: 0}});
     d.envios.push(env);
     armazem.marcar(d);
     armazem.salvar(dia);
-    log('info', 'Envio ' + n + ': ID ' + id + ' · ' + rotaNome + ' · ' + lido.itens.length + ' remessas (' + novas + ' novas' + (ja ? ', ' + ja + ' já enviadas' : '') + ')' +
-      '.');
-    const faltam = conferente.pendentesDoEnvio(d, v, n).length;
+    log('info', 'Envio ' + n + ': ID ' + id + ' · ' + rotaNome + ' · arquivo do JMS com ' + itens.length + ' remessas (' + novas + ' novas' + (ja ? ', ' + ja + ' já enviadas' : '') +
+      (r.semCodigo ? ', ' + r.semCodigo + ' sem 3 Segmentos' : '') + ').');
     conferente.pedir(dia, n).catch(e => log('erro', 'Fila: ' + e.message));
-    return {status: 200, corpo: {ok: true, dia, n, viagem: id, rota: rotaNome, modo: env.modo, faltam, lidas: lido.itens.length, novas, jaConferidas: ja, repetidas: lido.repetidas,
-      ignoradas: lido.ignoradas, cientificas: lido.cientificas, colunas: lido.colunas, avisos}};
+    // Outros envios do dia que tinham essas remessas sem o 3 Segmentos: conferidos de novo.
+    if (completadas.size) {
+      d.envios.forEach(o => {
+        if (o === env || conferente.emAndamento(dia, o.n)) return;
+        const mo = d.linhas.get(o.viagem);
+        if (!mo) return;
+        for (const w of completadas) {
+          const x = mo.get(w);
+          if (x && x.en === o.n) { o.estado = 'aguardando'; conferente.pedir(dia, o.n).catch(e => log('erro', 'Fila: ' + e.message)); return; }
+        }
+      });
+    }
+    return {status: 200, corpo: {ok: true, dia, n, viagem: id, rota: rotaNome, lidas: itens.length, novas, jaConferidas: ja, repetidas: env.repetidas,
+      semCodigo: r.semCodigo, avisos}};
   }
 
   async function rotear(req, res) {
@@ -1873,16 +1692,6 @@ function criarApp(cfg) {
       }
       if (metodo === 'POST') {
         const b = await lerCorpo(req, 4096);
-        if (b.acao === 'central') {
-          if (!credenciais().fonte) return enviarJson(res, 200, {ok: false, erro: 'Falta o AuthToken do JMS para olhar a Central de Downloads (Configurações). Ou baixe o arquivo e envie aqui.'});
-          if (conferente.emAndamento(dia, n)) return enviarJson(res, 409, {ok: false, erro: 'O envio ' + n + ' está sendo consultado agora: espere terminar.'});
-          const v = d.viagens.get(e.viagem);
-          if (!v) return enviarJson(res, 404, {ok: false, erro: 'Envio não encontrado.'});
-          if (!e.modeloEm) e.modeloEm = e.quando;
-          const r = await buscarCentral(dia, d, e, v);
-          armazem.salvar(dia);
-          return enviarJson(res, 200, r.ok ? r : {ok: false, erro: r.msg});
-        }
         if (conferente.emAndamento(dia, n)) return enviarJson(res, 200, {ok: true, msg: 'O envio ' + n + ' já está sendo conferido.'});
         Object.assign(e, {estado: 'aguardando', msg: ''});
         armazem.marcar(d);
@@ -1890,188 +1699,8 @@ function criarApp(cfg) {
         return enviarJson(res, 200, {ok: true, msg: 'Conferindo o envio ' + n + ' de novo.'});
       }
     }
-    if (rota === '/api/modelo' && metodo === 'GET') {
-      // Planilha para a "Consultas por importação" do JMS: as remessas do envio ainda sem 3 Segmentos (ou todas, se não faltar nenhuma).
-      const dia = texto(url.searchParams.get('dia')), n = Number(url.searchParams.get('n'));
-      const d = diaValido(dia) ? armazem.pegar(dia, false) : null, e = d && d.envios.find(x => x.n === n), v = e && d.viagens.get(e.viagem);
-      if (!v) return enviarJson(res, 404, {ok: false, erro: 'Envio não encontrado.'});
-      const doEnvio = Array.from((d.linhas.get(v.id) || new Map()).values()).filter(x => x.en === n).map(x => x.r);
-      let lista = conferente.pendentesDoEnvio(d, v, n);
-      if (!lista.length) lista = doEnvio;
-      const buf = escreverModelo(lista.slice(0, LIMITE_IMPORTACAO));
-      e.modeloEm = Date.now();
-      if (conferente.pendentesDoEnvio(d, v, n).length && !conferente.emAndamento(dia, n)) e.estado = 'importacao';
-      e.central = {quando: Date.now(), msg: 'Planilha baixada: faça o upload e a Confirmação de importação no JMS; o app procura o resultado na Central de Downloads sozinho.'};
-      armazem.marcar(d);
-      armazem.salvar(dia);
-      log('info', 'Planilha da importação do envio ' + n + ' baixada (' + Math.min(lista.length, LIMITE_IMPORTACAO) + ' remessas).');
-      res.writeHead(200, Object.assign({'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control': 'no-store',
-        'Content-Disposition': 'attachment; filename="importacao_jms_envio' + n + '_' + v.id.replace(/[^A-Z0-9-]/g, '') + '.xlsx"'}, CABECALHOS_SEGUROS));
-      res.end(buf);
-      return;
-    }
-    if (rota === '/api/resultado' && metodo === 'POST') {
-      // Planilha que a Central de Downloads gerou depois da importação: o 3 Segmentos de cada remessa, sem consultar o JMS.
-      const b = await lerCorpo(req, 18 * 1024 * 1024);
-      const dia = texto(b.dia), n = Number(b.n);
-      const d = diaValido(dia) ? armazem.pegar(dia, false) : null, e = d && d.envios.find(x => x.n === n), v = e && d.viagens.get(e.viagem);
-      if (!v) return enviarJson(res, 404, {ok: false, erro: 'Envio não encontrado.'});
-      if (conferente.emAndamento(dia, n)) return enviarJson(res, 409, {ok: false, erro: 'O envio ' + n + ' está sendo consultado agora: espere terminar.'});
-      let r;
-      try {
-        const buf = Buffer.from(String(b.arquivo || ''), 'base64');
-        if (buf.length > 15 * 1024 * 1024) throw new Error('Planilha grande demais (máximo 15 MB).');
-        r = lerResultadoJms(buf);
-      } catch (err) { return enviarJson(res, 400, {ok: false, erro: err.message}); }
-      const a = aplicarResultado(dia, d, e, v, r, celula(b.nomeArquivo).slice(0, 120));
-      return enviarJson(res, a.ok ? 200 : 400, a);
-    }
-    if (rota === '/api/operador' && metodo === 'POST') {
-      const b = await lerCorpo(req, 2048), c = celula(b.codigo).toUpperCase().replace(/\s+/g, '');
-      if (c && !/^[A-Z0-9_-]{3,30}$/.test(c)) return enviarJson(res, 400, {ok: false, erro: 'Código inválido (só letras e números, ex.: 0201xxxxSPE).'});
-      armazem.set('codigoOperador', c);
-      log('info', c ? 'Código do usuário do JMS salvo (Central de Downloads).' : 'Código do usuário do JMS apagado.');
-      return enviarJson(res, 200, {ok: true, msg: c ? 'Código salvo.' : 'Código apagado.'});
-    }
     return rotearResto(req, res, url, rota, metodo);
   }
-  /** Usa a planilha do resultado da importação no envio: o 3 Segmentos das remessas e a conferência. → resposta */
-  function aplicarResultado(dia, d, e, v, r, nomeArquivo) {
-    const n = e.n;
-    {
-      const pend = conferente.pendentesDoEnvio(d, v, n), doDia = new Set();
-      d.linhas.forEach(m => m.forEach((x, w) => doDia.add(w)));
-      const achadas = pend.filter(w => r.mapa.has(w)).length;
-      let aplicadas = 0;
-      r.mapa.forEach((s, w) => { if (doDia.has(w)) aplicadas++; });
-      if (pend.length ? !achadas : !aplicadas) {
-        return {ok: false, erro: pend.length ? 'Nenhuma das ' + pend.length + ' remessas que faltam no envio nº ' + n + ' está nessa planilha (' +
-          r.linhas + ' remessas). Confira se é o resultado da importação deste envio.' : 'Nenhuma remessa enviada hoje está nessa planilha.'};
-      }
-      const agora = Date.now();
-      r.mapa.forEach((s, w) => {
-        if (doDia.has(w)) d.seg.set(w, {c: armazem.unico(d, s.c), o: s.o, e: armazem.unico(d, s.e), t: agora, f: '', n: 0});
-      });
-      // As que faltavam e não vieram na planilha: o JMS não achou (só quando a planilha é deste envio, com a maioria delas).
-      const naoVieram = pend.filter(w => !r.mapa.has(w));
-      if (achadas >= pend.length / 2) naoVieram.forEach(w => { const a0 = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nfi', n: (a0 && a0.n || 0) + 1}); });
-      e.resultado = {arquivo: nomeArquivo, quando: agora, linhas: r.linhas, achadas, naoVieram: naoVieram.length};
-      e.avisos = e.avisos.filter(x => !/^Resultado do JMS/.test(x));
-      if (naoVieram.length) e.avisos.push('Resultado do JMS: ' + naoVieram.length + ' remessa(s) deste envio não vieram na planilha' +
-        (achadas >= pend.length / 2 ? ' (ficam como "Sem 3 Segmentos").' : '. Confira se a planilha é a deste envio.'));
-      Object.assign(e, {estado: 'aguardando', msg: ''});
-      armazem.marcar(d);
-      armazem.salvar(dia);
-      log('info', 'Envio ' + n + ': resultado da importação do JMS lido (' + r.linhas + ' remessas na planilha, ' + achadas + ' do envio, ' + aplicadas + ' do dia).');
-      conferente.pedir(dia, n).catch(err => log('erro', 'Fila: ' + err.message));
-      // A planilha pode ter remessas de outros envios do dia (importação com vários lotes): eles também são conferidos.
-      d.envios.forEach(o => {
-        if (o === e || o.estado !== 'importacao') return;
-        const vo = d.viagens.get(o.viagem);
-        if (vo && !conferente.pendentesDoEnvio(d, vo, o.n).length) { o.estado = 'aguardando'; conferente.pedir(dia, o.n).catch(err => log('erro', 'Fila: ' + err.message)); }
-      });
-      return {ok: true, achadas, naoVieram: naoVieram.length, aplicadas, linhas: r.linhas, semCodigo: r.semCodigo,
-        msg: 'Resultado do JMS lido: ' + achadas + ' remessa(s) do envio nº ' + n + ' com o 3 Segmentos' + (naoVieram.length ? ', ' + naoVieram.length + ' não vieram' : '') + '.'};
-    }
-  }
-  /**
-   * Procura o resultado da importação do envio na Central de Downloads: os arquivos WAYBILL_IMPORT_QUERY_EXPORT (寄件运单导入查询导出)
-   * com Estado "Sucesso" das últimas horas. Baixa cada um que ainda não olhou e usa o que tiver as remessas que faltam no envio
-   * (a planilha pode ter sido feita pelo app ou pela pessoa, antes ou depois do envio). → {ok, msg}
-   */
-  const vistosCentral = new Map();
-  async function buscarCentral(dia, d, e, v) {
-    const agora = Date.now(), operador = armazem.get('codigoOperador') || '';
-    const desde = Math.max(Math.min(e.quando || agora, e.modeloEm || agora) - 6 * 3600000, agora - 24 * 3600000), iniTexto = agoraTexto(desde);
-    const chave = dia + '#' + e.n, ja = vistosCentral.get(chave) || new Set();
-    vistosCentral.set(chave, ja);
-    const aviso = msg => { e.central = {quando: Date.now(), msg}; armazem.marcar(d); return {ok: false, msg}; };
-    const regs = [];
-    try {
-      jms.novaRodada();
-      for (let p = 1; p <= 3; p++) {
-        const pg = await jms.exportacoes(operador, iniTexto, agoraTexto(agora + 5 * 60000), p);
-        regs.push(...pg.registros);
-        if (p >= pg.paginas || !pg.registros.length) break;
-      }
-    } catch (err) {
-      if (err && err.auth) Object.assign(conferente.estado, {auth: true, authMsg: err.message, authEm: Date.now()});
-      if (err && err.bloqueio) conferente.estado.pausaAte = Date.now() + 15 * 60000;
-      return aviso('Central de Downloads: ' + err.message + (operador ? '' : ' Se continuar, informe o código do seu usuário do JMS em Configurações.'));
-    }
-    const daImportacao = regs.filter(x => (texto(x.modelType) === 'WAYBILL_IMPORT_QUERY_EXPORT' || /导入查询导出/.test(texto(x.modelName) + texto(x.jobName))) &&
-      (!texto(x.createTime) || texto(x.createTime) >= iniTexto)).sort((a, b) => (texto(a.createTime) < texto(b.createTime) ? 1 : -1));
-    const erros = [];
-    for (const x of daImportacao.filter(y => String(y.statusType) === '1' && texto(y.fileUrl) && !ja.has(texto(y.id) || texto(y.fileUrl)))) {
-      const idx = texto(x.id) || texto(x.fileUrl);
-      let r;
-      try { r = lerResultadoJms(await baixarArquivo(await jms.linkArquivo(texto(x.fileUrl)))); }
-      catch (err) {
-        if (err && (err.auth || err.bloqueio)) return aviso('Central de Downloads: ' + err.message);
-        if (err && err.rede) { erros.push(texto(x.jobName) + ': ' + err.message); continue; } // tenta de novo na próxima volta
-        ja.add(idx);
-        erros.push(texto(x.jobName) + ': ' + err.message);
-        log('aviso', 'Central de Downloads (' + texto(x.jobName) + '): ' + err.message);
-        continue;
-      }
-      ja.add(idx);
-      const a = aplicarResultado(dia, d, e, v, r, texto(x.jobName) || 'Central de Downloads');
-      if (a.ok) {
-        // Aprende o código do usuário pelo nome do arquivo ("…-0201xxxxSPE.xlsx"), para as próximas buscas virem só dele.
-        const cod = /-([A-Z0-9]{4,20})\.(xlsx|csv|zip)$/i.exec(texto(x.fileUrl));
-        if (!operador && cod) { armazem.set('codigoOperador', cod[1].toUpperCase()); log('info', 'Código do usuário do JMS aprendido pelo arquivo da Central de Downloads: ' + cod[1].toUpperCase() + '.'); }
-        e.central = {quando: Date.now(), msg: 'Resultado achado na Central de Downloads (' + texto(x.jobName) + ').'};
-        armazem.marcar(d);
-        log('info', 'Envio ' + e.n + ': resultado achado na Central de Downloads (' + texto(x.jobName) + ').');
-        return {ok: true, msg: a.msg + ' (Central de Downloads: ' + texto(x.jobName) + ')'};
-      }
-    }
-    const gerando = daImportacao.filter(y => String(y.statusType) === '0').length;
-    const outros = daImportacao.filter(y => ['0', '1'].indexOf(String(y.statusType)) < 0).length;
-    const prontos = daImportacao.filter(y => String(y.statusType) === '1').length;
-    const visto = regs.length + ' arquivo(s) na Central de Downloads desde ' + iniTexto.slice(11, 16) + (operador ? ' (usuário ' + operador + ')' : '') + ', ' +
-      daImportacao.length + ' da importação';
-    return aviso(erros.length ? 'Não consegui ler ' + erros.length + ' arquivo(s) da importação: ' + erros.slice(0, 2).join(' | ')
-      : gerando ? 'A Central de Downloads ainda está gerando ' + gerando + ' arquivo(s) da importação: o app olha de novo em instantes. (' + visto + ')'
-        : outros ? outros + ' arquivo(s) da importação na Central de Downloads sem "Sucesso" (veja o Estado no JMS). (' + visto + ')'
-          : prontos ? 'Os arquivos da importação na Central de Downloads não têm as remessas que faltam neste envio. (' + visto + ')'
-            : regs.length || operador ? 'Nenhum arquivo da importação na Central de Downloads ainda: faça o upload e a Confirmação de importação no JMS. (' + visto + ')'
-              : 'A Central de Downloads veio vazia. Se você já fez a importação, informe o código do seu usuário do JMS em Configurações (ex.: o final do nome do arquivo exportado, …-0201xxxxSPE).');
-  }
-  /** Envios que ainda esperam a importação (com remessas sem 3 Segmentos), dos últimos 2 dias. */
-  function enviosEsperando() {
-    const hoje = hojeSp(), out = [];
-    [somaDias(hoje, -1), hoje].forEach(dia => {
-      const d = armazem.pegar(dia, false);
-      if (!d) return;
-      d.envios.forEach(e => {
-        const v = d.viagens.get(e.viagem);
-        if (v && conferente.pendentesDoEnvio(d, v, e.n).length) out.push({dia, d, e, v});
-      });
-    });
-    return out;
-  }
-  // De tempos em tempos: os envios esperando a importação (das últimas 6 h) procuram o resultado sozinhos na Central de Downloads.
-  let buscandoCentral = false;
-  const intervaloCentral = Math.max(1, Number(process.env.RRE_CENTRAL_SEGUNDOS) || 30) * 1000;
-  const timerCentral = setInterval(async () => {
-    const ce = conferente.estado;
-    // AuthToken recusado: tenta de novo a cada 5 min (o do DashMaster pode ter sido trocado lá).
-    if (buscandoCentral || !credenciais().fonte || (ce.auth && Date.now() - (ce.authEm || 0) < 5 * 60000) || ce.pausaAte > Date.now()) return;
-    buscandoCentral = true;
-    try {
-      for (const x of enviosEsperando()) {
-        if (Date.now() - Math.max(x.e.quando || 0, x.e.modeloEm || 0) > 6 * 3600000 || conferente.emAndamento(x.dia, x.e.n)) continue;
-        if (x.e.estado !== 'importacao') { x.e.estado = 'importacao'; armazem.marcar(x.d); }
-        const authAntes = conferente.estado.authEm || 0;
-        await buscarCentral(x.dia, x.d, x.e, x.v);
-        if (conferente.estado.auth && (conferente.estado.authEm || 0) !== authAntes) return;
-        if (conferente.estado.auth && conferente.estado.authEm === authAntes) Object.assign(conferente.estado, {auth: false, authMsg: ''}); // voltou a funcionar
-      }
-    } catch (err) { log('erro', 'Central de Downloads: ' + (err && err.stack || err)); }
-    finally { buscandoCentral = false; }
-  }, intervaloCentral);
-  timerCentral.unref();
 
   async function rotearResto(req, res, url, rota, metodo) {
     if (rota === '/api/painel' && metodo === 'GET') {
@@ -2089,7 +1718,7 @@ function criarApp(cfg) {
     if (rota === '/api/estado' && metodo === 'GET') return enviarJson(res, 200, {estado: estadoPublico()});
     if (rota === '/api/config' && metodo === 'GET') {
       const c = credenciais();
-      return enviarJson(res, 200, {local: local(req), codigoOperador: armazem.get('codigoOperador') || '', token: {fonte: c.fonte, proprio: !!tokenProprio(), dashmaster: !!credenciaisDashmaster(cfg)},
+      return enviarJson(res, 200, {local: local(req), token: {fonte: c.fonte, proprio: !!tokenProprio(), dashmaster: !!credenciaisDashmaster(cfg)},
         registro: local(req) ? REGISTRO.slice(-60) : [], diasGravados: armazem.diasGravados(), estado: estadoPublico()});
     }
     if (rota === '/api/token' && (metodo === 'POST' || metodo === 'DELETE')) {
@@ -2105,13 +1734,14 @@ function criarApp(cfg) {
       log('info', 'AuthToken do JMS salvo neste app.');
       try {
         jms.novaRodada();
-        // Teste na Central de Downloads (a mesma consulta da importação): o app nunca pesquisa remessa por remessa no JMS.
-        await jms.exportacoes(armazem.get('codigoOperador') || '', agoraTexto(Date.now() - 3600000), agoraTexto(Date.now() + 5 * 60000), 1);
+        // Teste na Info de carga e descarga (a consulta de "quem bipou"), com um ID que não existe: só interessa se o JMS aceita o AuthToken.
+        try { await jms.registros('troncal', 'TESTE00000000'); }
+        catch (err) { if (err && (err.auth || err.rede || err.bloqueio)) throw err; }
         Object.assign(conferente.estado, {auth: false, authMsg: ''});
         const n = retomar(false);
         return enviarJson(res, 200, {ok: true, msg: 'AuthToken salvo e aceito pelo JMS.' + (n ? ' Conferindo ' + n + ' envio(s) que estavam esperando.' : '')});
       } catch (e) {
-        return enviarJson(res, 200, {ok: false, salvo: true, erro: 'AuthToken salvo, mas o teste na Central de Downloads falhou: ' + e.message});
+        return enviarJson(res, 200, {ok: false, salvo: true, erro: 'AuthToken salvo, mas o teste no JMS falhou: ' + e.message});
       }
     }
     return enviarJson(res, 404, {ok: false, erro: 'Endereço desconhecido.'});
@@ -2182,5 +1812,5 @@ function iniciar() {
 if (require.main === module) iniciar();
 
 module.exports = {montarRotas, lerCodigo, rotaCorreta, rotaPorNome, conferir, turnoDe, horaDe, chaveNome, segNorm, remessaBase, listaCodigos,
-  somaDias, listaDias, diaValido, hojeSp, limparToken, celulaCsv, paginaJms, q, lerTexto, lerArquivo, horarioNorm, lerXlsx, escreverModelo, lerResultadoJms,
-  CABECALHO_MODELO, CABECALHOS_MODELO, LIMITE_IMPORTACAO, SITUACOES, NOME_SITUACAO};
+  somaDias, listaDias, diaValido, hojeSp, limparToken, celulaCsv, paginaJms, q, horarioNorm, lerXlsx, lerResultadoJms,
+  CABECALHO_MODELO, CABECALHOS_MODELO, LIMITE_ENVIO, SITUACOES, NOME_SITUACAO};
