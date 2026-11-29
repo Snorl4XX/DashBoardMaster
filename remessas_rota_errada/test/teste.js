@@ -182,7 +182,8 @@ function testarLeitura() {
   // Importação do JMS: planilha modelo (ida e volta) e planilha do resultado (Central de Downloads)
   const modelo = app.escreverModelo(['888700000001', '888700000002']);
   const abas = app.lerXlsx(modelo);
-  igual(abas[0].linhas, [['运单号Número de pedido JMS'], ['888700000001'], ['888700000002']], 'planilha modelo: cabeçalho na A1 e as remessas como texto');
+  igual(abas[0].linhas, [['运单号Número de pedido JMS', '客户订单编号EncomendaNº', '第三方单号Nº pedidos terceiros'], ['888700000001'], ['888700000002']],
+    'planilha modelo: os 3 cabeçalhos do JMS e as remessas como texto na coluna A');
   igual(app.lerArquivo(modelo).itens.map(i => i.remessa), ['888700000001', '888700000002'], 'a planilha modelo também serve de envio');
   assert.throws(() => app.escreverModelo(Array.from({length: app.LIMITE_IMPORTACAO + 1}, (_, k) => String(888000000000 + k))), /no máximo 50000/);
   verificacoes++;
@@ -495,7 +496,7 @@ async function testarApp() {
     ev = await esperarEstado(porta, hoje, nImp, ['importacao']);
     igual([ev.envio.estado, ev.faltam, ev.envio.situacoes.aguardando], ['importacao', 10, 10], 'esperando o resultado do JMS (10 remessas)');
     const bruto2 = Buffer.from(await (await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nImp)).arrayBuffer());
-    igual(app.lerXlsx(bruto2)[0].linhas, [['运单号Número de pedido JMS']].concat(ids9.map(w => [w])), 'planilha para o JMS com as 10 remessas do envio');
+    igual(app.lerXlsx(bruto2)[0].linhas, [app.CABECALHOS_MODELO].concat(ids9.map(w => [w])), 'planilha para o JMS com as 10 remessas do envio');
     igual((await http(porta, '/api/modelo?dia=' + hoje + '&n=99999')).status, 404, 'planilha de envio que não existe');
     const resultadoArq = (linhas, cab) => planilha([cab || ['Número de pedido JMS', '3 Segmentos', 'Horário da última operação', 'Base de entrega']].concat(linhas)).toString('base64');
     r = await http(porta, '/api/resultado', {json: {dia: hoje, n: nImp, arquivo: resultadoArq([['888999999999', 'SP,1,1', '', '']])}});
@@ -521,6 +522,39 @@ async function testarApp() {
     ok(r.corpo.ok, 'trocou para a importação');
     ev = await esperarEstado(porta, hoje, nAuto, ['importacao']);
     igual([ev.envio.modo, ev.faltam], ['importacao', 2], 'agora espera o resultado do JMS');
+
+    // ---------------------------------------------------------------- Central de Downloads: o app acha o resultado sozinho
+    await parar(filho);
+    fs.writeFileSync(path.join(tmp, 'dados', 'authtoken.json'), JSON.stringify({authToken: falso.TOKEN_BOM}));
+    filho = await subir(Object.assign({}, env, {RRE_CENTRAL_SEGUNDOS: '1'}), porta);
+    const ids10 = lista('888700', 18, 25);
+    r = await conferir({viagem: 'DKGX960', rota: 'SP BRE', texto: ids10.join('\n'), modo: 'importacao'});
+    const nC = r.corpo.n;
+    await esperarEstado(porta, hoje, nC, ['importacao']);
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC, {method: 'POST', json: {acao: 'central'}});
+    ok(!r.corpo.ok && /Nenhum arquivo da importação/.test(r.corpo.erro), 'Central de Downloads sem arquivo: avisa');
+    igual(jms.chamadas.pageBalance.slice(-1)[0], '', 'sem o código do usuário: pede sem operatorCode');
+    r = await http(porta, '/api/operador', {json: {codigo: ' 0201teste '}});
+    ok(r.corpo.ok, 'código do usuário do JMS salvo');
+    igual((await http(porta, '/api/operador', {json: {codigo: '<x>'}})).status, 400, 'código inválido recusado');
+    igual((await http(porta, '/api/config')).corpo.codigoOperador, '0201TESTE', 'código em Configurações');
+    await fetch('http://127.0.0.1:' + porta + '/api/modelo?dia=' + hoje + '&n=' + nC); // baixar a planilha marca a hora
+    jms.estado.exportacoes = [{id: 'X1', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 0, createTime: hoje + ' 23:59:00', fileUrl: '', jobName: 'EXP_ESTA'}];
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nC, {method: 'POST', json: {acao: 'central'}});
+    ok(!r.corpo.ok && /ainda está gerando 1 arquivo/.test(r.corpo.erro), 'arquivo ainda sendo gerado: espera');
+    igual(jms.chamadas.pageBalance.slice(-1)[0], '0201TESTE', 'pede com o código do usuário (operatorCode)');
+    const resArq = linhas => planilha([['运单号Número de pedido JMS', '三段码3 Segmentos']].concat(linhas));
+    jms.estado.blobs.set('pasta/outra.xlsx', resArq([['888999999998', 'SP,1,1']]));
+    jms.estado.blobs.set('pasta/esta.xlsx', resArq(ids10.map((w, k) => [w, k === 0 ? 'BAU,412-02,015' : 'SP,397-00,1'])));
+    jms.estado.exportacoes = [
+      {id: 'X2', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 1, createTime: hoje + ' 23:59:30', fileUrl: 'pasta/outra.xlsx', jobName: 'EXP_OUTRA'},
+      {id: 'X1', modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', statusType: 1, createTime: hoje + ' 23:59:00', fileUrl: 'pasta/esta.xlsx', jobName: 'EXP_ESTA'},
+      {id: 'X3', modelType: 'OUTRO_EXPORT', statusType: 1, createTime: hoje + ' 23:59:40', fileUrl: 'pasta/outra.xlsx', jobName: 'OUTRO'}];
+    ev = await esperarEstado(porta, hoje, nC, ['pronto'], 15000);
+    igual([ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.resultado.arquivo], [1, 7, 'EXP_ESTA'],
+      'achou sozinho, na Central de Downloads, o arquivo deste envio (e pulou o de outra importação)');
+    ok(/Resultado achado na Central de Downloads/.test(ev.envio.central.msg), 'mensagem da Central de Downloads no envio');
+    ok(jms.chamadas.blob >= 2 && jms.chamadas.blobComToken === 0, 'baixa pelo link assinado, sem mandar o AuthToken para o armazenamento');
   } catch (e) {
     if (filho && filho.saida) console.error('--- saída do app ---\n' + filho.saida.slice(-3000));
     throw e;

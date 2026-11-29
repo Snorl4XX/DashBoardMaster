@@ -159,7 +159,8 @@
   function agendar() {
     clearTimeout(st.timer);
     if (document.hidden) return;
-    st.timer = setTimeout(ciclo, st.falhaRede ? 15000 : ocupado() ? 2500 : 30000);
+    const env = st.envio && st.envio.envio, esperandoCentral = env && env.estado === 'importacao';
+    st.timer = setTimeout(ciclo, st.falhaRede ? 15000 : ocupado() ? 2500 : esperandoCentral ? 5000 : 30000);
   }
   async function carregar() {
     const seq = ++st.seq;
@@ -452,6 +453,11 @@
     $('impBaixar').href = 'api/modelo?dia=' + encodeURIComponent(e.dia) + '&n=' + encodeURIComponent(e.n);
     $('impBaixarInfo').textContent = fmt(Math.min(qtd, j.limiteImportacao || 50000)) + ' remessa(s) sem o 3 Segmentos (a importação aceita até ' + fmt(j.limiteImportacao || 50000) + ')';
     $('impInfo').textContent = e.resultado ? 'Último resultado: ' + (e.resultado.arquivo || 'planilha') + ' · ' + fmt(e.resultado.achadas) + ' remessa(s) deste envio' : '';
+    const es = j.estado || {}, semToken = !es.token;
+    $('impCentral').disabled = semToken;
+    $('impCentralMsg').textContent = semToken ? 'Sem AuthToken o app não consegue olhar a Central de Downloads: envie o arquivo você mesmo (abaixo).'
+      : e.central && e.central.msg ? hora(e.central.quando) + ' · ' + e.central.msg + (e.modeloEm && e.estado === 'importacao' ? ' (procura de novo a cada 30 s)' : '')
+        : 'Baixe a planilha (passo 1): a partir daí o app procura a cada 30 s.';
     $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length);
   }
   async function enviarResultado() {
@@ -468,6 +474,18 @@
       if (j.ok) $('impArquivo').value = '';
     } catch (err) { res.className = 'resultado erro'; res.textContent = 'Não consegui enviar: ' + err.message; }
     finally { $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length); }
+    ciclo();
+  }
+  async function procurarCentral() {
+    const e = st.envio && st.envio.envio;
+    if (!e) return;
+    $('impCentral').disabled = true;
+    $('impCentralMsg').textContent = 'Procurando na Central de Downloads…';
+    try {
+      const j = await pedirJson('api/envio?dia=' + encodeURIComponent(e.dia) + '&n=' + encodeURIComponent(e.n), {method: 'POST', json: {acao: 'central'}});
+      $('impCentralMsg').textContent = j.ok ? j.msg : j.erro;
+    } catch (err) { $('impCentralMsg').textContent = 'Não consegui procurar: ' + err.message; }
+    finally { $('impCentral').disabled = false; }
     ciclo();
   }
   async function trocarModo(acao) {
@@ -870,6 +888,8 @@
     $('cfgApagar').hidden = !j.token.proprio;
     $('cfgRegistro').textContent = (j.registro || []).join('\n');
     if (completo) {
+      $('cfgOperador').value = j.codigoOperador || '';
+      $('cfgOperadorResultado').textContent = '';
       $('cfgSoLocal').hidden = !!j.local;
       $('cfgForm').hidden = !j.local;
       $('cfgDias').textContent = j.diasGravados && j.diasGravados.length ? j.diasGravados.map(diaBr).join(', ') : 'nenhum ainda';
@@ -899,6 +919,15 @@
       lerConfig(false).catch(() => {});
     } catch (e) { res.className = 'resultado erro'; res.textContent = e.message; }
     finally { $('cfgSalvar').disabled = false; }
+  }
+  async function salvarOperador() {
+    const res = $('cfgOperadorResultado');
+    try {
+      const j = await pedirJson('api/operador', {method: 'POST', json: {codigo: $('cfgOperador').value}});
+      res.className = 'resultado ' + (j.ok ? 'ok' : 'erro');
+      res.textContent = j.ok ? j.msg : j.erro;
+      if (j.ok) $('cfgOperador').value = $('cfgOperador').value.trim().toUpperCase();
+    } catch (e) { res.className = 'resultado erro'; res.textContent = e.message; }
   }
   async function apagarToken() {
     if (!window.confirm('Apagar o AuthToken salvo neste app? (Se o DashMaster deste computador tiver um, o app passa a usar o dele.)')) return;
@@ -959,6 +988,9 @@
     $('resUsarImportacao').addEventListener('click', () => trocarModo('importacao'));
     $('impAutomatico').addEventListener('click', () => trocarModo('automatico'));
     $('impEnviar').addEventListener('click', enviarResultado);
+    $('impCentral').addEventListener('click', procurarCentral);
+    $('impBaixar').addEventListener('click', () => setTimeout(ciclo, 1500)); // a planilha baixada liga a busca na Central de Downloads
+    $('cfgOperadorSalvar').addEventListener('click', salvarOperador);
     $('impArquivo').addEventListener('change', () => { $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length); $('impResultado').textContent = ''; });
     $('resApagar').addEventListener('click', () => { const e = st.envio && st.envio.envio; if (e) apagarEnvio(e.dia, e.n); });
     Object.keys(CAMPOS).forEach(k => {

@@ -59,8 +59,9 @@ function bipes(dia) {
 }
 
 function criar() {
-  const chamadas = {bipes: {}, paginas: {}, gestao: 0, gestaoRemessas: 0, semToken: 0};
-  const estado = {modo: 'normal', dia: new Date().toISOString().slice(0, 10)};
+  const chamadas = {bipes: {}, paginas: {}, gestao: 0, gestaoRemessas: 0, semToken: 0, pageBalance: [], blob: 0, blobComToken: 0};
+  // Central de Downloads: os arquivos exportados (como /networkmanagement/ft/ftExport/pageBalance devolve) e o conteúdo de cada um.
+  const estado = {modo: 'normal', dia: new Date().toISOString().slice(0, 10), exportacoes: [], blobs: new Map()};
   const dados = base();
   const responder = (res, obj, status) => { res.writeHead(status || 200, {'Content-Type': 'application/json'}); res.end(JSON.stringify(obj)); };
   const ok = data => ({code: 1, msg: '请求成功', data, succ: true, fail: false});
@@ -74,6 +75,16 @@ function criar() {
     const corpo = Buffer.concat(partes);
     const url = new URL(req.url, 'http://x'), p = url.searchParams, caminho = url.pathname;
     if (caminho === '/networkmanagement/omsWaybill/shippingWaybillList') chamadas.gestaoTentativas = (chamadas.gestaoTentativas || 0) + 1;
+    // Armazenamento de arquivos (pro-jmsbr-file): link assinado, sem AuthToken.
+    if (caminho.startsWith('/blob/')) {
+      chamadas.blob++;
+      if (req.headers.authtoken) chamadas.blobComToken++;
+      const b = estado.blobs.get(decodeURIComponent(caminho.slice(6)));
+      if (!b) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, {'Content-Type': 'application/octet-stream'});
+      res.end(b);
+      return;
+    }
     if (req.headers.authtoken !== TOKEN_BOM) { chamadas.semToken++; return responder(res, {code: 401, msg: 'token失效，请重新登录', succ: false, fail: true}); }
     if (estado.modo === 'html') { res.writeHead(200, {'Content-Type': 'text/html'}); res.end('<html><head><title>Acesso negado</title></head><body>bloqueado</body></html>'); return; }
     const m = /^\/transportation\/(trackingDeatil|tmsBranchTrackingDetail)\/(loading|unloading)\/scan\/(list|page)$/.exec(caminho);
@@ -97,6 +108,13 @@ function criar() {
       if (id === 'DKGX900') regs = regs.concat([{billCode: '888599999999', networkCode: '14804', scanUser: 'OUTRA BASE', scanTime: estado.dia + ' 01:00:00'},
         {billCode: R('888500', 1) + '-001', networkCode: '30001', scanUser: 'ANA SOUZA', scanTime: estado.dia + ' 15:59:00.0', nextStation: 'SP BRE'}]);
       return responder(res, ok(paginar(regs, p.get('current'), p.get('size'))));
+    }
+    if (caminho === '/networkmanagement/ft/ftExport/pageBalance') {
+      chamadas.pageBalance.push(p.get('operatorCode') || '');
+      return responder(res, ok(paginar(estado.exportacoes, p.get('current'), p.get('size'))));
+    }
+    if (caminho === '/networkmanagement/file/downloadFile') {
+      return responder(res, ok('http://127.0.0.1:' + servidor.address().port + '/blob/' + encodeURIComponent(p.get('path') || '') + '?sv=2023-11-03&sig=x'));
     }
     if (caminho === '/networkmanagement/omsWaybill/shippingWaybillList' && req.method === 'POST') {
       chamadas.gestao++;

@@ -93,10 +93,14 @@
         <ol class="imp-passos">
           <li><a class="btn btn-primario btn-p" id="impBaixar" href="#" download>Baixar a planilha para o JMS</a> <span class="apagado" id="impBaixarInfo"></span></li>
           <li>No JMS, em <b>Gestão de pedido JMS de remessa</b>: <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> (escolha a planilha baixada) › <b>Confirmação de importação</b>.</li>
-          <li>Clique em <b>Central de Downloads</b>: na janela <b>Download documento exportado</b>, clique em <b>Consultar</b>, espere o <b>Estado</b> do arquivo ficar pronto e baixe pela coluna <b>Operação</b> (o JMS guarda os arquivos por 7 dias).</li>
-          <li><input type="file" id="impArquivo" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain">
-            <button type="button" class="btn btn-primario btn-p" id="impEnviar" disabled>Enviar o resultado do JMS</button></li>
+          <li>Pronto: o app procura o resultado na <b>Central de Downloads</b> sozinho e confere. <button type="button" class="btn btn-p" id="impCentral">Procurar agora</button>
+            <div class="imp-central" id="impCentralMsg" role="status"></div></li>
         </ol>
+        <div class="imp-manual">
+          <span>Ou envie você mesmo o arquivo da Central de Downloads (Consultar › Baixar na coluna Operação):</span>
+          <input type="file" id="impArquivo" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain">
+          <button type="button" class="btn btn-primario btn-p" id="impEnviar" disabled>Enviar o resultado do JMS</button>
+        </div>
         <div class="resultado" id="impResultado" role="status"></div>
         <p class="apagado imp-nota">O JMS exporta as colunas da lista da tela: deixe a coluna <b>3 Segmentos</b> na lista da Gestão de pedido.</p>
         <div class="imp-acoes"><button type="button" class="btn btn-p" id="impAutomatico">Consultar automático (1.000 por vez)</button></div>
@@ -315,6 +319,11 @@
           <button type="button" class="btn" id="cfgApagar">Apagar o AuthToken deste app</button>
         </div>
         <div class="resultado" id="cfgResultado" role="status"></div>
+      </div>
+      <div class="cfg-operador">
+        <label for="cfgOperador"><strong>Código do seu usuário no JMS</strong> <span class="apagado">· para o app achar o resultado da importação na Central de Downloads (ex.: 0201xxxxSPE: aparece no fim do nome do arquivo exportado e na marca d'água do JMS)</span></label>
+        <div class="dlg-acoes"><input type="text" id="cfgOperador" maxlength="30" spellcheck="false" autocomplete="off" placeholder="Ex.: 0201xxxxSPE"><button type="button" class="btn" id="cfgOperadorSalvar">Salvar o código</button></div>
+        <div class="resultado" id="cfgOperadorResultado" role="status"></div>
       </div>
       <div><strong>Dias guardados</strong> · <span id="cfgDias" class="apagado">…</span></div>
       <div id="cfgRegistroBloco" hidden><strong>Registro (últimas linhas)</strong><pre id="cfgRegistro"></pre></div>

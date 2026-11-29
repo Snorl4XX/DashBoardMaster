@@ -1,4 +1,4 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.1
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.2
 ================================================================================================
 
 O que faz
@@ -36,15 +36,19 @@ turno, por segmento e QUEM FEZ MAIS ERROS.
 Importação do JMS (Consultas por importação)
 --------------------------------------------
 Para lotes grandes, ou quando a consulta automática parou (AuthToken vencido, JMS bloqueou). No resultado do envio:
-1. "Baixar a planilha para o JMS": a planilha modelo (运单号导入查询模板) já preenchida, com as remessas do envio que ainda
-   estão sem o 3 Segmentos na coluna "运单号Número de pedido JMS" (como texto, a partir da linha 2; até 50.000).
+1. "Baixar a planilha para o JMS": o modelo do JMS (运单号导入查询模板, com os 3 cabeçalhos: 运单号Número de pedido JMS,
+   客户订单编号EncomendaNº e 第三方单号Nº pedidos terceiros) já preenchido com as remessas do envio que ainda estão sem o
+   3 Segmentos, na coluna A, como texto, a partir da linha 2 (até 50.000).
 2. No JMS, em Gestão de pedido JMS de remessa: Consultas por importação › Fazer upload de arquivo (escolha a planilha
    baixada) › Confirmação de importação.
-3. Clique em Central de Downloads: na janela "Download documento exportado", clique em Consultar, espere o Estado do
-   arquivo ficar pronto e baixe pela coluna Operação (o JMS guarda os arquivos dos últimos 7 dias).
-4. "Escolher arquivo" › o arquivo baixado › "Enviar o resultado do JMS". O app lê a coluna 3 Segmentos e confere tudo
-   na hora, sem consultar a Gestão de pedido de 1.000 em 1.000. Não precisa de AuthToken para isso (só para procurar
-   quem bipou, quando a lista não tem "Digitalizado por").
+3. Pronto: o app procura o resultado na Central de Downloads sozinho (a cada 30 s, por 3 horas depois de baixar a
+   planilha), baixa o arquivo "寄件运单导入查询导出" com Estado Sucesso e confere. "Procurar agora" procura na hora.
+   Ele só usa o arquivo cujas remessas são deste envio (pula o de outra importação) e usa o mesmo usuário do AuthToken
+   do app: faça a importação no JMS com esse usuário.
+   Se a Central de Downloads pedir o código do seu usuário: Configurações › "Código do seu usuário no JMS"
+   (ex.: 0201xxxxSPE: aparece no fim do nome do arquivo exportado e na marca d'água do JMS).
+4. Sem AuthToken, ou se preferir: na Central de Downloads (Consultar › Baixar na coluna Operação) baixe o arquivo e
+   envie em "Enviar o resultado do JMS".
 O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista da Gestão de pedido.
 Remessa que não veio no arquivo fica "Sem 3 Segmentos". Envio automático que parou: botão "Usar a importação do JMS".
 Envio pela importação: botão "Consultar automático (1.000 por vez)" volta para a consulta automática.
@@ -139,4 +143,4 @@ scraper.js (servidor, JMS, leitura das remessas, conferência e somas), dashboar
 rotas.json.
 node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura das remessas, envios, quem bipou, histórico,
                       planilha, AuthToken, senha, segurança, gravação e bloqueio)
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_1_0.zip)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_2_0.zip)
