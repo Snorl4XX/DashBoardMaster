@@ -1,0 +1,146 @@
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.2
+================================================================================================
+
+O que faz
+---------
+Você informa o ID DE VIAGEM, a ROTA desse ID e manda as REMESSAS. O app pesquisa cada remessa na Gestão de pedido JMS
+de remessa (a tela que mostra o "3 Segmentos"), confere na tabela de rotas do SC e mostra quais estão na ROTA ERRADA,
+com o destino correto e a doca. Cada envio fica guardado: o histórico mostra os erros por dia, por ID, por rota, por
+turno, por segmento e QUEM FEZ MAIS ERROS.
+
+1. Conferir remessas (no topo da página):
+   - ID de viagem: ex.: DKGX26112900051 (troncal) ou SRTR22606546911 (secundária).
+   - Rota do ID: escolha na lista (é a tabela de rotas do SC, com a doca).
+   - Remessas: cole uma por linha (ou separadas por vírgula), OU as colunas copiadas da tela "Digitalização de
+     carregamento" do JMS com o cabeçalho (Número de pedido JMS, Número do lote, Digitalizado por, Tempo de
+     digitalização…), OU envie a planilha exportada (.xlsx, .csv ou .txt).
+   - Clique em "Conferir remessas". O resultado aparece logo abaixo e vai se completando enquanto o JMS responde.
+2. Como consultar o 3 Segmentos (escolha no envio):
+   - Automática: o app consulta a Gestão de pedido de 1.000 em 1.000 (50.000 remessas = 50 consultas seguidas).
+   - Importação do JMS (até 50.000 de uma vez, sem as 50 consultas): veja "Importação do JMS" abaixo.
+   Remessa que já foi consultada não vai de novo. Guarda só o 3 Segmentos, o horário da última operação e a base de
+   entrega. Nada de nome, endereço, telefone ou CPF. No máximo 50.000 remessas por envio (o limite da importação).
+3. Conferência (tabela de rotas do SC):
+   - 1º segmento GRU, SP, SBN ou MOO: o 1º e o 2º segmento juntos. Ex.: GRU,404-06,123 → GRU,404-06 → F S-PENHA 03-SP.
+   - os outros: só o 1º. Ex.: BAU,412-02,015 → BAU → DC BAU-SP.
+   - a rota que cita o 2º segmento vence a geral: SP,402-01 → DC TBT-SP; SP,395-05 → DC GRU-SP; SP,397-00 → SP BRE
+     (SP com 2º segmento que não está em nenhuma outra rota fica no SP BRE, que tem o SP geral).
+   A rota da tabela não é a rota do ID → ROTA ERRADA.
+4. Quem bipou (para o "Quem fez mais erros"):
+   - colou as colunas com "Digitalizado por"? O nome vem da lista (e o turno do "Tempo de digitalização").
+   - colou só os números? O app procura as remessas erradas no "Bipe de carregamento" do SP GRU desse ID no JMS
+     (Info de carga e descarga › Digitalização de carregamento). Se o ID não existir no JMS, ou a remessa não estiver
+     no bipe, fica "Não informado" e o resultado avisa.
+   Turno: T1 06h–14h, T2 14h–22h, T3 22h–06h, pelo horário do bipe (sem ele, pelo horário do envio).
+
+Importação do JMS (Consultas por importação)
+--------------------------------------------
+Para lotes grandes, ou quando a consulta automática parou (AuthToken vencido, JMS bloqueou). No resultado do envio:
+1. "Baixar a planilha para o JMS": o modelo do JMS (运单号导入查询模板, com os 3 cabeçalhos: 运单号Número de pedido JMS,
+   客户订单编号EncomendaNº e 第三方单号Nº pedidos terceiros) já preenchido com as remessas do envio que ainda estão sem o
+   3 Segmentos, na coluna A, como texto, a partir da linha 2 (até 50.000).
+2. No JMS, em Gestão de pedido JMS de remessa: Consultas por importação › Fazer upload de arquivo (escolha a planilha
+   baixada) › Confirmação de importação.
+3. Pronto: o app procura o resultado na Central de Downloads sozinho (a cada 30 s, por 3 horas depois de baixar a
+   planilha), baixa o arquivo "寄件运单导入查询导出" com Estado Sucesso e confere. "Procurar agora" procura na hora.
+   Ele só usa o arquivo cujas remessas são deste envio (pula o de outra importação) e usa o mesmo usuário do AuthToken
+   do app: faça a importação no JMS com esse usuário.
+   Se a Central de Downloads pedir o código do seu usuário: Configurações › "Código do seu usuário no JMS"
+   (ex.: 0201xxxxSPE: aparece no fim do nome do arquivo exportado e na marca d'água do JMS).
+4. Sem AuthToken, ou se preferir: na Central de Downloads (Consultar › Baixar na coluna Operação) baixe o arquivo e
+   envie em "Enviar o resultado do JMS".
+O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista da Gestão de pedido.
+Remessa que não veio no arquivo fica "Sem 3 Segmentos". Envio automático que parou: botão "Usar a importação do JMS".
+Envio pela importação: botão "Consultar automático (1.000 por vez)" volta para a consulta automática.
+
+Resultado do envio
+------------------
+- Rota errada neste envio (vermelho), conferidas, o ID até agora (todos os envios do ID no dia) e as não conferidas.
+- Lista das remessas na rota errada do ID, com destino correto, doca correta, 3 Segmentos, quem bipou, turno e saca.
+- "Copiar as remessas erradas": copia a lista para colar onde precisar (ex.: para tirar do caminhão).
+- "Ver no histórico": abre o histórico filtrado nesse ID.
+- "Apagar este envio": apaga o envio (ex.: ID ou rota errada). As remessas de outros envios ficam.
+- "Tentar de novo": aparece quando a consulta parou (AuthToken vencido, JMS fora).
+- Quem bipou: se o JMS não responder (AuthToken vencido, pausa), o envio é conferido mesmo assim e só o nome fica
+  "Não informado", com aviso.
+Mandou mais remessas do mesmo ID? Elas somam no ID; as que já tinham sido enviadas contam uma vez só.
+Escolheu outra rota para um ID já enviado? O ID todo passa a ser conferido com a rota nova (o resultado avisa).
+
+Histórico
+---------
+- Filtros: datas (dia do envio, até 31 dias; atalhos Hoje, Ontem, 7 e 30 dias), linha, rota do ID, destino correto,
+  1º e 2º segmento, ID de viagem, quem bipou e turno. Valem para cartões, gráficos, envios, tabela e planilha.
+  O link da página guarda os filtros.
+- Cartões: remessas na rota errada (% e comparação com o dia anterior), conferidas, IDs com erro, quem fez mais erros,
+  turno, rota e segmento com mais erros, não conferidas. Clique num cartão para filtrar.
+- Gráficos: Quem fez mais erros, Erros por turno, Rotas com mais erros, Segmentos com mais erros, IDs mais afetados e
+  Para onde deveriam ir. Clique na barra para filtrar (de novo para tirar). Botão "Tabela" mostra os números.
+- Envios: cada lote enviado, com o número de erradas e a taxa. "Ver" abre o resultado; "Filtrar" filtra o histórico.
+- Remessas: abre em "Rota errada"; os botões mostram as outras situações. "Baixar planilha (CSV)" baixa a lista.
+
+Situações
+---------
+Rota errada              remessa de outra rota no caminhão. "Destino correto" diz para onde devia ir.
+Rota certa               remessa da rota do ID.
+Código fora da tabela    o 3 Segmentos não está em nenhuma rota (ex.: PPB, que saiu do SP BRE em 23/11 e não entrou em
+                         outra rota). Inclua no rotas.json.
+Sem 3 Segmentos          o JMS não tem o 3 Segmentos, ou a Gestão de pedido não achou a remessa (de novo depois de 1 h).
+Aguardando consulta      ainda não consultada (aparece enquanto o JMS responde, ou se a consulta parou).
+Rota fora da tabela      a rota do ID saiu do rotas.json.
+
+Como abrir (Windows, no computador do DashMaster)
+--------------------------------------------------
+1. No ZIP: botão direito > Propriedades > marque "Desbloquear" > OK.
+2. Botão direito no ZIP > Extrair tudo... > destino C:\ > Extrair. Fica a pasta C:\remessas_rota_errada.
+   (Já tinha a versão 1? Extraia por cima: a pasta dados e o config.json continuam.)
+3. Dois cliques no iniciar.bat. A janela preta mostra "Painel no ar". Deixe aberta.
+   Usa o Node.js do DashMaster (22.13 ou mais novo).
+4. Abra http://localhost:3900
+5. AuthToken: se o DashMaster está neste computador, o app usa o AuthToken dele. Senão (ou se vencer):
+   Configurações > cole o AuthToken > Salvar e testar. Os envios que estavam esperando são conferidos na hora.
+6. Atalho: botão direito no iniciar.bat > Enviar para > Área de trabalho. Ligar com o Windows: Windows + R >
+   shell:startup > cole ali o atalho.
+7. Outras pessoas da rede: http://NOME-DO-COMPUTADOR:3900 (para pedir senha, escreva a senha em "senha" no config.json
+   e abra o iniciar.bat de novo; quem abre neste computador não precisa de senha). O AuthToken só muda neste computador.
+
+Tabela de rotas (rotas.json, na pasta do app)
+---------------------------------------------
+Vem com a troncal de 23/11 (docas de longa distância desde 16/11) e a secundária de 16/11. Cada rota:
+  "rota": o nome (aparece na lista "Rota do ID") · "doca", "esteira", "linha", "obs"
+  "primeiro": códigos que valem só com o 1º segmento, ex.: ["BAU"]
+  "segundo": códigos que valem com o 2º segmento, ex.: {"GRU": ["404-06"]}
+Mudou a doca ou a rota? Abra o rotas.json no Bloco de Notas, mude e salve: o app confere tudo de novo (inclusive o
+histórico) em até 5 segundos, sem ir ao JMS. Arquivo com erro: o painel avisa e continua com a tabela anterior.
+
+config.json (criado na 1ª vez)
+------------------------------
+porta 3900 · escutar "0.0.0.0" ("127.0.0.1" = só este computador) · codigoBase "30001" · nomeBase "SP GRU" ·
+consultasPorSegundo 4 · remessasPorConsulta 1000 · segundosEntreConsultas 1 · buscarLogin true (false = não procurar quem
+bipou no JMS) · maxRemessasPorEnvio 50000 (o máximo) · diasGuardados 90 · maxDiasPeriodo 31 · senha "" · dashmaster "" (pasta do
+DashMaster; "nao" = não usar o AuthToken dele). Mudou? Feche a janela preta e abra o iniciar.bat.
+
+Arquivos: dados\envios-AAAA-MM-DD.json (os envios de cada dia), dados\registro.log, dados\authtoken.json (o AuthToken
+colado em Configurações). Não mande a pasta dados para ninguém.
+
+Se der problema
+---------------
+- "AuthToken do JMS vencido ou ausente": Configurações > cole um AuthToken novo (ou troque no DashMaster). O envio fica
+  guardado e é conferido assim que o AuthToken entrar.
+- "O JMS bloqueou as consultas": espere o horário que o aviso mostra e clique em "Tentar de novo". Se acontecer sempre,
+  diminua "consultasPorSegundo" no config.json (ex.: 2).
+- "O Excel cortou o número (8,88003E+14)": formate a coluna das remessas como Texto e copie de novo.
+- "A planilha não tem a coluna 3 Segmentos": na Gestão de pedido, deixe a coluna 3 Segmentos na lista e importe de novo.
+- "Nenhuma das remessas que faltam está nessa planilha": o arquivo da Central de Downloads é de outra importação.
+- "A Gestão de pedido devolveu remessas que não foram pedidas": o JMS mudou o pedido da tela. Mande um print do F12
+  (Rede > shippingWaybillList > Payload), sem o AuthToken.
+- "A porta 3900 já está em uso": o app já está aberto em outra janela.
+- "Falha de rede ao consultar o JMS" e o JMS abre no navegador: a empresa usa proxy. No iniciar.bat, apague o "rem" das
+  linhas do HTTPS_PROXY e coloque o endereço do proxy.
+
+Para quem mexe no código
+------------------------
+scraper.js (servidor, JMS, leitura das remessas, conferência e somas), dashboard.js (tela), index.html, style.css,
+rotas.json.
+node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura das remessas, envios, quem bipou, histórico,
+                      planilha, AuthToken, senha, segurança, gravação e bloqueio)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_2_0.zip)

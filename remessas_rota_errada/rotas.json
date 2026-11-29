@@ -1,0 +1,64 @@
+{
+  "_leia": "Tabela de rotas do SC SP GRU. 'primeiro' = códigos de 1º segmento que valem sozinhos (ex.: BAU). 'segundo' = códigos que só valem com o 2º segmento (ex.: GRU com 404-06). 'segmentosDuplos' = 1º segmentos conferidos com o 2º (linha secundária). Mudou a doca ou a rota? Edite aqui e salve: o painel confere de novo na hora, sem ir ao JMS.",
+  "atualizacao": {
+    "troncal": "23/11/2026 (docas de longa distância a partir de 16/11, atualizado em 23/11)",
+    "secundaria": "16/11/2026 (docas das rotas secundárias a partir de 16/11)"
+  },
+  "segmentosDuplos": ["GRU", "SP", "SBN", "MOO"],
+  "rotas": [
+    {"linha": "Troncal", "esteira": "7", "doca": "05", "rota": "GO GYN", "primeiro": ["GO"], "segundo": {}, "obs": ""},
+    {"linha": "Troncal", "esteira": "7", "doca": "06", "rota": "SC BNU", "primeiro": ["SC", "SC1", "XAP"], "segundo": {}, "obs": "Código novo: XAP"},
+    {"linha": "Troncal", "esteira": "7", "doca": "07", "rota": "RS NSR", "primeiro": ["RS", "RS1"], "segundo": {}, "obs": ""},
+    {"linha": "Troncal", "esteira": "7", "doca": "08", "rota": "DC TBT-SP", "primeiro": [], "segundo": {
+      "SP": ["402-01", "402-03", "402-05", "421-00"],
+      "GRU": ["402-00", "402-01", "402-02", "402-03", "402-04", "402-05", "402-06", "402-07", "402-08", "402-09", "402-10"]
+    }, "obs": "SP (antigo) e GRU (novo). Doca original 23"},
+    {"linha": "Troncal", "esteira": "7", "doca": "09", "rota": "BA FEC", "primeiro": ["BA", "SBA", "SNS"], "segundo": {}, "obs": "Doca original 18"},
+    {"linha": "Troncal", "esteira": "7", "doca": "10", "rota": "MG CGE", "primeiro": ["MG", "MG1", "CHV"], "segundo": {}, "obs": "Doca original 19"},
+    {"linha": "Troncal", "esteira": "4", "doca": "15", "rota": "CE FOR", "primeiro": ["CE", "NAT"], "segundo": {}, "obs": "Código novo: NAT. Doca original 09"},
+    {"linha": "Troncal", "esteira": "4", "doca": "16", "rota": "PR SJS", "primeiro": ["PR", "PR1", "CAC", "LDB", "MIA"], "segundo": {}, "obs": "Códigos novos: LDB, MIA"},
+    {"linha": "Troncal", "esteira": "4", "doca": "17", "rota": "PE JGS", "primeiro": ["PE", "BYE"], "segundo": {}, "obs": "Na tabela: PE, DC-BYE"},
+    {"linha": "Troncal", "esteira": "4", "doca": "18", "rota": "RJ SJM", "primeiro": ["RJ", "RJ1", "VDC", "CDG", "RJ2"], "segundo": {}, "obs": "Código novo: RJ2. Doca original 21"},
+    {"linha": "Troncal", "esteira": "4", "doca": "19", "rota": "SE AJU", "primeiro": ["SE", "AL"], "segundo": {}, "obs": "Doca original 15"},
+    {"linha": "Troncal", "esteira": "2", "doca": "20", "rota": "AM MAO", "primeiro": ["AM", "BVB"], "segundo": {}, "obs": "Rota nova. Movimentação manual de sacas"},
+    {"linha": "Troncal", "esteira": "2", "doca": "21, 22", "rota": "SP BRE", "primeiro": ["SOD", "SP", "SP1", "STM", "VCP"], "segundo": {}, "obs": "Saíram: BAU, JDF, AM, BVB, MRB, RO, TO, AC, XAP, SJP, NAT, BJE, MA, PPB, LDB, MIA. SP com 2º segmento fora das outras rotas fica aqui"},
+    {"linha": "Troncal", "esteira": "2", "doca": "23", "rota": "DC GRU-SP", "primeiro": [], "segundo": {
+      "SP": ["395-05", "395-06", "395-07", "381-04"],
+      "GRU": ["381-00", "381-01", "381-02", "381-03", "381-04", "381-05", "381-11", "381-13", "381-14", "381-15", "381-18", "381-19", "381-20", "381-21", "378-04"]
+    }, "obs": "SP (antigo) e GRU (novo). Doca original 44"},
+    {"linha": "Troncal", "esteira": "3", "doca": "44", "rota": "DF BSB", "primeiro": ["DF", "MRB", "RO", "TO", "AC"], "segundo": {}, "obs": "Códigos novos: MRB, RO, TO, AC. Doca original 38"},
+    {"linha": "Troncal", "esteira": "3", "doca": "43", "rota": "DC SBN-SP", "apelidos": ["SBN"], "primeiro": [], "segundo": {
+      "SBN": ["375-00", "375-01", "375-02", "375-03", "375-04", "375-05", "375-06", "375-07", "375-08", "375-09", "375-10", "375-11"]
+    }, "obs": "Código novo: 375-11. Doca original 08"},
+    {"linha": "Troncal", "esteira": "3", "doca": "42", "rota": "PI THE", "apelidos": ["THE"], "primeiro": ["PI", "IMP", "BJE", "MA"], "segundo": {}, "obs": "Códigos novos: BJE, MA (MA SLZ). Doca original 41"},
+    {"linha": "Troncal", "esteira": "3", "doca": "41", "rota": "PA ANA", "primeiro": ["PA"], "segundo": {}, "obs": "Doca original 20"},
+    {"linha": "Troncal", "esteira": "3", "doca": "40", "rota": "SP RBP", "primeiro": ["NE", "NE1", "SJP"], "segundo": {}, "obs": "Código novo: SJP. Doca original 39"},
+    {"linha": "Troncal", "esteira": "3", "doca": "39", "rota": "MT CGB", "primeiro": ["MT", "JPN"], "segundo": {}, "obs": "Doca original 42"},
+    {"linha": "Troncal", "esteira": "3", "doca": "38", "rota": "ES SRR", "primeiro": ["ES"], "segundo": {}, "obs": "Doca original 40"},
+
+    {"linha": "Secundária", "esteira": "6", "doca": "01", "rota": "DC S-VLANA-SP", "primeiro": ["VLANA"], "segundo": {}, "obs": "Reservado"},
+    {"linha": "Secundária", "esteira": "6", "doca": "02", "rota": "F S-PQBOTU-SP", "primeiro": [], "segundo": {"GRU": ["404-09"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "6", "doca": "03", "rota": "F S-MGUE 02-SP", "primeiro": [], "segundo": {"GRU": ["404-08"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "6", "doca": "04", "rota": "F VLMT-SP", "primeiro": [], "segundo": {"GRU": ["404-10"]}, "obs": "Com coluna de sustentação"},
+    {"linha": "Secundária", "esteira": "6", "doca": "05", "rota": "S-MGUE-SP", "primeiro": [], "segundo": {"GRU": ["404-01"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "6", "doca": "06", "rota": "F S-JBO-SP", "primeiro": [], "segundo": {"GRU": ["404-11"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "6", "doca": "07", "rota": "DC SSZ-SP", "primeiro": [], "segundo": {"GRU": ["378-00", "378-01", "378-02", "378-03", "378-05", "378-06"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "6", "doca": "09", "rota": "S-MGUE 02-SP", "primeiro": [], "segundo": {"GRU": ["404-13"]}, "obs": "Com coluna de sustentação"},
+    {"linha": "Secundária", "esteira": "6", "doca": "10", "rota": "DC S-MOO 02-SP", "primeiro": [], "segundo": {
+      "SP": ["364-00", "435-00", "350-00", "365-00", "381-12", "430-01", "430-05", "430-07", "430-08", "430-09"],
+      "MOO": ["430-00", "430-01", "430-02", "430-03", "430-04", "430-05", "430-06", "430-07", "430-08", "430-09"]
+    }, "obs": "SP (antigo) e MOO (novo)"},
+    {"linha": "Secundária", "esteira": "5", "doca": "12", "rota": "F S-SAP 02-SP", "primeiro": [], "segundo": {"GRU": ["404-12"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "5", "doca": "13", "rota": "F S-PENHA 03-SP", "primeiro": [], "segundo": {"GRU": ["404-06"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "5", "doca": "15", "rota": "S-SRAF-SP", "primeiro": [], "segundo": {"GRU": ["404-00"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "5", "doca": "17", "rota": "F S-PENHA-SP", "primeiro": [], "segundo": {"GRU": ["404-05"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "5", "doca": "18", "rota": "DC NOD-SP", "primeiro": ["NOD"], "segundo": {}, "obs": "Reservado"},
+    {"linha": "Secundária", "esteira": "5", "doca": "19", "rota": "F S-MGUE-SP", "primeiro": [], "segundo": {"GRU": ["404-04"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "5", "doca": "20", "rota": "S-SAPOP-SP", "primeiro": [], "segundo": {"GRU": ["404-03"]}, "obs": "Com coluna de sustentação"},
+    {"linha": "Secundária", "esteira": "5", "doca": "21", "rota": "DC JDF-MG", "primeiro": ["JDF"], "segundo": {}, "obs": "Docagem de carreta"},
+    {"linha": "Secundária", "esteira": "5", "doca": "22", "rota": "DC BAU-SP", "primeiro": ["BAU"], "segundo": {}, "obs": "Docagem de carreta"},
+    {"linha": "Secundária", "esteira": "5", "doca": "23", "rota": "MS CGR", "primeiro": ["MS"], "segundo": {}, "obs": "Docagem de carreta"},
+    {"linha": "Secundária", "esteira": "5", "doca": "24", "rota": "S-PENHA-SP", "primeiro": [], "segundo": {"GRU": ["404-02"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "5", "doca": "25", "rota": "F S-PENHA 02-SP", "primeiro": [], "segundo": {"GRU": ["404-07"]}, "obs": ""}
+  ]
+}

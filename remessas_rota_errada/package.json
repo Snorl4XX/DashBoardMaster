@@ -1,0 +1,16 @@
+{
+  "name": "jt-remessas-rota-errada",
+  "version": "2.2.0",
+  "private": true,
+  "description": "J&T SP GRU: conferência das remessas carregadas no caminhão da rota errada. ID de viagem + rota + remessas → 3 Segmentos da Gestão de pedido do JMS → tabela de rotas do SC, com histórico e quem fez mais erros.",
+  "main": "scraper.js",
+  "scripts": {
+    "start": "node scraper.js",
+    "test": "node test/teste.js",
+    "zip": "node gerar-zip.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "UNLICENSED"
+}

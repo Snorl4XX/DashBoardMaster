@@ -27,3 +27,7 @@ rota_certa/dados/
 rota_certa/config.json
 rota_certa/planilhas/
 rota_certa/dist/
+# Remessas na rota errada: envios do computador (dados), AuthToken, configuração e pacote gerado.
+remessas_rota_errada/dados/
+remessas_rota_errada/config.json
+remessas_rota_errada/dist/
