@@ -94,7 +94,7 @@
         <section class="card bloco envio-form" aria-labelledby="tituloConferir">
           <div class="section-head">
             <div><div class="kicker">Nova análise</div><h2 id="tituloConferir">Conferir remessas</h2>
-              <p class="head-sub">Digite o ID de viagem, escolha a rota desse ID e cole as remessas. Cada análise fica salva em <b>Análises salvas</b>, logo abaixo.</p></div>
+              <p class="head-sub">Digite o ID de viagem, escolha a rota desse ID e cole as remessas (ou envie a planilha). Cada análise fica salva em <b>Análises salvas</b>, logo abaixo.</p></div>
           </div>
           <form id="formEnvio" autocomplete="off">
             <div class="envio-grade">
@@ -115,11 +115,10 @@
               <label for="eRemessas">Remessas</label>
               <textarea id="eRemessas" rows="7" spellcheck="false" placeholder="Uma remessa por linha (ou separadas por vírgula).&#10;Ou cole as colunas copiadas da Digitalização de carregamento do JMS, com o cabeçalho (Número de pedido JMS, Digitalizado por, Tempo de digitalização…): assim o painel já sabe quem bipou."></textarea>
             </div>
-            <fieldset class="modo-consulta">
-              <legend>Como consultar o 3 Segmentos</legend>
-              <label class="opcao"><input type="radio" name="eModo" value="automatico" checked><span><b>Automática</b>O app consulta a Gestão de pedido de 1.000 em 1.000</span></label>
-              <label class="opcao"><input type="radio" name="eModo" value="importacao"><span><b>Importação do JMS</b>Até 50.000 de uma vez: você baixa a planilha, importa no JMS e envia o resultado aqui</span></label>
-            </fieldset>
+            <!-- V2.4: o 3 Segmentos vem só da importação do JMS (a consulta automática saiu). -->
+            <p class="como-funciona"><svg><use href="#i-download"/></svg><span>Como funciona: clique em <b>Conferir remessas</b> › no resultado, <b>Baixar a planilha para o JMS</b> › no JMS,
+              <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> › <b>Confirmação de importação</b>. O app pega o resultado na Central de Downloads
+              (até 50.000 remessas por análise).</span></p>
             <div class="envio-acoes">
               <span class="muted" id="eContagem">Nenhuma remessa colada.</span>
               <span class="sep"></span>
@@ -160,7 +159,6 @@
             </div>
             <div class="resultado" id="impResultado" role="status"></div>
             <p class="muted imp-nota">O JMS exporta as colunas da lista da tela: deixe a coluna <b>3 Segmentos</b> na lista da Gestão de pedido.</p>
-            <div class="imp-acoes"><button type="button" class="btn btn-light btn-sm" id="impAutomatico">Consultar automático (1.000 por vez)</button></div>
           </div>
           <div class="res-barra">
             <h3 id="resListaTitulo">Remessas na rota errada deste ID</h3>
@@ -168,7 +166,6 @@
             <button type="button" class="btn btn-light btn-sm" id="resCopiar">Copiar as remessas erradas</button>
             <button type="button" class="btn btn-light btn-sm" id="resHistorico"><svg><use href="#i-chart"/></svg>Ver no Dashboard</button>
             <button type="button" class="btn btn-light btn-sm" id="resRepetir" hidden>Tentar de novo</button>
-            <button type="button" class="btn btn-light btn-sm" id="resUsarImportacao" hidden>Usar a importação do JMS</button>
             <button type="button" class="btn btn-perigo btn-sm" id="resApagar">Apagar esta análise</button>
           </div>
           <div class="table-scroll">
@@ -255,7 +252,7 @@
                   <div class="hx-row"><svg><use href="#i-check"/></svg><div class="hx-text"><b id="kConferidas">–</b> conferidas · <span id="kConferidasSub">&nbsp;</span></div></div>
                   <div class="hx-row"><svg><use href="#i-truck"/></svg><div class="hx-text"><b id="kViagens">–</b> IDs de viagem com erro · <span id="kViagensSub">&nbsp;</span></div></div>
                   <div class="hx-row"><svg><use href="#i-save"/></svg><div class="hx-text"><b id="kEnvios">–</b> análise(s) no período</div></div>
-                  <div class="hx-row hx-small"><svg><use href="#i-clock"/></svg><div class="hx-text">Não conferidas: sem 3 Segmentos <b id="kSemSeg">–</b> · código fora da tabela <b id="kFora">–</b> · aguardando <b id="kAguardando">–</b></div></div>
+                  <div class="hx-row hx-small"><svg><use href="#i-clock"/></svg><div class="hx-text">Não conferidas: sem 3 Segmentos <b id="kSemSeg">–</b> · código fora da tabela <b id="kFora">–</b> · esperando a importação <b id="kAguardando">–</b></div></div>
                 </div>
               </div>
             </div>

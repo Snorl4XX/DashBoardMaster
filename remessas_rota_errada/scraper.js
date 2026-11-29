@@ -9,9 +9,10 @@
  *   1. A pessoa digita o ID de viagem, escolhe a rota desse ID (tabela de rotas do SC, rotas.json) e cola as remessas
  *      (uma por linha, separadas por vírgula, ou as colunas copiadas do JMS com o cabeçalho) ou envia a planilha
  *      (.xlsx, .csv, .txt). Com as colunas "Digitalizado por" e "Tempo de digitalização", já fica quem bipou e o turno.
- *   2. O app consulta o "3 Segmentos" de cada remessa na Gestão de pedido JMS de remessa (POST /networkmanagement/
- *      omsWaybill/shippingWaybillList, formulário com waybillNos), até 1.000 por consulta. Remessa já consultada não vai
- *      de novo. Só o 3 Segmentos, o horário da última operação e a base de entrega são guardados (nada de nome ou CPF).
+ *   2. O "3 Segmentos" vem da importação da Gestão de pedido JMS de remessa (Consultas por importação, até 50.000): o app
+ *      gera a planilha modelo com as remessas, a pessoa faz o upload e a Confirmação de importação no JMS, e o app pega o
+ *      resultado na Central de Downloads (ou recebe o arquivo). Remessa que já tem o 3 Segmentos não vai de novo.
+ *      Só o 3 Segmentos, o horário da última operação e a base de entrega são guardados (nada de nome ou CPF).
  *   3. Confere na tabela de rotas do SC:
  *        1º segmento GRU, SP, SBN ou MOO → 1º e 2º segmento juntos (GRU,404-06 → F S-PENHA 03-SP);
  *        os outros → só o 1º (BAU,412-02,015 → BAU → DC BAU-SP);
@@ -22,8 +23,8 @@
  *   Tudo fica guardado (um arquivo por dia em dados/): histórico, filtros, gráficos (quem fez mais erros, turnos, rotas,
  *   segmentos, IDs, destino correto), tabela e planilha.
  *
- * Erros: AuthToken vencido ou JMS fora → o envio fica guardado ("Aguardando consulta") e o painel avisa; "Tentar de novo"
- * consulta depois. Nenhuma falha derruba o painel.
+ * Erros: AuthToken vencido ou JMS fora → só "quem bipou" e a busca na Central de Downloads ficam de fora, com aviso (o arquivo
+ * do resultado pode ser enviado à mão). Nenhuma falha derruba o painel.
  *
  * Arquivos: config.json (criado na 1ª vez), rotas.json (tabela de rotas), dados/ (envios, registro, AuthToken).
  * Teste: node test/teste.js
@@ -60,8 +61,6 @@ const PADRAO = {
   codigoBase: '30001',         // a nossa base (bipe de carregamento do SP GRU)
   nomeBase: 'SP GRU',
   consultasPorSegundo: 4,      // ritmo máximo das consultas ao JMS
-  remessasPorConsulta: 1000,   // Gestão de pedido: o JMS aceita até 1.000 por consulta
-  segundosEntreConsultas: 1,   // pausa entre as consultas da Gestão de pedido
   buscarLogin: true,           // sem "Digitalizado por" na lista: procura quem bipou no bipe de carregamento do ID no JMS
   maxRemessasPorEnvio: 50000,  // o limite da "Consultas por importação" do JMS
   diasGuardados: 730,          // dias de análises (envios) que ficam na pasta dados (V2.3: 2 anos — cada análise fica salva)
@@ -70,7 +69,7 @@ const PADRAO = {
   dashmaster: ''               // pasta do DashMaster para usar o mesmo AuthToken (vazio = procura em C:\dashmaster; "nao" = não usar)
 };
 const LIMITES = {
-  porta: [1, 65535], consultasPorSegundo: [0.2, 20], remessasPorConsulta: [50, 1000], segundosEntreConsultas: [0, 60],
+  porta: [1, 65535], consultasPorSegundo: [0.2, 20],
   maxRemessasPorEnvio: [100, 50000], diasGuardados: [1, 3650], maxDiasPeriodo: [1, 92]
 };
 const AVISOS_CONFIG = [];
@@ -311,8 +310,8 @@ function rotaPorNome(R, nome) {
  *   st: correta | incorreta | fora_tabela | sem_segmento | aguardando | sem_rota
  */
 function conferir(R, caminhao, seg) {
-  if (!seg) return {st: 'aguardando', s1: '', s2: '', sk: '', corretas: [], det: 'Ainda não consultada na Gestão de pedido'};
-  if (seg.f === 'nf') return {st: 'sem_segmento', s1: '', s2: '', sk: '', corretas: [], det: 'Não encontrada na Gestão de pedido'};
+  if (!seg || seg.f === 'nf') return {st: 'aguardando', s1: '', s2: '', sk: '', corretas: [], det: 'Esperando o resultado da importação do JMS'};
+  if (seg.f === 'nfi') return {st: 'sem_segmento', s1: '', s2: '', sk: '', corretas: [], det: 'Não veio no resultado da importação do JMS'};
   const cod = lerCodigo(seg.c);
   if (!cod) return {st: 'sem_segmento', s1: '', s2: '', sk: '', corretas: [], det: 'O JMS não tem o 3 Segmentos'};
   const r = rotaCorreta(R, cod.s1, cod.s2);
@@ -1046,7 +1045,7 @@ function novoEnvio(e) {
     rotaAnterior: texto(e.rotaAnterior), lidas: num('lidas'), novas: num('novas'), jaConferidas: num('jaConferidas'), repetidas: num('repetidas'),
     ignoradas: num('ignoradas'), cientificas: num('cientificas'), colunas: Array.isArray(e.colunas) ? e.colunas.map(texto) : [], origem: texto(e.origem),
     arquivo: texto(e.arquivo), estado: ['aguardando', 'consultando', 'importacao', 'pronto', 'erro'].indexOf(e.estado) >= 0 ? e.estado : 'aguardando',
-    modo: e.modo === 'importacao' ? 'importacao' : 'automatico', modeloEm: Number(e.modeloEm) || 0,
+    modo: 'importacao', modeloEm: Number(e.modeloEm) || 0,
     central: e.central && typeof e.central === 'object' ? {quando: Number(e.central.quando) || 0, msg: texto(e.central.msg)} : null,
     resultado: e.resultado && typeof e.resultado === 'object' ? {arquivo: texto(e.resultado.arquivo), quando: Number(e.resultado.quando) || 0,
       linhas: Number(e.resultado.linhas) || 0, achadas: Number(e.resultado.achadas) || 0, naoVieram: Number(e.resultado.naoVieram) || 0} : null,
@@ -1097,48 +1096,28 @@ class Conferente {
     const v = d.viagens.get(env.viagem);
     if (!v) { Object.assign(env, {estado: 'erro', msg: 'O ID de viagem do envio não foi encontrado.'}); a.marcar(d); return; }
     env.avisos = env.avisos.filter(x => !/^Quem bipou/.test(x));
-    const pend = this.pendentes(d, v), doEnvio = this.pendentesDoEnvio(d, v, item.n);
-    // Importação do JMS: as remessas deste envio sem 3 Segmentos esperam a planilha do resultado (Central de Downloads).
-    if (env.modo === 'importacao' && doEnvio.length) {
+    // O 3 Segmentos vem só da importação do JMS: as remessas deste envio que ainda não têm esperam a planilha do resultado.
+    if (this.pendentesDoEnvio(d, v, item.n).length) {
       Object.assign(env, {estado: 'importacao', msg: ''});
       a.marcar(d);
       a.salvar(item.dia);
       return;
     }
     const podeJms = this.temToken() && e.pausaAte <= Date.now();
-    if (pend.length && e.pausaAte > Date.now()) {
-      Object.assign(env, {estado: 'erro', msg: 'O JMS bloqueou as consultas (muitas seguidas): clique em "Tentar de novo" depois das ' + agoraTexto(e.pausaAte).slice(11, 16) + '.'});
-      a.marcar(d);
-      return;
-    }
-    if (pend.length && !this.temToken()) {
-      const m = 'Falta o AuthToken do JMS: cole em Configurações (ou cadastre no DashMaster deste computador). O envio está guardado e é conferido assim que o AuthToken entrar (ou use a importação do JMS).';
-      Object.assign(env, {estado: 'erro', msg: m});
-      Object.assign(e, {auth: true, authMsg: m});
-      a.marcar(d);
-      return;
-    }
-    Object.assign(e, {rodando: true, envio: {dia: item.dia, n: item.n}, etapa: 'Envio ' + item.n + ' · começando…', progresso: null});
+    Object.assign(e, {rodando: true, envio: {dia: item.dia, n: item.n}, etapa: 'Envio ' + item.n + ' · conferindo…', progresso: null});
     Object.assign(env, {estado: 'consultando', msg: ''});
     a.marcar(d);
     this.jms.novaRodada();
     let ok = true, msg = '';
-    const t0 = Date.now(), c0 = this.jms.consultas;
+    const t0 = Date.now();
     try {
-      const seg = pend.length ? await this.buscarSegmentos(d, v, item.n) : {consultadas: 0, pendentes: 0};
-      let bipe = '';
-      if (this.cfg.buscarLogin) bipe = await this.quemBipou(d, v, env, podeJms);
+      const bipe = this.cfg.buscarLogin ? await this.quemBipou(d, v, env, podeJms) : '';
       Object.assign(env, {estado: 'pronto', msg: ''});
-      if (seg.consultadas) Object.assign(e, {auth: false, authMsg: ''});
-      msg = 'Envio ' + item.n + ' (ID ' + v.id + ', ' + v.rota + '): ' + seg.consultadas + ' remessas consultadas na Gestão de pedido' +
-        (seg.pendentes ? ', ' + seg.pendentes + ' sem resposta' : '') + (bipe ? ' · ' + bipe : '') + ' · ' + (this.jms.consultas - c0) + ' consultas ao JMS em ' +
-        Math.round((Date.now() - t0) / 1000) + ' s';
+      msg = 'Envio ' + item.n + ' (ID ' + v.id + ', ' + v.rota + ') conferido' + (bipe ? ' · ' + bipe : '') + ' · ' + Math.round((Date.now() - t0) / 1000) + ' s';
     } catch (err) {
       ok = false;
       msg = String(err && err.message || err);
       Object.assign(env, {estado: 'erro', msg: msg + ' As remessas estão guardadas: clique em "Tentar de novo".'});
-      if (err && err.auth) Object.assign(e, {auth: true, authMsg: msg});
-      if (err && err.bloqueio) e.pausaAte = Date.now() + 15 * 60000;
       log('erro', 'Envio ' + item.n + ' parou: ' + msg);
     } finally {
       a.marcar(d);
@@ -1148,14 +1127,18 @@ class Conferente {
       if (ok) log('info', msg + '.');
     }
   }
-  /** Remessas do ID ainda sem 3 Segmentos (as não encontradas vão de novo depois de 1 h, até 3 vezes). Copia o que ontem já tinha. */
+  /**
+   * Remessas do ID ainda sem 3 Segmentos: sem resposta nenhuma, ou "não encontrada" pela consulta automática das versões
+   * antigas (f = 'nf', que não era confiável). As que não vieram no resultado da importação (f = 'nfi') não voltam.
+   * Copia o 3 Segmentos que ontem já tinha.
+   */
   pendentes(d, v) {
-    const agora = Date.now(), out = [], m = d.linhas.get(v.id);
+    const out = [], m = d.linhas.get(v.id);
     if (!m) return out;
     let ontem;
     m.forEach(x => {
       const s = d.seg.get(x.r);
-      if (s && !(s.f === 'nf' && s.n < 3 && agora - s.t > 3600000)) return;
+      if (s && s.f !== 'nf') return;
       if (!s) {
         if (ontem === undefined) ontem = this.armazem.pegar(somaDias(d.dia, -1), false);
         const so = ontem && ontem.seg.get(x.r);
@@ -1169,28 +1152,6 @@ class Conferente {
   pendentesDoEnvio(d, v, n) {
     const m = d.linhas.get(v.id);
     return m ? this.pendentes(d, v).filter(r => { const x = m.get(r); return x && x.en === n; }) : [];
-  }
-  async buscarSegmentos(d, v, n) {
-    const e = this.estado, cfg = this.cfg, pausa = cfg.segundosEntreConsultas * 1000;
-    let fila = this.pendentes(d, v), consultadas = 0;
-    const total = fila.length;
-    while (fila.length) {
-      const lote = fila.slice(0, cfg.remessasPorConsulta);
-      fila = fila.slice(lote.length);
-      e.etapa = 'Envio ' + n + ' · 3 Segmentos na Gestão de pedido: ' + consultadas + ' de ' + total + ' remessas…';
-      e.progresso = {feito: consultadas, total};
-      let r;
-      try { r = await this.jms.gestao(lote); }
-      catch (err) { if (err && err.message && !/^Gestão de pedido/.test(err.message)) err.message = 'Gestão de pedido: ' + err.message; throw err; }
-      const agora = Date.now();
-      r.achados.forEach((s, w) => d.seg.set(w, {c: this.armazem.unico(d, s.c), o: s.o, e: this.armazem.unico(d, s.e), t: agora, f: '', n: 0}));
-      r.faltando.forEach(w => { const a = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nf', n: (a && a.n || 0) + 1}); });
-      consultadas += lote.length;
-      e.progresso = {feito: consultadas, total};
-      this.armazem.marcar(d);
-      if (pausa && fila.length) await new Promise(res => setTimeout(res, pausa));
-    }
-    return {consultadas, pendentes: this.pendentes(d, v).length};
   }
   /** Quem bipou as remessas erradas sem "Digitalizado por": o bipe de carregamento da base desse ID no JMS. → resumo */
   async quemBipou(d, v, env, podeJms) {
@@ -1298,7 +1259,7 @@ class Conferente {
 // ===================================================================================================== painel (filtros, cartões, gráficos, tabela)
 const SITUACOES = ['incorreta', 'correta', 'fora_tabela', 'sem_segmento', 'aguardando', 'sem_rota'];
 const NOME_SITUACAO = {incorreta: 'Rota errada', correta: 'Rota certa', fora_tabela: 'Código fora da tabela', sem_segmento: 'Sem 3 Segmentos',
-  aguardando: 'Aguardando consulta', sem_rota: 'Rota fora da tabela'};
+  aguardando: 'Esperando a importação', sem_rota: 'Rota fora da tabela'};
 const ORDENS = Object.assign(Object.create(null), {dia: 'dia', envio: 'en', viagem: 'viagem', rota: 'rn', remessa: 'r', saca: 'lo', login: 'lg', horario: 'h',
   turno: 'tu', codigo: 'c', segmento: 'sk', situacao: 'st', destinoCorreto: 'dc', proxima: 'px'});
 const ehOrdem = k => Object.prototype.hasOwnProperty.call(ORDENS, k);
@@ -1587,7 +1548,7 @@ function montarEnvio(armazem, dia, n) {
   });
   erradas.sort((a, b) => b.x.en - a.x.en || (a.x.dc < b.x.dc ? -1 : a.x.dc > b.x.dc ? 1 : 0) || (a.x.r < b.x.r ? -1 : 1));
   let faltam = 0;
-  m.forEach(x => { if (x.en === n && !d.seg.get(x.r)) faltam++; });
+  m.forEach(x => { const s0 = x.en === n && d.seg.get(x.r); if (x.en === n && (!s0 || s0.f === 'nf')) faltam++; });
   return {faltam, limiteImportacao: LIMITE_IMPORTACAO, envio: envioPublico(dia, e, doEnvio), viagem: v ? {id: v.id, rota: v.rotaNome || v.rota, doca: v.doca, linha: v.lt, bipe: v.bipe, envios: d.envios.filter(x => x.viagem === v.id).length,
     remessas: daViagem.total, incorretas: daViagem.incorretas, conferidas: daViagem.conferidas, taxa: daViagem.conferidas ? daViagem.incorretas / daViagem.conferidas : 0,
     situacoes: daViagem.sit} : null, erradas: erradas.slice(0, 3000).map(linhaTabela), totalErradas: erradas.length};
@@ -1818,12 +1779,12 @@ function criarApp(cfg) {
     if (ja) avisos.push(ja + ' remessa(s) já tinham sido enviadas para este ID hoje: contam uma vez só.');
     const env = novoEnvio({n, quando: agora, quandoTexto: agoraTexto(agora), viagem: id, rota: rotaNome, rotaAnterior, lidas: lido.itens.length, novas, jaConferidas: ja,
       repetidas: lido.repetidas, ignoradas: lido.ignoradas, cientificas: lido.cientificas, colunas: lido.colunas, origem: b.arquivo ? 'arquivo' : 'texto',
-      arquivo: celula(b.nomeArquivo).slice(0, 120), estado: 'aguardando', msg: '', avisos, modo: b.modo === 'importacao' ? 'importacao' : 'automatico'});
+      arquivo: celula(b.nomeArquivo).slice(0, 120), estado: 'aguardando', msg: '', avisos, modo: 'importacao'});
     d.envios.push(env);
     armazem.marcar(d);
     armazem.salvar(dia);
     log('info', 'Envio ' + n + ': ID ' + id + ' · ' + rotaNome + ' · ' + lido.itens.length + ' remessas (' + novas + ' novas' + (ja ? ', ' + ja + ' já enviadas' : '') + ')' +
-      (env.modo === 'importacao' ? ' · pela importação do JMS' : '') + '.');
+      '.');
     conferente.pedir(dia, n).catch(e => log('erro', 'Fila: ' + e.message));
     return {status: 200, corpo: {ok: true, dia, n, viagem: id, rota: rotaNome, modo: env.modo, lidas: lido.itens.length, novas, jaConferidas: ja, repetidas: lido.repetidas,
       ignoradas: lido.ignoradas, cientificas: lido.cientificas, colunas: lido.colunas, avisos}};
@@ -1882,7 +1843,7 @@ function criarApp(cfg) {
         return enviarJson(res, 200, {ok: true, msg: 'Envio ' + n + ' apagado (' + tiradas + ' remessas).'});
       }
       if (metodo === 'POST') {
-        const b = await lerCorpo(req, 4096), acao = b.acao === 'importacao' || b.acao === 'automatico' ? b.acao : '';
+        const b = await lerCorpo(req, 4096);
         if (b.acao === 'central') {
           if (!credenciais().fonte) return enviarJson(res, 200, {ok: false, erro: 'Falta o AuthToken do JMS para olhar a Central de Downloads (Configurações). Ou baixe o arquivo e envie aqui.'});
           if (conferente.emAndamento(dia, n)) return enviarJson(res, 409, {ok: false, erro: 'O envio ' + n + ' está sendo consultado agora: espere terminar.'});
@@ -1893,16 +1854,11 @@ function criarApp(cfg) {
           armazem.salvar(dia);
           return enviarJson(res, 200, r.ok ? r : {ok: false, erro: r.msg});
         }
-        if (conferente.emAndamento(dia, n)) {
-          return acao ? enviarJson(res, 409, {ok: false, erro: 'O envio ' + n + ' está sendo consultado agora: espere terminar.'})
-            : enviarJson(res, 200, {ok: true, msg: 'O envio ' + n + ' já está sendo consultado.'});
-        }
-        if (acao) e.modo = acao;
+        if (conferente.emAndamento(dia, n)) return enviarJson(res, 200, {ok: true, msg: 'O envio ' + n + ' já está sendo conferido.'});
         Object.assign(e, {estado: 'aguardando', msg: ''});
         armazem.marcar(d);
         conferente.pedir(dia, n).catch(err => log('erro', 'Fila: ' + err.message));
-        return enviarJson(res, 200, {ok: true, msg: acao === 'importacao' ? 'Envio ' + n + ': baixe a planilha e faça a importação no JMS.'
-          : acao === 'automatico' ? 'Consultando o envio ' + n + ' de 1.000 em 1.000.' : 'Consultando o envio ' + n + ' de novo.'});
+        return enviarJson(res, 200, {ok: true, msg: 'Conferindo o envio ' + n + ' de novo.'});
       }
     }
     if (rota === '/api/modelo' && metodo === 'GET') {
@@ -1968,7 +1924,7 @@ function criarApp(cfg) {
       });
       // As que faltavam e não vieram na planilha: o JMS não achou (só quando a planilha é deste envio, com a maioria delas).
       const naoVieram = pend.filter(w => !r.mapa.has(w));
-      if (achadas >= pend.length / 2) naoVieram.forEach(w => { const a0 = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nf', n: (a0 && a0.n || 0) + 1}); });
+      if (achadas >= pend.length / 2) naoVieram.forEach(w => { const a0 = d.seg.get(w); d.seg.set(w, {c: '', o: '', e: '', t: agora, f: 'nfi', n: (a0 && a0.n || 0) + 1}); });
       e.resultado = {arquivo: nomeArquivo, quando: agora, linhas: r.linhas, achadas, naoVieram: naoVieram.length};
       e.avisos = e.avisos.filter(x => !/^Resultado do JMS/.test(x));
       if (naoVieram.length) e.avisos.push('Resultado do JMS: ' + naoVieram.length + ' remessa(s) deste envio não vieram na planilha' +

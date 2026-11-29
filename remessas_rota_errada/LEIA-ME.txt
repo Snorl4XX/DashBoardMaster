@@ -1,7 +1,7 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.3
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.5
 ================================================================================================
 
-Novidades da versão 2.3
+Novidades da versão 2.5
 -----------------------
 - Visual no padrão do DashMaster: menu lateral, tema claro/escuro (botão no topo), cartão vermelho, gráficos com
   "Gráfico | Tabela" e os números embaixo (Total geral, Maior…), tabelas com o cabeçalho vermelho.
@@ -27,11 +27,12 @@ turno, por segmento e QUEM FEZ MAIS ERROS.
      digitalização…), OU envie a planilha exportada (.xlsx, .csv ou .txt).
    - Clique em "Conferir remessas". O resultado aparece logo abaixo e vai se completando enquanto o JMS responde.
      A análise fica salva na lista "Análises salvas" (mesma aba).
-2. Como consultar o 3 Segmentos (escolha no envio):
-   - Automática: o app consulta a Gestão de pedido de 1.000 em 1.000 (50.000 remessas = 50 consultas seguidas).
-   - Importação do JMS (até 50.000 de uma vez, sem as 50 consultas): veja "Importação do JMS" abaixo.
-   Remessa que já foi consultada não vai de novo. Guarda só o 3 Segmentos, o horário da última operação e a base de
-   entrega. Nada de nome, endereço, telefone ou CPF. No máximo 50.000 remessas por envio (o limite da importação).
+2. O 3 Segmentos vem SÓ da importação do JMS (Consultas por importação, até 50.000 remessas por envio): no resultado
+   do envio, baixe a planilha, importe no JMS e o app pega o resultado na Central de Downloads (veja "Importação do
+   JMS" abaixo). Remessa que já tem o 3 Segmentos (de outro envio do dia) não vai de novo na planilha.
+   Guarda só o 3 Segmentos, o horário da última operação e a base de entrega. Nada de nome, endereço, telefone ou CPF.
+   (A consulta automática de 1.000 em 1.000 saiu na versão 2.4: o JMS devolvia só uma parte. As remessas que ela tinha
+   marcado como "não encontrada" voltam para a planilha da importação.)
 3. Conferência (tabela de rotas do SC):
    - 1º segmento GRU, SP, SBN ou MOO: o 1º e o 2º segmento juntos. Ex.: GRU,404-06,123 → GRU,404-06 → F S-PENHA 03-SP.
    - os outros: só o 1º. Ex.: BAU,412-02,015 → BAU → DC BAU-SP.
@@ -47,7 +48,7 @@ turno, por segmento e QUEM FEZ MAIS ERROS.
 
 Importação do JMS (Consultas por importação)
 --------------------------------------------
-Para lotes grandes, ou quando a consulta automática parou (AuthToken vencido, JMS bloqueou). No resultado do envio:
+No resultado do envio:
 1. "Baixar a planilha para o JMS": o modelo do JMS (运单号导入查询模板, com os 3 cabeçalhos: 运单号Número de pedido JMS,
    客户订单编号EncomendaNº e 第三方单号Nº pedidos terceiros) já preenchido com as remessas do envio que ainda estão sem o
    3 Segmentos, na coluna A, como texto, a partir da linha 2 (até 50.000).
@@ -62,8 +63,7 @@ Para lotes grandes, ou quando a consulta automática parou (AuthToken vencido, J
 4. Sem AuthToken, ou se preferir: na Central de Downloads (Consultar › Baixar na coluna Operação) baixe o arquivo e
    envie em "Enviar o resultado do JMS".
 O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista da Gestão de pedido.
-Remessa que não veio no arquivo fica "Sem 3 Segmentos". Envio automático que parou: botão "Usar a importação do JMS".
-Envio pela importação: botão "Consultar automático (1.000 por vez)" volta para a consulta automática.
+Remessa que não veio no arquivo fica "Sem 3 Segmentos" ("Não veio no resultado da importação do JMS").
 
 Resultado do envio
 ------------------
@@ -72,7 +72,7 @@ Resultado do envio
 - "Copiar as remessas erradas": copia a lista para colar onde precisar (ex.: para tirar do caminhão).
 - "Ver no histórico": abre o histórico filtrado nesse ID.
 - "Apagar este envio": apaga o envio (ex.: ID ou rota errada). As remessas de outros envios ficam.
-- "Tentar de novo": aparece quando a consulta parou (AuthToken vencido, JMS fora).
+- "Tentar de novo": aparece quando o envio parou.
 - Quem bipou: se o JMS não responder (AuthToken vencido, pausa), o envio é conferido mesmo assim e só o nome fica
   "Não informado", com aviso.
 Mandou mais remessas do mesmo ID? Elas somam no ID; as que já tinham sido enviadas contam uma vez só.
@@ -98,8 +98,8 @@ Rota errada              remessa de outra rota no caminhão. "Destino correto" d
 Rota certa               remessa da rota do ID.
 Código fora da tabela    o 3 Segmentos não está em nenhuma rota (ex.: PPB, que saiu do SP BRE em 23/11 e não entrou em
                          outra rota). Inclua no rotas.json.
-Sem 3 Segmentos          o JMS não tem o 3 Segmentos, ou a Gestão de pedido não achou a remessa (de novo depois de 1 h).
-Aguardando consulta      ainda não consultada (aparece enquanto o JMS responde, ou se a consulta parou).
+Sem 3 Segmentos          o JMS não tem o 3 Segmentos, ou a remessa não veio no resultado da importação.
+Esperando a importação   ainda sem o 3 Segmentos: falta a importação do JMS (planilha no resultado do envio).
 Rota fora da tabela      a rota do ID saiu do rotas.json.
 
 Como abrir (Windows, no computador do DashMaster)
@@ -129,7 +129,7 @@ histórico) em até 5 segundos, sem ir ao JMS. Arquivo com erro: o painel avisa 
 config.json (criado na 1ª vez)
 ------------------------------
 porta 3900 · escutar "0.0.0.0" ("127.0.0.1" = só este computador) · codigoBase "30001" · nomeBase "SP GRU" ·
-consultasPorSegundo 4 · remessasPorConsulta 1000 · segundosEntreConsultas 1 · buscarLogin true (false = não procurar quem
+consultasPorSegundo 4 · buscarLogin true (false = não procurar quem
 bipou no JMS) · maxRemessasPorEnvio 50000 (o máximo) · diasGuardados 730 (2 anos de análises salvas; até 3650) · maxDiasPeriodo 31 · senha "" · dashmaster "" (pasta do
 DashMaster; "nao" = não usar o AuthToken dele). Mudou? Feche a janela preta e abra o iniciar.bat.
 
@@ -155,4 +155,4 @@ Para quem mexe no código
 ------------------------
 scraper.js (servidor, JMS, leitura das remessas, conferência e somas; /api/analises = análises salvas), dashboard.js (tela),
 index.html, style.css, tema.js (tema claro/escuro antes de desenhar), rotas.json.
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_3_0.zip, sem a pasta dados e o config.json)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_5_0.zip, sem a pasta dados e o config.json)

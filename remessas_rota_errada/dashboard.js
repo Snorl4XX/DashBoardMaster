@@ -22,8 +22,8 @@
   const FILTROS = ['ini', 'fim', 'linha', 'rota', 'correto', 'seg1', 'seg2', 'viagem', 'login', 'turno', 'envio'];
   const CAMPOS = {ini: 'fIni', fim: 'fFim', linha: 'fLinha', rota: 'fRota', correto: 'fCorreto', seg1: 'fSeg1', seg2: 'fSeg2', viagem: 'fViagem', login: 'fLogin', turno: 'fTurno'};
   const SITUACOES = [['incorreta', 'Rota errada'], ['correta', 'Rota certa'], ['fora_tabela', 'Código fora da tabela'], ['sem_segmento', 'Sem 3 Segmentos'],
-    ['aguardando', 'Aguardando consulta'], ['sem_rota', 'Rota fora da tabela'], ['todas', 'Todas']];
-  const ESTADOS = {aguardando: 'Na fila', consultando: 'Consultando o JMS…', importacao: 'Esperando o resultado do JMS', pronto: 'Conferido', erro: 'Parou'};
+    ['aguardando', 'Esperando a importação'], ['sem_rota', 'Rota fora da tabela'], ['todas', 'Todas']];
+  const ESTADOS = {aguardando: 'Na fila', consultando: 'Conferindo…', importacao: 'Esperando a importação do JMS', pronto: 'Conferido', erro: 'Parou'};
   const COLUNAS = [
     {k: 'remessa', t: 'Remessa', ord: 'remessa', cls: 'forte'},
     {k: 'situacao', t: 'Situação', ord: 'situacao', selo: true},
@@ -342,9 +342,7 @@
     res.className = 'resultado';
     res.textContent = 'Enviando as remessas…';
     try {
-      const modoEl = document.querySelector('input[name="eModo"]:checked'), modo = modoEl ? modoEl.value : 'automatico';
-      guardar('rre_modo', modo);
-      const corpo = {viagem, rota, modo};
+      const corpo = {viagem, rota};
       if (arq) { corpo.arquivo = base64(await arq.arrayBuffer()); corpo.nomeArquivo = arq.name; }
       else corpo.texto = textoColado;
       const j = await pedirJson('api/conferir', {method: 'POST', json: corpo});
@@ -352,8 +350,7 @@
       guardar('rre_ultimo', {viagem: j.viagem, rota: j.rota});
       res.className = 'resultado ok';
       res.textContent = 'Análise nº ' + j.n + ' salva: ' + fmt(j.lidas) + ' remessa(s)' + (j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '') +
-        (j.ignoradas ? ' · ' + fmt(j.ignoradas) + ' texto(s) ignorado(s)' : '') + (j.modo === 'importacao'
-          ? '. Agora baixe a planilha para a importação do JMS (no resultado, abaixo).' : '. Consultando o 3 Segmentos no JMS…');
+        (j.ignoradas ? ' · ' + fmt(j.ignoradas) + ' texto(s) ignorado(s)' : '') + '. Agora baixe a planilha para a importação do JMS (no resultado, abaixo).';
       res.dataset.envio = String(j.n);
       $('eRemessas').value = '';
       $('eArquivo').value = '';
@@ -433,7 +430,7 @@
     caixa.classList.toggle('zero', pronto && !e.incorretas);
     $('resultadoEnvio').classList.toggle('com-erro', e.incorretas > 0);
     $('resErros').textContent = !pronto && !e.conferidas ? '–' : fmt(e.incorretas); // "0" só quando já conferiu
-    $('resErrosSub').textContent = e.conferidas ? pct(e.taxa) + ' das conferidas' + (pronto && !e.incorretas ? ' · tudo certo' : '') : (pronto ? 'Nenhuma remessa conferida' : 'Esperando o JMS…');
+    $('resErrosSub').textContent = e.conferidas ? pct(e.taxa) + ' das conferidas' + (pronto && !e.incorretas ? ' · tudo certo' : '') : (pronto ? 'Nenhuma remessa conferida' : e.estado === 'importacao' ? 'Esperando a importação do JMS' : 'Conferindo…');
     $('resConferidas').textContent = fmt(e.conferidas);
     $('resConferidasSub').textContent = 'de ' + fmt(e.remessas) + ' remessa(s) novas desta análise';
     $('resViagem').textContent = fmt(v.incorretas);
@@ -441,13 +438,12 @@
     const pend = (s.sem_segmento || 0) + (s.fora_tabela || 0) + (s.aguardando || 0) + (s.sem_rota || 0);
     $('resPendentes').textContent = fmt(pend);
     $('resPendentesSub').textContent = [s.aguardando ? fmt(s.aguardando) + ' aguardando' : '', s.sem_segmento ? fmt(s.sem_segmento) + ' sem 3 Segmentos' : '',
-      s.fora_tabela ? fmt(s.fora_tabela) + ' código fora da tabela' : '', s.sem_rota ? fmt(s.sem_rota) + ' rota fora da tabela' : ''].filter(Boolean).join(' · ') || 'nenhuma';
+      s.fora_tabela ? fmt(s.fora_tabela) + ' código fora da tabela' : '', s.sem_rota ? fmt(s.sem_rota) + ' rota fora da tabela' : ''].filter(Boolean).join(' · ').replace(/aguardando/, 'esperando a importação') || 'nenhuma';
     const avisos = [];
     if (e.estado === 'erro' && e.msg) avisos.push(alerta('erro', e.msg));
     (e.avisos || []).forEach(a => avisos.push(alerta(/^O ID .* estava com a rota/.test(a) ? 'aviso' : 'info', a)));
     trocar($('resAvisos'), avisos);
-    $('resRepetir').hidden = e.estado === 'importacao' || (e.estado !== 'erro' && !(pronto && s.aguardando));
-    $('resUsarImportacao').hidden = e.modo === 'importacao' || pronto || e.estado === 'consultando';
+    $('resRepetir').hidden = e.estado !== 'erro';
     $('resCopiar').disabled = !j.erradas.length;
     $('resListaTitulo').textContent = 'Remessas na rota errada deste ID' + (j.totalErradas ? ' (' + fmt(j.totalErradas) + ')' : '');
     const mostrar = j.erradas.slice(0, 500);
@@ -468,7 +464,7 @@
   /** Passo a passo da "Consultas por importação" do JMS (envio no modo importação, ou automático que parou). */
   function desenharImportacao(j) {
     const e = j.envio, caixa = $('resImportacao');
-    const mostrar = e.modo === 'importacao' && (e.estado === 'importacao' || e.estado === 'erro' || j.faltam > 0);
+    const mostrar = e.estado === 'importacao' || e.estado === 'erro' || j.faltam > 0;
     caixa.hidden = !mostrar;
     if (!mostrar) return;
     const qtd = j.faltam || e.remessas;
@@ -508,16 +504,6 @@
       $('impCentralMsg').textContent = j.ok ? j.msg : j.erro;
     } catch (err) { $('impCentralMsg').textContent = 'Não consegui procurar: ' + err.message; }
     finally { $('impCentral').disabled = false; }
-    ciclo();
-  }
-  async function trocarModo(acao) {
-    const e = st.envio && st.envio.envio;
-    if (!e) return;
-    try {
-      const j = await pedirJson('api/envio?dia=' + encodeURIComponent(e.dia) + '&n=' + encodeURIComponent(e.n), {method: 'POST', json: {acao}});
-      if (!j.ok) window.alert(j.erro || 'Não consegui.');
-      $('impResultado').textContent = '';
-    } catch (err) { window.alert(err.message); }
     ciclo();
   }
   async function copiarErradas() {
@@ -1170,8 +1156,6 @@
     $('resCopiar').addEventListener('click', copiarErradas);
     $('resHistorico').addEventListener('click', verNoHistorico);
     $('resRepetir').addEventListener('click', repetirEnvio);
-    $('resUsarImportacao').addEventListener('click', () => trocarModo('importacao'));
-    $('impAutomatico').addEventListener('click', () => trocarModo('automatico'));
     $('impEnviar').addEventListener('click', enviarResultado);
     $('impCentral').addEventListener('click', procurarCentral);
     $('impBaixar').addEventListener('click', () => setTimeout(ciclo, 1500)); // a planilha baixada liga a busca na Central de Downloads
@@ -1250,8 +1234,6 @@
     montarCabecalho();
     ligar();
     sincronizarCampos();
-    const modoSalvo = lembrar('rre_modo'), radio = modoSalvo && document.querySelector('input[name="eModo"][value="' + (modoSalvo === 'importacao' ? 'importacao' : 'automatico') + '"]');
-    if (radio) radio.checked = true;
     const ultimo = lembrar('rre_ultimo');
     if (ultimo && ultimo.viagem) $('eViagem').value = ultimo.viagem;
     const envio = lembrar('rre_envio');
