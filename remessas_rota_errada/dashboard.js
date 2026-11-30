@@ -19,7 +19,7 @@
   const FONTE = '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
   const CHART_URLS = ['https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js'];
   const NAO_INFORMADO = 'Não informado';
-  const VERSAO_TELA = '2.7.0'; // igual ao package.json (o teste confere)
+  const VERSAO_TELA = '2.8.0'; // igual ao package.json (o teste confere)
   const FILTROS = ['ini', 'fim', 'linha', 'rota', 'correto', 'seg1', 'seg2', 'viagem', 'login', 'turno', 'envio'];
   const CAMPOS = {ini: 'fIni', fim: 'fFim', linha: 'fLinha', rota: 'fRota', correto: 'fCorreto', seg1: 'fSeg1', seg2: 'fSeg2', viagem: 'fViagem', login: 'fLogin', turno: 'fTurno'};
   const SITUACOES = [['incorreta', 'Rota errada'], ['correta', 'Rota certa'], ['fora_tabela', 'Código fora da tabela'], ['sem_segmento', 'Sem 3 Segmentos'],
@@ -926,7 +926,9 @@
     try {
       const j = await pedirJson('api/rotas');
       const at = j.atualizacao || {};
+      const ant = (j.anteriores || []).map(t => diaBr(t.desde));
       $('rotasInfo').textContent = (j.erro ? 'Atenção: ' + j.erro + ' · ' : '') + 'Troncal: ' + (at.troncal || '?') + ' · Secundária: ' + (at.secundaria || '?') +
+        (j.valeDesde ? ' · Vale desde ' + diaBr(j.valeDesde) + (ant.length ? ' (os dias antes são conferidos com a tabela anterior, de ' + ant.join(', ') + ')' : '') : '') +
         ' · Conferidos com o 2º segmento: ' + (j.duplos || []).join(', ') + '. Para mudar, edite o arquivo rotas.json na pasta do app (o painel lê de novo sozinho).';
       const codigos = lista => lista.map(c => el('code', {texto: c}));
       trocar($('rotasCorpo'), (j.rotas || []).map(r => el('tr', null, [

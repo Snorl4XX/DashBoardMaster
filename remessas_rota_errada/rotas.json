@@ -1,8 +1,9 @@
 {
-  "_leia": "Tabela de rotas do SC SP GRU. 'primeiro' = códigos de 1º segmento que valem sozinhos (ex.: BAU). 'segundo' = códigos que só valem com o 2º segmento (ex.: GRU com 404-06). 'segmentosDuplos' = 1º segmentos conferidos com o 2º (linha secundária). Mudou a doca ou a rota? Edite aqui e salve: o painel confere de novo na hora, sem ir ao JMS.",
+  "_leia": "Tabela de rotas do SC SP GRU. 'valeDesde' = o primeiro dia em que esta tabela vale (AAAA-MM-DD): os envios de antes são conferidos com a tabela anterior (pasta rotas_anteriores, que o app guarda sozinho). Tabela nova? Mude o 'valeDesde'. Só corrigindo esta? Deixe o 'valeDesde' como está. 'primeiro' = códigos de 1º segmento que valem sozinhos (ex.: BAU). 'segundo' = códigos que só valem com o 2º segmento (ex.: GRU com 404-06). 'segmentosDuplos' = 1º segmentos conferidos com o 2º (linha secundária). Salvou? O painel confere de novo na hora, sem ir ao JMS.",
+  "valeDesde": "2026-11-30",
   "atualizacao": {
-    "troncal": "23/11/2026 (docas de longa distância a partir de 16/11, atualizado em 23/11)",
-    "secundaria": "16/11/2026 (docas das rotas secundárias a partir de 16/11)"
+    "troncal": "30/11/2026 (docas de longa distância a partir de 16/11, atualizado em 30/11)",
+    "secundaria": "30/11/2026 (docas das rotas secundárias a partir de 16/11, atualizado em 30/11)"
   },
   "segmentosDuplos": ["GRU", "SP", "SBN", "MOO"],
   "rotas": [
@@ -18,14 +19,14 @@
     {"linha": "Troncal", "esteira": "4", "doca": "15", "rota": "CE FOR", "primeiro": ["CE", "NAT"], "segundo": {}, "obs": "Código novo: NAT. Doca original 09"},
     {"linha": "Troncal", "esteira": "4", "doca": "16", "rota": "PR SJS", "primeiro": ["PR", "PR1", "CAC", "LDB", "MIA"], "segundo": {}, "obs": "Códigos novos: LDB, MIA"},
     {"linha": "Troncal", "esteira": "4", "doca": "17", "rota": "PE JGS", "primeiro": ["PE", "BYE"], "segundo": {}, "obs": "Na tabela: PE, DC-BYE"},
-    {"linha": "Troncal", "esteira": "4", "doca": "18", "rota": "RJ SJM", "primeiro": ["RJ", "RJ1", "VDC", "CDG", "RJ2"], "segundo": {}, "obs": "Código novo: RJ2. Doca original 21"},
+    {"linha": "Troncal", "esteira": "4", "doca": "18", "rota": "SP BRE", "primeiro": ["SOD", "SP", "SP1", "STM", "VCP"], "segundo": {}, "obs": "Saíram: BAU, JDF, AM, BVB, MRB, RO, TO, AC, XAP, SJP, NAT, BJE, MA, PPB, LDB, MIA. SP com 2º segmento fora das outras rotas fica aqui. Doca 18 desde 30/11 (antes 21, 22)"},
     {"linha": "Troncal", "esteira": "4", "doca": "19", "rota": "SE AJU", "primeiro": ["SE", "AL"], "segundo": {}, "obs": "Doca original 15"},
     {"linha": "Troncal", "esteira": "2", "doca": "20", "rota": "AM MAO", "primeiro": ["AM", "BVB"], "segundo": {}, "obs": "Rota nova. Movimentação manual de sacas"},
-    {"linha": "Troncal", "esteira": "2", "doca": "21, 22", "rota": "SP BRE", "primeiro": ["SOD", "SP", "SP1", "STM", "VCP"], "segundo": {}, "obs": "Saíram: BAU, JDF, AM, BVB, MRB, RO, TO, AC, XAP, SJP, NAT, BJE, MA, PPB, LDB, MIA. SP com 2º segmento fora das outras rotas fica aqui"},
+    {"linha": "Troncal", "esteira": "2", "doca": "21, 22", "rota": "RJ SJM", "primeiro": ["RJ", "RJ1", "VDC", "CDG", "RJ2"], "segundo": {}, "obs": "Código novo: RJ2. Doca original 18. Docas 21, 22 desde 30/11 (antes 18)"},
     {"linha": "Troncal", "esteira": "2", "doca": "23", "rota": "DC GRU-SP", "primeiro": [], "segundo": {
       "SP": ["395-05", "395-06", "395-07", "381-04"],
-      "GRU": ["381-00", "381-01", "381-02", "381-03", "381-04", "381-05", "381-11", "381-13", "381-14", "381-15", "381-18", "381-19", "381-20", "381-21", "378-04"]
-    }, "obs": "SP (antigo) e GRU (novo). Doca original 44"},
+      "GRU": ["381-00", "381-01", "381-02", "381-03", "381-04", "381-05", "381-11", "381-13", "381-14", "381-15", "381-18", "381-19", "381-20", "381-21"]
+    }, "obs": "SP (antigo) e GRU (novo). Doca original 44. Saiu GRU 378-04 em 30/11 (foi para o DC SSZ-SP)"},
     {"linha": "Troncal", "esteira": "3", "doca": "44", "rota": "DF BSB", "primeiro": ["DF", "MRB", "RO", "TO", "AC"], "segundo": {}, "obs": "Códigos novos: MRB, RO, TO, AC. Doca original 38"},
     {"linha": "Troncal", "esteira": "3", "doca": "43", "rota": "DC SBN-SP", "apelidos": ["SBN"], "primeiro": [], "segundo": {
       "SBN": ["375-00", "375-01", "375-02", "375-03", "375-04", "375-05", "375-06", "375-07", "375-08", "375-09", "375-10", "375-11"]
@@ -42,7 +43,7 @@
     {"linha": "Secundária", "esteira": "6", "doca": "04", "rota": "F VLMT-SP", "primeiro": [], "segundo": {"GRU": ["404-10"]}, "obs": "Com coluna de sustentação"},
     {"linha": "Secundária", "esteira": "6", "doca": "05", "rota": "S-MGUE-SP", "primeiro": [], "segundo": {"GRU": ["404-01"]}, "obs": ""},
     {"linha": "Secundária", "esteira": "6", "doca": "06", "rota": "F S-JBO-SP", "primeiro": [], "segundo": {"GRU": ["404-11"]}, "obs": ""},
-    {"linha": "Secundária", "esteira": "6", "doca": "07", "rota": "DC SSZ-SP", "primeiro": [], "segundo": {"GRU": ["378-00", "378-01", "378-02", "378-03", "378-05", "378-06"]}, "obs": ""},
+    {"linha": "Secundária", "esteira": "6", "doca": "07", "rota": "DC SSZ-SP", "primeiro": [], "segundo": {"GRU": ["378-00", "378-01", "378-02", "378-03", "378-04", "378-05", "378-06"]}, "obs": "Código novo: GRU 378-04 (SVT 02-SP), desde 30/11 (antes no DC GRU-SP)"},
     {"linha": "Secundária", "esteira": "6", "doca": "09", "rota": "S-MGUE 02-SP", "primeiro": [], "segundo": {"GRU": ["404-13"]}, "obs": "Com coluna de sustentação"},
     {"linha": "Secundária", "esteira": "6", "doca": "10", "rota": "DC S-MOO 02-SP", "primeiro": [], "segundo": {
       "SP": ["364-00", "435-00", "350-00", "365-00", "381-12", "430-01", "430-05", "430-07", "430-08", "430-09"],
@@ -56,7 +57,7 @@
     {"linha": "Secundária", "esteira": "5", "doca": "19", "rota": "F S-MGUE-SP", "primeiro": [], "segundo": {"GRU": ["404-04"]}, "obs": ""},
     {"linha": "Secundária", "esteira": "5", "doca": "20", "rota": "S-SAPOP-SP", "primeiro": [], "segundo": {"GRU": ["404-03"]}, "obs": "Com coluna de sustentação"},
     {"linha": "Secundária", "esteira": "5", "doca": "21", "rota": "DC JDF-MG", "primeiro": ["JDF"], "segundo": {}, "obs": "Docagem de carreta"},
-    {"linha": "Secundária", "esteira": "5", "doca": "22", "rota": "DC BAU-SP", "primeiro": ["BAU"], "segundo": {}, "obs": "Docagem de carreta"},
+    {"linha": "Secundária", "esteira": "5", "doca": "22", "rota": "DC BAU-SP", "primeiro": ["BAU", "PPB"], "segundo": {}, "obs": "Docagem de carreta. Código novo: PPB (DC PPB-SP), desde 30/11"},
     {"linha": "Secundária", "esteira": "5", "doca": "23", "rota": "MS CGR", "primeiro": ["MS"], "segundo": {}, "obs": "Docagem de carreta"},
     {"linha": "Secundária", "esteira": "5", "doca": "24", "rota": "S-PENHA-SP", "primeiro": [], "segundo": {"GRU": ["404-02"]}, "obs": ""},
     {"linha": "Secundária", "esteira": "5", "doca": "25", "rota": "F S-PENHA 02-SP", "primeiro": [], "segundo": {"GRU": ["404-07"]}, "obs": ""}

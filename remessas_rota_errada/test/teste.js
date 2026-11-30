@@ -30,7 +30,7 @@ function testarRegras() {
     igual(r.st, st, codigo + ' no caminhão ' + caminhao);
     if (destino !== undefined) igual(r.corretas.map(k => R.lista[k].nome).join(' / '), destino, 'destino correto de ' + codigo);
   };
-  // Troncal (23/11)
+  // Troncal (30/11)
   caso('GO,1,1', 'GO GYN', 'correta', 'GO GYN');
   caso('XAP,1,1', 'SC BNU', 'correta', 'SC BNU');
   caso('XAP,1,1', 'SP BRE', 'incorreta', 'SC BNU');
@@ -54,8 +54,8 @@ function testarRegras() {
   caso('SP,397-00,1', 'SP BRE', 'correta', 'SP BRE'); // SP com 2º segmento fora das outras rotas = SP BRE
   caso('SP,395-05,1', 'SP BRE', 'incorreta', 'DC GRU-SP'); // a rota que cita o 2º segmento vence a geral
   caso('GRU,381-21,1', 'DC GRU-SP', 'correta', 'DC GRU-SP');
-  caso('GRU,378-04,1', 'DC GRU-SP', 'correta', 'DC GRU-SP');
-  caso('GRU,378-04,1', 'DC SSZ-SP', 'incorreta', 'DC GRU-SP');
+  caso('GRU,378-04,1', 'DC GRU-SP', 'incorreta', 'DC SSZ-SP'); // 30/11: GRU 378-04 saiu do DC GRU-SP
+  caso('GRU,378-04,1', 'DC SSZ-SP', 'correta', 'DC SSZ-SP');
   caso('MRB,1,1', 'DF BSB', 'correta', 'DF BSB');
   caso('MRB,1,1', 'SP BRE', 'incorreta', 'DF BSB');
   caso('SBN,375-11,1', 'DC SBN-SP', 'correta', 'DC SBN-SP');
@@ -67,8 +67,23 @@ function testarRegras() {
   caso('SJP,1,1', 'SP RBP', 'correta', 'SP RBP');
   caso('JPN,1,1', 'MT CGB', 'correta', 'MT CGB');
   caso('ES,1,1', 'ES SRR', 'correta', 'ES SRR');
-  caso('PPB,1,1', 'SP BRE', 'fora_tabela', '');
-  // Secundária (16/11)
+  caso('PPB,1,1', 'SP BRE', 'incorreta', 'DC BAU-SP'); // 30/11: PPB (DC PPB-SP) vai no DC BAU-SP
+  caso('PPB,1,1', 'DC BAU-SP', 'correta', 'DC BAU-SP');
+  const doca = nome => R.lista[app.rotaPorNome(R, nome)].docas.join(' / ');
+  igual([doca('SP BRE'), doca('RJ SJM'), doca('DC SSZ-SP'), doca('DC BAU-SP')], ['18', '21, 22', '07', '22'], 'docas de 30/11 (SP BRE e RJ SJM trocaram)');
+  igual(R.desde, '2026-11-30', 'a tabela atual vale desde 30/11');
+  // A tabela anterior (23/11 a 29/11): os envios desses dias continuam conferidos com ela
+  const A = app.montarRotas(fs.readFileSync(path.join(PASTA_APP, 'rotas_anteriores', 'rotas-2026-11-23.json'), 'utf8'));
+  const casoA = (codigo, caminhao, st) => igual(app.conferir(A, [app.rotaPorNome(A, caminhao)], {c: codigo, f: ''}).st, st, 'tabela de 23/11: ' + codigo + ' no ' + caminhao);
+  casoA('GRU,378-04,1', 'DC GRU-SP', 'correta');
+  casoA('PPB,1,1', 'SP BRE', 'fora_tabela');
+  igual([A.desde, A.lista[app.rotaPorNome(A, 'SP BRE')].docas.join(', ')], ['2026-11-23', '21, 22'], 'tabela de 23/11: vale desde 23/11, SP BRE nas docas 21, 22');
+  const t1 = {desde: '2026-11-23'}, t2 = {desde: '2026-11-30'}, t3 = {desde: '2026-12-07'};
+  igual([app.escolherTabela([t1, t2, t3], '2026-11-29'), app.escolherTabela([t1, t2, t3], '2026-11-30'), app.escolherTabela([t3, t1, t2], '2026-12-31'),
+    app.escolherTabela([t2, t1], '2026-11-01')], [t1, t2, t3, t1], 'cada dia com a tabela que valia nele (antes de todas: a mais velha)');
+  assert.throws(() => app.montarRotas('{"valeDesde": "30/11", "rotas": [{"rota": "X", "primeiro": ["X"]}]}'), /valeDesde/);
+  verificacoes++;
+  // Secundária (30/11)
   caso('VLANA,1,1', 'DC S-VLANA-SP', 'correta', 'DC S-VLANA-SP');
   caso('GRU,404-09,1', 'F S-PQBOTU-SP', 'correta', 'F S-PQBOTU-SP');
   caso('GRU,404-08,1', 'F S-MGUE 02-SP', 'correta', 'F S-MGUE 02-SP');
@@ -342,7 +357,7 @@ async function testarApp() {
     igual([r.corpo.lidas, r.corpo.novas, r.corpo.jaConferidas, r.corpo.semCodigo], [60, 60, 0, 1], 'envio 1: 60 remessas do arquivo (1 sem 3 Segmentos)');
     let ev = await esperarEnvio(porta, hoje, 1);
     const esp1 = contarSit(E.DKGX900, ids1);
-    igual([ev.envio.estado, ev.faltam, ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.fora_tabela, ev.envio.situacoes.sem_segmento],
+    igual([ev.envio.estado, ev.faltam, ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.situacoes.fora_tabela || 0, ev.envio.situacoes.sem_segmento],
       ['pronto', 0, esp1.incorreta, esp1.correta, esp1.fora_tabela, esp1.sem_segmento], 'envio 1 conferido na hora, sem AuthToken: certas, erradas, fora da tabela e sem 3 Segmentos');
     ok(ev.erradas.every(l => l.login === 'Não informado') && ev.envio.avisos.some(a => /^Quem bipou: sem acesso ao JMS/.test(a)), 'sem AuthToken: quem bipou fica "Não informado", com aviso');
 
@@ -356,14 +371,14 @@ async function testarApp() {
     igual(ev.totalErradas, esp1.incorreta, 'lista das erradas do ID');
     const porLogin = {};
     ev.erradas.forEach(l => { porLogin[l.login] = (porLogin[l.login] || 0) + 1; });
-    igual(porLogin, {'ANA SOUZA': 10, 'BRUNO LIMA': 9, 'Não informado': 1}, 'quem bipou (pelo bipe de carregamento do ID no JMS)');
+    igual(porLogin, {'ANA SOUZA': 10, 'BRUNO LIMA': 9, 'CARLA DIAS': 10, 'Não informado': 1}, 'quem bipou (pelo bipe de carregamento do ID no JMS)');
     ok(ev.erradas.every(l => l.login === 'Não informado' || l.loginFonte === 'Bipe de carregamento (JMS)'), 'origem do nome: bipe do JMS');
     ok(ev.envio.avisos.some(a => /1 remessa\(s\) errada\(s\) não estão no bipe/.test(a)) && !ev.envio.avisos.some(a => /sem acesso ao JMS/.test(a)), 'aviso: errada fora do bipe (o de sem acesso saiu)');
     const bau = ev.erradas.find(l => l.remessa === R('888500', 1));
     igual([bau.destinoCorreto, bau.docaCorreta, bau.segmento, bau.turno, bau.horario.slice(11, 16)], ['DC BAU-SP', '22', 'BAU', 'T2', '15:59'], 'BAU no SP BRE (2º volume: bipe mais recente)');
     const gru = ev.erradas.find(l => l.remessa === R('888500', 3));
     igual([gru.destinoCorreto, gru.docaCorreta, gru.turno, gru.login], ['F S-PENHA 03-SP', '13', 'T1', 'BRUNO LIMA'], 'GRU,404-06 no SP BRE');
-    igual(ev.erradas.length + ev.envio.situacoes.correta + ev.envio.situacoes.fora_tabela + ev.envio.situacoes.sem_segmento, 60, 'todas as 60 com situação');
+    igual(ev.erradas.length + ev.envio.situacoes.correta + (ev.envio.situacoes.fora_tabela || 0) + ev.envio.situacoes.sem_segmento, 60, 'todas as 60 com situação');
 
     // ---------------------------------------------------------------- envio 2: secundária (quem bipou pelo "unloading")
     const ids2 = lista('888600', 1, 12);
@@ -382,7 +397,7 @@ async function testarApp() {
     ok(r.corpo.avisos.some(a => /6 remessa\(s\) já tinham sido enviadas/.test(a)), 'aviso das já enviadas');
     ev = await esperarEnvio(porta, hoje, 3);
     igual([ev.envio.remessas, ev.envio.incorretas], [10, 1], 'envio 3: conta só as novas (1 errada: MG)');
-    igual([ev.viagem.remessas, ev.viagem.incorretas, ev.viagem.envios], [70, 21, 2], 'o ID até agora: 70 remessas, 21 erradas, 2 envios');
+    igual([ev.viagem.remessas, ev.viagem.incorretas, ev.viagem.envios], [70, 31, 2], 'o ID até agora: 70 remessas, 31 erradas, 2 envios');
     ok((jms.chamadas.paginas.DKGX900 || 0) > paginasAntes, 'a errada nova não estava no bipe guardado: busca o bipe de novo');
     igual(ev.erradas.find(l => l.remessa === R('888500', 65)).login, 'ANA SOUZA', 'quem bipou a errada nova');
 
@@ -399,14 +414,14 @@ async function testarApp() {
 
     // ---------------------------------------------------------------- histórico (painel)
     let p = (await http(porta, '/api/painel?situacao=todas&tamanho=200')).corpo;
-    const totalErradas = 21 + 6 + 1;
+    const totalErradas = 31 + 6 + 1;
     igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios, p.kpis.viagens, p.kpis.viagensComErro], [70 + 12 + 2, totalErradas, 5, 3, 3], 'cartões do histórico');
-    igual(p.graficos.logins.slice(0, 3).map(o => [o.k, o.n]), [['ANA SOUZA', 11], ['BRUNO LIMA', 9], ['DIEGO', 6]], 'quem fez mais erros');
+    igual(p.graficos.logins.slice(0, 4).map(o => [o.k, o.n]), [['ANA SOUZA', 11], ['CARLA DIAS', 10], ['BRUNO LIMA', 9], ['DIEGO', 6]], 'quem fez mais erros');
     const ana = p.graficos.logins.find(o => o.k === 'ANA SOUZA');
     igual(ana.total, 11, 'ANA SOUZA: 11 erradas de 11 bipadas (o nome vem do bipe do ID para todas as remessas)');
     igual(p.graficos.turnos.reduce((a, t) => a + t.n, 0), totalErradas, 'turnos somam o total');
     igual(p.envios.map(e => e.n), [5, 4, 3, 2, 1], 'envios do mais novo para o mais velho');
-    igual(p.envios.find(e => e.n === 1).incorretas, 20, 'erradas do envio 1');
+    igual(p.envios.find(e => e.n === 1).incorretas, 30, 'erradas do envio 1');
     ok(p.opcoes.login.some(o => o.k === 'DIEGO'), 'filtro quem bipou');
     let q = (await http(porta, '/api/painel?login=' + encodeURIComponent('BRUNO LIMA'))).corpo;
     igual(q.kpis.incorretas, 9, 'filtro quem bipou');
@@ -444,7 +459,7 @@ async function testarApp() {
     r = await http(porta, '/api/envio?dia=' + hoje + '&n=3', {method: 'DELETE'});
     ok(r.corpo.ok && /10 remessas/.test(r.corpo.msg), 'apagar envio 3');
     ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=1')).corpo;
-    igual([ev.viagem.remessas, ev.viagem.incorretas], [60, 20], 'o ID volta ao que era antes do envio 3');
+    igual([ev.viagem.remessas, ev.viagem.incorretas], [60, 30], 'o ID volta ao que era antes do envio 3');
     igual((await http(porta, '/api/envio?dia=' + hoje + '&n=3')).status, 404, 'envio apagado não existe mais');
 
     // ---------------------------------------------------------------- dados pessoais e AuthToken fora do disco
@@ -459,7 +474,7 @@ async function testarApp() {
     await parar(filho);
     filho = await subir(env, porta);
     p = (await http(porta, '/api/painel?situacao=todas')).corpo;
-    igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios], [60 + 12 + 2 + 2, 20 + 6 + 1 + 2, 5], 'depois de reiniciar, os números continuam');
+    igual([p.kpis.remessas, p.kpis.incorretas, p.kpis.envios], [60 + 12 + 2 + 2, 30 + 6 + 1 + 2, 5], 'depois de reiniciar, os números continuam');
     r = await enviar('DKGX301', 'SP BRE', [R('888700', 3)]);
     igual(r.corpo.n, 7, 'o número dos envios continua depois de reiniciar');
     await esperarEnvio(porta, hoje, 7);
@@ -597,6 +612,28 @@ async function testarApp() {
     igual((await http(porta, '/api/painel')).corpo.kpis.envios, enviosAntes, 'não criou outro envio');
     r = await conferir({viagem: 'DKGX973', rota: 'SP BRE', arquivo: planilha([['Remessa'], ['8,88003E+14']]).toString('base64')});
     ok(r.status === 400 && /cortou/.test(r.corpo.erro), 'número cortado pelo Excel no modelo: recusado com o motivo');
+
+    // ---------------------------------------------------------------- tabela de rotas com "valeDesde": cada dia com a tabela que valia nele
+    const amanha = app.somaDias(hoje, 1), original = fs.readFileSync(rotasArq, 'utf8');
+    ok(fs.existsSync(path.join(tmp, 'rotas_anteriores', 'rotas-2026-11-30.json')), 'o app guarda uma cópia da tabela atual em rotas_anteriores');
+    const semBau = JSON.parse(original);
+    semBau.rotas.find(x => x.rota === 'DC BAU-SP').primeiro = ['PPB'];
+    const esperarTabela = async desde => {
+      const fim = Date.now() + 15000;
+      for (;;) { const j = (await http(porta, '/api/rotas')).corpo; if (j.valeDesde === desde) return j; if (Date.now() > fim) throw new Error('tabela não recarregou'); await esperar(300); }
+    };
+    fs.writeFileSync(rotasArq, JSON.stringify(Object.assign({}, semBau, {valeDesde: amanha})));
+    const jr = await esperarTabela(amanha);
+    ok(jr.anteriores.some(t => t.desde === '2026-11-30'), 'tabela nova a partir de amanhã: a de hoje fica como anterior');
+    ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nM)).corpo;
+    igual(ev.envio.incorretas, 1, 'tabela nova a partir de amanhã: o resultado de hoje não muda (BAU continua errada no SP BRE)');
+    fs.writeFileSync(rotasArq, JSON.stringify(Object.assign({}, semBau, {valeDesde: '2026-11-30'})));
+    await esperarTabela('2026-11-30');
+    await esperar(300);
+    ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nM)).corpo;
+    igual([ev.envio.incorretas, ev.envio.situacoes.fora_tabela], [0, 1], 'corrigindo a tabela atual (mesmo "valeDesde"): o resultado muda (BAU sem rota)');
+    ok(!fs.existsSync(path.join(tmp, 'rotas_anteriores', 'rotas-' + amanha + '.json')), 'a cópia com data depois da tabela atual sai');
+    fs.writeFileSync(rotasArq, original);
     const telaJs = fs.readFileSync(path.join(PASTA_APP, 'dashboard.js'), 'utf8');
     igual((/const VERSAO_TELA = '([^']+)'/.exec(telaJs) || [])[1], require('../package.json').version, 'a tela sabe a própria versão (avisa quando a janela preta roda outra)');
   } catch (e) {

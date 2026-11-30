@@ -47,6 +47,8 @@ const PASTA = __dirname;
 const PASTA_DADOS = path.resolve(process.env.RRE_DADOS || path.join(PASTA, 'dados'));
 const ARQ_CONFIG = path.resolve(process.env.RRE_CONFIG || path.join(PASTA, 'config.json'));
 const ARQ_ROTAS = path.resolve(process.env.RRE_ROTAS || path.join(PASTA, 'rotas.json'));
+/** Tabelas que valeram antes da atual (uma por "valeDesde"): cada dia é conferido com a tabela que valia nele. */
+const PASTA_ROTAS_ANTERIORES = path.join(path.dirname(ARQ_ROTAS), 'rotas_anteriores');
 const JMS_URL = String(process.env.RRE_JMS_URL || 'https://gw.jtjms-br.com').replace(/\/+$/, '');
 
 // ===================================================================================================== configuração
@@ -196,7 +198,7 @@ function listaCodigos(v) {
 }
 
 // ===================================================================================================== tabela de rotas
-const ROTAS = {atual: null, erro: '', mtime: 0, verificado: 0, versao: 0};
+const ROTAS = {atual: null, erro: '', mtime: 0, verificado: 0, versao: 0, anteriores: [], ids: 0};
 
 /** Lê e valida o texto do rotas.json. → tabela pronta para conferir. Erro com o motivo, se estiver inválida. */
 function montarRotas(textoArquivo) {
@@ -246,7 +248,9 @@ function montarRotas(textoArquivo) {
   conflito(mapa1, '1º segmento');
   conflito(mapa2, '1º e 2º segmento');
   const at = o.atualizacao && typeof o.atualizacao === 'object' ? o.atualizacao : {};
-  return {lista, porNome, mapa1, mapa2, duplos, avisos, atualizacao: {troncal: texto(at.troncal), secundaria: texto(at.secundaria)}};
+  const desde = texto(o.valeDesde);
+  if (desde && !diaValido(desde)) throw new Error('rotas.json: "valeDesde" tem que ser uma data AAAA-MM-DD (ex.: "2026-11-30"), veio "' + desde + '".');
+  return {lista, porNome, mapa1, mapa2, duplos, avisos, desde, id: ++ROTAS.ids, atualizacao: {troncal: texto(at.troncal), secundaria: texto(at.secundaria)}};
 }
 /** A tabela atual (relê o rotas.json se ele mudou; arquivo com erro → continua a anterior e avisa). */
 function rotas() {
@@ -262,12 +266,15 @@ function rotas() {
   }
   if (ROTAS.atual && mtime === ROTAS.mtime) return ROTAS.atual;
   try {
-    const t = montarRotas(fs.readFileSync(ARQ_ROTAS, 'utf8'));
+    const bruto = fs.readFileSync(ARQ_ROTAS, 'utf8'), t = montarRotas(bruto);
     ROTAS.atual = t;
     ROTAS.versao++;
     ROTAS.erro = '';
     ROTAS.mtime = mtime;
-    log('info', 'Tabela de rotas lida: ' + t.lista.length + ' rotas (' + t.mapa1.size + ' códigos de 1º segmento, ' + t.mapa2.size + ' de 1º e 2º).' +
+    guardarTabela(bruto, t);
+    ROTAS.anteriores = lerTabelasAnteriores(t);
+    log('info', 'Tabela de rotas lida: ' + t.lista.length + ' rotas (' + t.mapa1.size + ' códigos de 1º segmento, ' + t.mapa2.size + ' de 1º e 2º)' +
+      (t.desde ? ', vale desde ' + t.desde : '') + (ROTAS.anteriores.length ? '; tabelas anteriores: ' + ROTAS.anteriores.map(a => a.desde).join(', ') : '') + '.' +
       (t.avisos.length ? ' Avisos: ' + t.avisos.join(' ') : ''));
   } catch (e) {
     ROTAS.mtime = mtime;
@@ -275,6 +282,51 @@ function rotas() {
     log('erro', ROTAS.erro);
   }
   return ROTAS.atual;
+}
+/**
+ * Guarda uma cópia da tabela atual em rotas_anteriores/rotas-<valeDesde>.json: quando chegar uma tabela com outro
+ * "valeDesde", os dias de antes continuam conferidos com esta (mesmo que o app esteja fechado na troca).
+ */
+function guardarTabela(bruto, t) {
+  if (!t.desde) return;
+  const arq = path.join(PASTA_ROTAS_ANTERIORES, 'rotas-' + t.desde + '.json');
+  try {
+    // Cópias com data DEPOIS da atual (o "valeDesde" voltou para trás): não são tabelas anteriores, saem.
+    (fs.existsSync(PASTA_ROTAS_ANTERIORES) ? fs.readdirSync(PASTA_ROTAS_ANTERIORES) : []).forEach(n => {
+      const m = /^rotas-(\d{4}-\d{2}-\d{2})\.json$/.exec(n);
+      if (m && m[1] > t.desde) { fs.unlinkSync(path.join(PASTA_ROTAS_ANTERIORES, n)); log('info', 'Cópia da tabela de rotas ' + n + ' apagada (data depois da tabela atual).'); }
+    });
+    if (fs.existsSync(arq) && fs.readFileSync(arq, 'utf8') === bruto) return;
+    fs.mkdirSync(PASTA_ROTAS_ANTERIORES, {recursive: true});
+    gravarAtomico(arq, bruto);
+  } catch (e) { log('aviso', 'Não consegui guardar a cópia da tabela de rotas em ' + arq + ': ' + e.message); }
+}
+/** As tabelas de rotas_anteriores que valeram antes da atual (com o "valeDesde" de cada uma), da mais velha para a mais nova. */
+function lerTabelasAnteriores(atual) {
+  let nomes = [];
+  try { nomes = fs.readdirSync(PASTA_ROTAS_ANTERIORES).filter(n => /^rotas-\d{4}-\d{2}-\d{2}\.json$/.test(n)); } catch (e) { return []; }
+  const out = [];
+  nomes.forEach(n => {
+    try {
+      const t = montarRotas(fs.readFileSync(path.join(PASTA_ROTAS_ANTERIORES, n), 'utf8'));
+      if (!t.desde) t.desde = n.slice(6, 16);
+      if (atual.desde && t.desde >= atual.desde) return; // a atual (ou uma cópia dela) vale a partir do "valeDesde" dela
+      out.push(t);
+    } catch (e) { log('aviso', 'Tabela anterior ' + n + ' com erro (ignorada): ' + e.message); }
+  });
+  return out.sort((a, b) => (a.desde < b.desde ? -1 : 1));
+}
+/** A tabela que valia no dia: a de maior "valeDesde" até esse dia (dia antes de todas: a mais velha). */
+function escolherTabela(tabelas, dia) {
+  let escolhida = null;
+  tabelas.forEach(t => { if ((!t.desde || t.desde <= dia) && (!escolhida || (t.desde || '') >= (escolhida.desde || ''))) escolhida = t; });
+  return escolhida || tabelas.slice().sort((a, b) => ((a.desde || '') < (b.desde || '') ? -1 : 1))[0] || null;
+}
+function rotasDoDia(dia) {
+  const atual = rotas();
+  if (!atual) return null;
+  if (!atual.desde || !dia || dia >= atual.desde || !ROTAS.anteriores.length) return atual;
+  return escolherTabela(ROTAS.anteriores.concat([atual]), dia);
 }
 /** "SP,359-00,140" → {s1: 'SP', s2: '359-00'} (null = sem 3 Segmentos). */
 function lerCodigo(codigo) {
@@ -1095,9 +1147,8 @@ class Conferente {
   }
   /** Quem bipou as remessas erradas sem "Digitalizado por": o bipe de carregamento da base desse ID no JMS. → resumo */
   async quemBipou(d, v, env, podeJms) {
-    const R = rotas();
-    if (!R) return '';
-    conferirDia(d, R, ROTAS.versao);
+    if (!rotas()) return '';
+    conferirDia(d);
     const m = d.linhas.get(v.id);
     if (!m) return '';
     const linhas = Array.from(m.values()), faltam = linhas.filter(x => !x.lg && x.st === 'incorreta');
@@ -1204,9 +1255,11 @@ const ORDENS = Object.assign(Object.create(null), {dia: 'dia', envio: 'en', viag
   turno: 'tu', codigo: 'c', segmento: 'sk', situacao: 'st', destinoCorreto: 'dc', proxima: 'px'});
 const ehOrdem = k => Object.prototype.hasOwnProperty.call(ORDENS, k);
 
-/** Confere as remessas do dia com a tabela atual (só quando o dia ou a tabela mudaram). */
-function conferirDia(d, R, versaoRotas) {
-  const chave = versaoRotas + ':' + d.versao;
+/** Confere as remessas do dia com a tabela que valia nele (só quando o dia ou a tabela mudaram). */
+function conferirDia(d) {
+  const R = rotasDoDia(d.dia);
+  if (!R) return;
+  const chave = R.id + ':' + d.versao;
   if (d.confChave === chave) return;
   const nomes = idxs => idxs.map(i => R.lista[i].nome).join(' / ');
   const docas = idxs => idxs.map(i => R.lista[i].docas.join(', ')).filter(Boolean).join(' / ');
@@ -1268,7 +1321,7 @@ function doPeriodo(armazem, f, R) {
   dias.forEach(dia => {
     const d = armazem.pegar(dia, false);
     if (!d) return;
-    conferirDia(d, R, ROTAS.versao);
+    conferirDia(d);
     d.envios.forEach(e => envios.push({dia, e}));
     d.linhas.forEach(m => m.forEach(x => todas.push({x, dia})));
   });
@@ -1404,7 +1457,7 @@ function montarPainel(armazem, cfg, qs) {
   if (f.ini === f.fim && !f.viagem && !f.envio) {
     const ant = somaDias(f.ini, -1), da = armazem.existe(ant) ? armazem.pegar(ant, false) : null;
     if (da && da.envios.length) {
-      conferirDia(da, R, ROTAS.versao);
+      conferirDia(da);
       let inc = 0, conf = 0;
       da.linhas.forEach(m => m.forEach(x => {
         if (!passa(x, f)) return;
@@ -1439,7 +1492,7 @@ function montarEnvio(armazem, dia, n) {
   const R = rotas(), d = diaValido(dia) ? armazem.pegar(dia, false) : null;
   const e = d && d.envios.find(x => x.n === n);
   if (!e) return null;
-  if (R) conferirDia(d, R, ROTAS.versao);
+  if (R) conferirDia(d);
   const v = d.viagens.get(e.viagem), m = (v && d.linhas.get(v.id)) || new Map();
   const doEnvio = novaConta(), daViagem = novaConta(), erradas = [];
   m.forEach(x => {
@@ -1954,6 +2007,7 @@ function criarApp(cfg) {
     if (rota === '/api/rotas' && metodo === 'GET') {
       const R = rotas();
       return enviarJson(res, 200, {erro: ROTAS.erro, atualizacao: R ? R.atualizacao : {}, avisos: R ? R.avisos : [], duplos: R ? Array.from(R.duplos) : [],
+        valeDesde: R ? R.desde : '', anteriores: ROTAS.anteriores.map(t => ({desde: t.desde, troncal: t.atualizacao.troncal, secundaria: t.atualizacao.secundaria})),
         rotas: R ? R.lista.map(r => ({nome: r.nome, linha: r.linha, esteira: r.esteira, docas: r.docas.join(', '), obs: r.obs.join(' · '), primeiro: r.primeiro,
           segundo: Object.keys(r.segundo).map(k => ({c1: k, c2: r.segundo[k]}))})) : []});
     }
@@ -2054,5 +2108,5 @@ function iniciar() {
 if (require.main === module) iniciar();
 
 module.exports = {montarRotas, lerCodigo, rotaCorreta, rotaPorNome, conferir, turnoDe, horaDe, chaveNome, segNorm, remessaBase, listaCodigos,
-  somaDias, listaDias, diaValido, hojeSp, limparToken, celulaCsv, paginaJms, q, horarioNorm, lerXlsx, lerResultadoJms, remessasDoArquivo,
+  escolherTabela, somaDias, listaDias, diaValido, hojeSp, limparToken, celulaCsv, paginaJms, q, horarioNorm, lerXlsx, lerResultadoJms, remessasDoArquivo,
   CABECALHO_MODELO, CABECALHOS_MODELO, LIMITE_ENVIO, SITUACOES, NOME_SITUACAO};

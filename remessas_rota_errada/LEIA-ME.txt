@@ -1,4 +1,4 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.7
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.8
 ================================================================================================
 
 O que faz
@@ -80,8 +80,8 @@ Situações
 ---------
 Rota errada              remessa de outra rota no caminhão. "Destino correto" diz para onde devia ir.
 Rota certa               remessa da rota do ID.
-Código fora da tabela    o 3 Segmentos não está em nenhuma rota (ex.: PPB, que saiu do SP BRE em 23/11 e não entrou em
-                         outra rota). Inclua no rotas.json.
+Código fora da tabela    o 3 Segmentos não está em nenhuma rota da tabela daquele dia (ex.: SBN,376-00). Inclua no
+                         rotas.json.
 Sem 3 Segmentos          a remessa veio com o 3 Segmentos vazio no resultado do JMS (ou não veio nele).
 Esperando o JMS          ainda sem o resultado da importação do JMS (veja "Esperando o resultado do JMS").
 Rota fora da tabela      a rota do ID saiu do rotas.json.
@@ -103,12 +103,21 @@ Como abrir (Windows, no computador do DashMaster)
 
 Tabela de rotas (rotas.json, na pasta do app)
 ---------------------------------------------
-Vem com a troncal de 23/11 (docas de longa distância desde 16/11) e a secundária de 16/11. Cada rota:
+Vem com a troncal e a secundária de 30/11 ("valeDesde": "2026-11-30"). Mudanças de 30/11:
+  - GRU 378-04 (SVT 02-SP) saiu do DC GRU-SP (linha 2) e foi para o DC SSZ-SP (linha 6, doca 07);
+  - PPB (DC PPB-SP) passou a ir no DC BAU-SP (doca 22);
+  - SP BRE foi para a doca 18 (esteira 4) e RJ SJM para as docas 21 e 22 (esteira 2).
+Cada rota:
   "rota": o nome (aparece na lista "Rota do ID") · "doca", "esteira", "linha", "obs"
   "primeiro": códigos que valem só com o 1º segmento, ex.: ["BAU"]
   "segundo": códigos que valem com o 2º segmento, ex.: {"GRU": ["404-06"]}
-Mudou a doca ou a rota? Abra o rotas.json no Bloco de Notas, mude e salve: o app confere tudo de novo (inclusive o
-histórico) em até 5 segundos, sem ir ao JMS. Arquivo com erro: o painel avisa e continua com a tabela anterior.
+CADA DIA É CONFERIDO COM A TABELA QUE VALIA NELE: os envios até 29/11 continuam com a tabela de 23/11 (pasta
+rotas_anteriores). Assim, quem carregou o 378-04 no DC GRU-SP no dia 29 não vira "rota errada" por causa da troca.
+Tabela nova (outro dia)? Abra o rotas.json no Bloco de Notas, mude o que mudou e troque o "valeDesde" para o dia em que
+ela começa a valer (AAAA-MM-DD). O app guarda a tabela anterior sozinho na pasta rotas_anteriores.
+Só corrigindo a tabela atual (erro de digitação)? Deixe o "valeDesde" como está: os dias desde ele são conferidos de novo.
+O app lê de novo em até 5 segundos, sem ir ao JMS. Arquivo com erro: o painel avisa e continua com a tabela anterior.
+A janela "Tabela de rotas" mostra desde quando a tabela vale e as anteriores.
 
 config.json (criado na 1ª vez)
 ------------------------------
@@ -116,7 +125,8 @@ porta 3900 · escutar "0.0.0.0" ("127.0.0.1" = só este computador) · codigoBas
 consultasPorSegundo 4 · buscarLogin true (false = não procurar quem bipou no JMS) · maxRemessasPorEnvio 50000 (o máximo) ·
 diasGuardados 90 · maxDiasPeriodo 31 · senha "" · dashmaster "" (pasta do DashMaster; "nao" = não usar o AuthToken dele). Mudou? Feche a janela preta e abra o iniciar.bat.
 
-Arquivos: dados\envios-AAAA-MM-DD.json (os envios de cada dia), dados\registro.log, dados\authtoken.json (o AuthToken
+Arquivos: rotas_anteriores\rotas-AAAA-MM-DD.json (as tabelas que valeram antes, pelo "valeDesde"; não apague),
+dados\envios-AAAA-MM-DD.json (os envios de cada dia), dados\registro.log, dados\authtoken.json (o AuthToken
 colado em Configurações). Não mande a pasta dados para ninguém.
 
 Se der problema
@@ -146,4 +156,4 @@ scraper.js (servidor, leitura dos arquivos do JMS, Central de Downloads, quem bi
 style.css, rotas.json.
 node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura do arquivo do JMS, envios, quem bipou, histórico,
                       planilha, AuthToken, senha, segurança, gravação, bloqueio e envios das versões antigas)
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_7_0.zip)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_8_0.zip)

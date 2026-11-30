@@ -9,7 +9,7 @@ const path = require('path');
 const zlib = require('zlib');
 const {version} = require('./package.json');
 
-const ARQUIVOS = ['scraper.js', 'dashboard.js', 'index.html', 'style.css', 'rotas.json', 'package.json', 'iniciar.bat', 'LEIA-ME.txt'];
+const ARQUIVOS = ['scraper.js', 'dashboard.js', 'index.html', 'style.css', 'rotas.json', 'rotas_anteriores/rotas-2026-11-23.json', 'package.json', 'iniciar.bat', 'LEIA-ME.txt'];
 
 const TABELA_CRC = (() => {
   const t = new Uint32Array(256);

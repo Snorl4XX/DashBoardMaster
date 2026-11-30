@@ -14,7 +14,8 @@ const R = (prefixo, i) => prefixo + String(i).padStart(6, '0');
 
 /**
  * ID DKGX900 (rota SP BRE, troncal): 70 remessas 888500000001…070.
- *   i%6: 0 SP,397-00 certa · 1 BAU errada (DC BAU-SP) · 2 VCP certa · 3 GRU,404-06 errada (F S-PENHA 03-SP) · 4 PPB fora da tabela · 5 SOD certa
+ *   i%6: 0 SP,397-00 certa · 1 BAU errada (DC BAU-SP) · 2 VCP certa · 3 GRU,404-06 errada (F S-PENHA 03-SP) · 4 PPB errada (DC BAU-SP, desde 30/11)
+ *   · 5 SOD certa
  *   i = 60: a Gestão não devolve (sem 3 Segmentos). 61…70: SP,397-00 certa, menos 65: MG errada (MG CGE).
  *   Quem bipou (bipe do SP GRU): BAU → ANA SOUZA (15h, T2); GRU,404-06 → BRUNO LIMA (08h, T1); as outras → CARLA DIAS (10h, T1);
  *   a 57 não está no bipe; a 65 → ANA SOUZA.
@@ -28,7 +29,7 @@ function base() {
     if (i <= 60) {
       const r = i % 6;
       [c, s] = [['SP,397-00,001', 'correta'], ['BAU,412-02,015', 'incorreta'], ['VCP,362-28,203', 'correta'], ['GRU,404-06,001', 'incorreta'],
-        ['PPB,100-00,001', 'fora_tabela'], ['SOD,100-00,002', 'correta']][r];
+        ['PPB,100-00,001', 'incorreta'], ['SOD,100-00,002', 'correta']][r];
       if (i === 60) { c = null; s = 'sem_segmento'; }
     } else { c = i === 65 ? 'MG,555-01,010' : 'SP,397-00,003'; s = i === 65 ? 'incorreta' : 'correta'; }
     remessas.set(R('888500', i), c);
