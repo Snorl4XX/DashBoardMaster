@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.36.5',
+  VERSION: '4.36.6',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -436,16 +436,49 @@ const MOVES_2026_11_22_ = [
   {route: 'SP RBP', codes: ['SJP'], stops: ['DC SJP-SP']},
   {route: 'DC BAU-SP', codes: ['PPB'], stops: ['DC PPB-SP']}
 ];
-const table2026_11_22_ = base => {
-  const outCodes = [].concat.apply([], MOVES_2026_11_22_.map(m => m.codes)), outStops = [].concat.apply([], MOVES_2026_11_22_.map(m => m.stops));
+/** Códigos (e paradas) que saem do SP BRE para outras rotas: moves = [{route, codes, stops}]. */
+const tableFromBre_ = moves => base => {
+  const outCodes = [].concat.apply([], moves.map(m => m.codes)), outStops = [].concat.apply([], moves.map(m => m.stops));
   const sem = (list, out) => (list || []).filter(x => out.indexOf(x) < 0), com = (list, more) => (list || []).concat(more.filter(x => (list || []).indexOf(x) < 0));
   return base.map(e => {
     if (e.route === 'SP BRE') return Object.assign({}, e, {codes: sem(e.codes, outCodes), stops: sem(e.stops, outStops)});
-    const m = MOVES_2026_11_22_.filter(x => x.route === e.route)[0];
+    const m = moves.filter(x => x.route === e.route)[0];
     return m ? Object.assign({}, e, {codes: com(e.codes, m.codes), stops: com(e.stops, m.stops)}) : e;
   });
 };
+const table2026_11_22_ = tableFromBre_(MOVES_2026_11_22_);
 const DOCK_TABLE_2026_11_22_ = table2026_11_22_(DOCK_TABLE_2026_11_18_);
+/**
+ * V4.36.6 (tabela de longa distância "Atualizado em 23/11", a mesma da tabela de rotas do app Remessas na rota errada): LDB e MIA
+ * saem do SP BRE e vão para o PR SJS (DOCA 16, esteira 4) — "Adicionar novo código inicial: LDB, MIA" —, com as paradas DC LDB-PR e
+ * MGF-PR; o RJ SJM ganha o código novo RJ2. O resto é igual à tabela de 22/11. Vale desde 23/11 (dia todo).
+ */
+const ROUTES_FROM_2026_11_23_ = '2026-11-23';
+const MOVES_2026_11_23_ = [
+  {route: 'PR SJS', codes: ['LDB', 'MIA'], stops: ['DC LDB-PR', 'MGF-PR']},
+  {route: 'RJ SJM', codes: ['RJ2'], stops: []}
+];
+const table2026_11_23_ = tableFromBre_(MOVES_2026_11_23_);
+const DOCK_TABLE_2026_11_23_ = table2026_11_23_(DOCK_TABLE_2026_11_22_);
+/**
+ * V4.36.6 (comunicado "Alteração de rota do GRU 378-04" e as tabelas "Atualizado em 30/11"), desde 30/11 (dia todo):
+ *  - GRU 378-04 (SVT 02-SP) sai do DC GRU-SP (linha 2, "Excluir: 378-04") e vai para o DC SSZ-SP (DOCA 07 · DC SSZ-SP, linha 6,
+ *    "Adicionar novo código inicial: GRU 378-04");
+ *  - SP BRE na DOCA 18 (esteira 4) e RJ SJM nas DOCAS 21/22 (esteira 2): a tabela de 30/11 troca os dois de lugar (o RJ SJM com
+ *    "número original da doca" 18). O DC JND 02-SP, carregado com o SP BRE, vai junto para a DOCA 18.
+ * O resto é igual à tabela de 23/11 (conferido linha a linha, inclusive a tabela secundária).
+ */
+const ROUTES_FROM_2026_11_30_ = '2026-11-30';
+const TRONCAL_2026_11_30_ = {'SP BRE': ['DOCA 18', 4], 'DC JND 02-SP': ['DOCA 18', 4], 'RJ SJM': ['DOCA 21/22', 2]};
+const SSZ_CODES_2026_11_30_ = ['GRU 378-04'];
+const table2026_11_30_ = base => base.map(e => {
+  const pos = TRONCAL_2026_11_30_[e.route], set = {};
+  if (pos) { set.dock = pos[0]; set.line = pos[1]; }
+  if (e.route === 'DC GRU-SP') set.codes = (e.codes || []).filter(c => SSZ_CODES_2026_11_30_.indexOf(c) < 0);
+  if (e.route === 'DC SSZ-SP') set.codes = (e.codes || []).concat(SSZ_CODES_2026_11_30_.filter(c => (e.codes || []).indexOf(c) < 0));
+  return Object.keys(set).length ? Object.assign({}, e, set) : e;
+});
+const DOCK_TABLE_2026_11_30_ = table2026_11_30_(DOCK_TABLE_2026_11_23_);
 const DOCKS_EXPEDICAO = Object.freeze({
   versions: [
     {
@@ -481,7 +514,9 @@ const DOCKS_EXPEDICAO = Object.freeze({
     {from: BRE_BACK_FROM_2026_11_10_, entries: DOCK_TABLE_2026_11_10_},
     {from: ROUTES_FROM_2026_11_16_, entries: DOCK_TABLE_2026_11_16_},
     {from: ROUTES_FROM_2026_11_18_, entries: DOCK_TABLE_2026_11_18_},
-    {from: ROUTES_FROM_2026_11_22_, entries: DOCK_TABLE_2026_11_22_}
+    {from: ROUTES_FROM_2026_11_22_, entries: DOCK_TABLE_2026_11_22_},
+    {from: ROUTES_FROM_2026_11_23_, entries: DOCK_TABLE_2026_11_23_},
+    {from: ROUTES_FROM_2026_11_30_, entries: DOCK_TABLE_2026_11_30_}
   ],
   fallback: 'SEM DOCA'
 });
@@ -563,12 +598,17 @@ const ESTEIRA_TABLE_2026_11_16_ = table2026_11_16_(ESTEIRA_TABLE_2026_11_10_);
 const ESTEIRA_TABLE_2026_11_18_ = table2026_11_18_(ESTEIRA_TABLE_2026_11_16_);
 /** V4.29.3: de 22/11, NAT no CE FOR (Esteira 4), BJE e MA no PI THE e SJP no SP RBP (Esteira 3), PPB no DC BAU-SP (Esteira 5). */
 const ESTEIRA_TABLE_2026_11_22_ = table2026_11_22_(ESTEIRA_TABLE_2026_11_18_);
+/** V4.36.6: de 23/11, LDB e MIA no PR SJS (Esteira 4) e RJ2 no RJ SJM; de 30/11, GRU 378-04 no DC SSZ-SP (Esteira 6), SP BRE na
+ * Esteira 4 e RJ SJM na Esteira 2. */
+const ESTEIRA_TABLE_2026_11_23_ = table2026_11_23_(ESTEIRA_TABLE_2026_11_22_);
+const ESTEIRA_TABLE_2026_11_30_ = table2026_11_30_(ESTEIRA_TABLE_2026_11_23_);
 const ESTEIRAS_SC_DC = Object.freeze({
   source: 'destination', show: 'line', linePrefix: 'Esteira ',
   versions: [{from: '', entries: ESTEIRA_TABLE_2026_10_24_}, {from: '2026-10-30', entries: ESTEIRA_TABLE_2026_10_30_},
     {from: '2026-11-01', entries: ESTEIRA_TABLE_2026_11_01_}, {from: BRE_BACK_FROM_2026_11_10_, entries: ESTEIRA_TABLE_2026_11_10_},
     {from: ROUTES_FROM_2026_11_16_, entries: ESTEIRA_TABLE_2026_11_16_}, {from: ROUTES_FROM_2026_11_18_, entries: ESTEIRA_TABLE_2026_11_18_},
-    {from: ROUTES_FROM_2026_11_22_, entries: ESTEIRA_TABLE_2026_11_22_}],
+    {from: ROUTES_FROM_2026_11_22_, entries: ESTEIRA_TABLE_2026_11_22_}, {from: ROUTES_FROM_2026_11_23_, entries: ESTEIRA_TABLE_2026_11_23_},
+    {from: ROUTES_FROM_2026_11_30_, entries: ESTEIRA_TABLE_2026_11_30_}],
   fallback: 'SEM ESTEIRA'
 });
 

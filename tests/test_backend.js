@@ -3941,6 +3941,68 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     'V4.29.3: Expedição A/B/C das rotas que mudaram (CE FOR na B, PI THE e SP RBP na C, DC BAU-SP nas Esteiras)');
 }
 
+// ---------- V4.36.6: tabelas de 23/11 (LDB e MIA no PR SJS, RJ2) e de 30/11 (GRU 378-04 no DC SSZ-SP, SP BRE ↔ RJ SJM) ----------
+{
+  const vmZ = require('vm');
+  const cZ = createContext({props: {}, jms: fakeJms({}), quiet: true});
+  const CZ = cZ.JTCore_, DEXP = vmZ.runInContext('DOCKS_EXPEDICAO', cZ), DPP = vmZ.runInContext('DOCKS_PROXIMA_PARADA', cZ);
+  const EST = vmZ.runInContext('ESTEIRAS_SC_DC', cZ);
+  const seg = (c, d) => { const r = CZ.applyDocks([{segmentRaw: CZ.segmentHead2(c), segment: CZ.firstSegment(c), date: d, eventTime: d + ' 12:00:00'}], DEXP)[0]; return r.dockDest + ' | ' + r.dock; };
+  const stop = (v, d) => { const r = CZ.applyDocks([{destination: v, date: d, eventTime: d + ' 12:00:00'}], DPP)[0]; return r.dockDest + ' | ' + r.dock; };
+  const est = (v, d) => { const r = CZ.applyDocks([{destination: v, date: d, eventTime: d + ' 12:00:00'}], EST)[0]; return r.dockDest + ' | ' + r.dock; };
+  const sb = (c, d) => CZ.applySegmentBase([{segmentFull: c, date: d, eventTime: d + ' 12:00:00'}], true)[0].segmentBase;
+  const D22 = '2026-11-22', D23 = '2026-11-23', D29 = '2026-11-29', D30 = '2026-11-30', LATER = '2026-12-10', wrong = [];
+  const want = (got, exp, what) => { if (got !== exp) wrong.push(what + ' → ' + got + ' (esperado ' + exp + ')'); };
+  // 23/11: LDB e MIA do SP BRE para o PR SJS (DOCA 16); RJ2 no RJ SJM (DOCA 18 até 29/11, 21/22 desde 30/11).
+  [['LDB,1', 'PR SJS', 'DOCA 16'], ['MIA,1', 'PR SJS', 'DOCA 16'], ['BRE - LDB', 'PR SJS', 'DOCA 16']].forEach(([c, r, d]) => {
+    want(seg(c, D23), r + ' | ' + d, c + ' em 23/11'); want(seg(c, D30), r + ' | ' + d, c + ' em 30/11'); want(seg(c, D22), 'SP BRE | DOCA 21/22', c + ' em 22/11');
+  });
+  want(seg('RJ2,1', D23), 'RJ SJM | DOCA 18', 'RJ2 em 23/11'); want(seg('RJ2,1', D30), 'RJ SJM | DOCA 21/22', 'RJ2 em 30/11');
+  // 30/11: GRU 378-04 do DC GRU-SP (DOCA 23) para o DC SSZ-SP (DOCA 07 · DC SSZ-SP); o resto do DC GRU-SP fica.
+  want(seg('GRU,378-04,020', D29), 'DC GRU-SP | DOCA 23', 'GRU 378-04 em 29/11'); want(seg('GRU,378-04,020', D30), 'DC SSZ-SP | DOCA 07 · DC SSZ-SP', 'GRU 378-04 em 30/11');
+  want(seg('GRU,378-04,020', LATER), 'DC SSZ-SP | DOCA 07 · DC SSZ-SP', 'GRU 378-04 em 10/12');
+  [['GRU,378-00,1', 'DC SSZ-SP', 'DOCA 07 · DC SSZ-SP'], ['GRU,378-06,1', 'DC SSZ-SP', 'DOCA 07 · DC SSZ-SP'], ['GRU,381-21,1', 'DC GRU-SP', 'DOCA 23'],
+    ['SP,395-05,1', 'DC GRU-SP', 'DOCA 23'], ['GRU,404-04,1', 'F S-MGUE-SP', 'Esteira 19']].forEach(([c, r, d]) => want(seg(c, D30), r + ' | ' + d, c + ' em 30/11'));
+  // 30/11: SP BRE na DOCA 18 (com o DC JND 02-SP) e RJ SJM nas DOCAS 21/22; até 29/11 como era.
+  [['SP,368-00,1', 'SP BRE'], ['SOD,1', 'SP BRE'], ['STM,1', 'SP BRE'], ['VCP,1', 'SP BRE'], ['SP1,1', 'SP BRE'], ['BRE - SP', 'SP BRE'], ['GRU,381-07,1', 'DC JND 02-SP']]
+    .forEach(([c, r]) => { want(seg(c, D30), r + ' | DOCA 18', c + ' em 30/11'); want(seg(c, D29), r + ' | DOCA 21/22', c + ' em 29/11'); });
+  [['RJ,1', 'RJ SJM'], ['RJ1,1', 'RJ SJM'], ['VDC,1', 'RJ SJM'], ['CDG,1', 'RJ SJM']]
+    .forEach(([c, r]) => { want(seg(c, D30), r + ' | DOCA 21/22', c + ' em 30/11'); want(seg(c, D29), r + ' | DOCA 18', c + ' em 29/11'); });
+  // O resto da tabela de 30/11 não muda.
+  [['GO,1', 'GO GYN', 'DOCA 05'], ['XAP,1', 'SC BNU', 'DOCA 06'], ['GRU,402-10,1', 'DC TBT-SP', 'DOCA 08'], ['SNS,1', 'BA FEC', 'DOCA 09'], ['NAT,1', 'CE FOR', 'DOCA 15'],
+    ['CAC,1', 'PR SJS', 'DOCA 16'], ['PE,1', 'PE JGS', 'DOCA 17'], ['AL,1', 'SE AJU', 'DOCA 19'], ['BVB,1', 'AM MAO', 'DOCA 20'], ['AC,1', 'DF BSB', 'DOCA 44'],
+    ['SBN,375-11,1', 'DC SBN-SP', 'DOCA 43'], ['MA,1', 'PI THE', 'DOCA 42'], ['PA,1', 'PA ANA', 'DOCA 41'], ['SJP,1', 'SP RBP', 'DOCA 40'], ['JPN,1', 'MT CGB', 'DOCA 39'],
+    ['ES,1', 'ES SRR', 'DOCA 38'], ['PPB,1', 'DC BAU-SP', 'Esteira 22'], ['MOO,430-03,1', 'DC S-MOO 02-SP', 'Esteira 10'], ['NOD,1', 'DC NOD-SP', 'Esteira 18']]
+    .forEach(([c, r, d]) => want(seg(c, D30), r + ' | ' + d, c + ' em 30/11'));
+  // Próxima parada (Envio Errado, Triagem Errada, SC → SC) e esteira do SC → DC.
+  [['DC LDB-PR', 'PR SJS', 'DOCA 16', 4, D23], ['MGF-PR', 'PR SJS', 'DOCA 16', 4, D23], ['DC MGF-PR', 'PR SJS', 'DOCA 16', 4, D30], ['SP BRE', 'SP BRE', 'DOCA 18', 4, D30],
+    ['RJ SJM', 'RJ SJM', 'DOCA 21/22', 2, D30], ['DC SSZ-SP', 'DC SSZ-SP', 'DOCA 07 · DC SSZ-SP', 6, D30], ['DC GRU-SP', 'DC GRU-SP', 'DOCA 23', 2, D30]]
+    .forEach(([p, r, d, l, dt]) => { want(stop(p, dt), r + ' | ' + d, 'parada ' + p + ' em ' + dt); want(est(p, dt), r + ' | Esteira ' + l, 'esteira de ' + p + ' em ' + dt); });
+  [['DC LDB-PR', 'SP BRE | DOCA 21/22'], ['SP BRE', 'SP BRE | DOCA 21/22'], ['RJ SJM', 'RJ SJM | DOCA 18']].forEach(([p, e]) => want(stop(p, D22), e, 'parada ' + p + ' em 22/11'));
+  want(stop('SP BRE', D29), 'SP BRE | DOCA 21/22', 'parada SP BRE em 29/11');
+  // Segmento (base) pela fórmula do WPS.
+  [['LDB,1', 'PR SJS', 'SP BRE'], ['MIA,1', 'PR SJS', 'SP BRE'], ['RJ2,1', 'RJ SJM', 'REVISAR SEGMENTO']]
+    .forEach(([c, n, o]) => { want(sb(c, D23), n, 'segmento ' + c + ' em 23/11'); want(sb(c, D30), n, 'segmento ' + c + ' em 30/11'); want(sb(c, D22), o, 'segmento ' + c + ' em 22/11'); });
+  want(sb('GRU,378-04,020', D30), 'DC SSZ-SP', 'segmento GRU 378-04 em 30/11'); want(sb('GRU,378-04,020', D29), 'DC GRU', 'segmento GRU 378-04 em 29/11');
+  want(sb('GRU,378-01,020', D30), 'DC SSZ-SP', 'segmento GRU 378-01 em 30/11'); want(sb('GRU,381-05,020', D30), 'DC GRU', 'segmento GRU 381-05 em 30/11');
+  want(sb('NAT,1', D30), 'CE FOR', 'segmento NAT em 30/11'); want(sb('STM,1', D30), 'SP BRE', 'segmento STM em 30/11');
+  // Linha do segmento (Recebimento): GRU,378-04 continua na secundária.
+  want(CZ.applySegLines([{segmentFull: 'GRU,378-04,020'}], true)[0].segLine, 'Secundária', 'linha do GRU,378-04');
+  check(!wrong.length, 'V4.36.6: 23/11 LDB/MIA no PR SJS e RJ2 no RJ SJM; 30/11 GRU 378-04 no DC SSZ-SP, SP BRE na DOCA 18 e RJ SJM nas 21/22; antes como era', wrong);
+  // A tabela de 30/11 só muda as 5 rotas (SP BRE, DC JND 02-SP, RJ SJM, DC GRU-SP e DC SSZ-SP; a das esteiras não tem o DC JND 02-SP);
+  // a de 23/11, o SP BRE, o PR SJS e o RJ SJM.
+  const tb = n => vmZ.runInContext(n, cZ), diff = (a, b) => b.map((e, i) => JSON.stringify(e) === JSON.stringify(a[i]) ? '' : e.route).filter(Boolean).sort().join();
+  const t22 = tb('DOCK_TABLE_2026_11_22_'), t23 = tb('DOCK_TABLE_2026_11_23_'), t30 = tb('DOCK_TABLE_2026_11_30_');
+  const e22 = tb('ESTEIRA_TABLE_2026_11_22_'), e23 = tb('ESTEIRA_TABLE_2026_11_23_'), e30 = tb('ESTEIRA_TABLE_2026_11_30_');
+  check(diff(t22, t23) === 'PR SJS,RJ SJM,SP BRE' && diff(t23, t30) === 'DC GRU-SP,DC JND 02-SP,DC SSZ-SP,RJ SJM,SP BRE' && t30.length === t22.length &&
+    diff(e22, e23) === 'PR SJS,RJ SJM,SP BRE' && diff(e23, e30) === 'DC GRU-SP,DC SSZ-SP,RJ SJM,SP BRE' &&
+    tb('DOCKS_EXPEDICAO.versions.slice(-1)[0].from') === '2026-11-30' && tb('ESTEIRAS_SC_DC.versions.slice(-1)[0].from') === '2026-11-30',
+    'V4.36.6: as tabelas de 23/11 e 30/11 só mexem nas rotas do comunicado', {d23: diff(t22, t23), d30: diff(t23, t30)});
+  const exps = tb('EXPEDICOES_'), ex = d => CZ.expeditionOf(d, exps);
+  check(ex('DOCA 18') === 'Expedição B' && ex('DOCA 21/22') === 'Expedição B' && ex('DOCA 16') === 'Expedição B' && ex('DOCA 07 · DC SSZ-SP') === 'Expedição A',
+    'V4.36.6: Expedição A/B/C das rotas que mudaram (SP BRE, RJ SJM e PR SJS na B; DC SSZ-SP como antes)');
+}
+
 // ---------- V4.24.3: Falta de Bipagem na Expedição com mais de 10 mil remessas no dia (lista travada no limite do JMS) ----------
 {
   const DT = '2026-09-19';

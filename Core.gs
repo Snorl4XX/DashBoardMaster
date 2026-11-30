@@ -350,12 +350,24 @@ function JTCoreFactory_() {
   var SEG_FIRST_FROM_2026_11_22_ = {AM: 'AM MAO', BVB: 'AM MAO', BAU: 'DC BAU-SP', JDF: 'DC JDF-MG', TO: 'DF BSB', MRB: 'DF BSB', RO: 'DF BSB',
     AC: 'DF BSB', RBR: 'DF BSB', CDG: 'RJ SJM', XAP: 'SC BNU', NAT: 'CE FOR', BJE: 'THE', MA: 'THE', SJP: 'SP RBP', PPB: 'DC BAU-SP'};
   /**
+   * V4.36.6 (tabela de 23/11): LDB e MIA saem do SP BRE para o PR SJS; RJ2 (código novo) no RJ SJM. Mesma data de Config.gs →
+   * ROUTES_FROM_2026_11_23_. De 30/11 (ROUTES_FROM_2026_11_30_), o GRU 378-04 sai do DC GRU e vai para o DC SSZ-SP (abaixo, em
+   * segmentBase).
+   */
+  var SEG_FIRST_FROM_2026_11_23_ = {AM: 'AM MAO', BVB: 'AM MAO', BAU: 'DC BAU-SP', JDF: 'DC JDF-MG', TO: 'DF BSB', MRB: 'DF BSB', RO: 'DF BSB',
+    AC: 'DF BSB', RBR: 'DF BSB', CDG: 'RJ SJM', XAP: 'SC BNU', NAT: 'CE FOR', BJE: 'THE', MA: 'THE', SJP: 'SP RBP', PPB: 'DC BAU-SP',
+    LDB: 'PR SJS', MIA: 'PR SJS', RJ2: 'RJ SJM'};
+  var SEG_SSZ_FROM_2026_11_30_ = ['378-04'];
+  /**
    * Período das rotas pelo dia da remessa: 0 = até 31/10 · 1 = 01/11 a 09/11 (TO/MRB/RO/AC no DF BSB) · 2 = 10/11 a 15/11 ·
    * 3 = desde 16/11 (tabelas de 16/11) · 4 = desde 18/11, 11h30 (XAP no SC BNU; no dia 18, pelo horário do bipe) ·
-   * 5 = desde 22/11 (NAT, BJE, MA, SJP e PPB fora do SP BRE).
+   * 5 = desde 22/11 (NAT, BJE, MA, SJP e PPB fora do SP BRE) · 6 = desde 23/11 (LDB e MIA no PR SJS, RJ2 no RJ SJM) ·
+   * 7 = desde 30/11 (GRU 378-04 no DC SSZ-SP).
    */
   function segPeriod_(date, time) {
     var d = date ? String(date).slice(0, 10) : '';
+    if (d >= '2026-11-30') return 7;
+    if (d >= '2026-11-23') return 6;
     if (d >= '2026-11-22') return 5;
     if (d && fromReached('2026-11-18 11:30', d, time)) return 4;
     return d >= '2026-11-16' ? 3 : d >= '2026-11-10' ? 2 : d >= '2026-11-01' ? 1 : 0;
@@ -364,14 +376,17 @@ function JTCoreFactory_() {
     if (blank(v)) return '';
     var c = String(v).trim(), up = c.toUpperCase();
     var has = function (list) { for (var i = 0; i < list.length; i++) if (c.indexOf(list[i]) >= 0) return true; return false; };
+    var per = segPeriod_(date, time);
     if (up.slice(0, 4) === 'GRU,') {
+      if (per >= 7 && has(SEG_SSZ_FROM_2026_11_30_)) return 'DC SSZ-SP';
       for (var g = 0; g < SEG_GRU_.length; g++) if (has(SEG_GRU_[g][0])) return SEG_GRU_[g][1];
       return 'REVISAR GRU';
     }
     if (up.slice(0, 3) === 'SP,') return 'SP BRE';
     if (up.slice(0, 4) === 'SBN,') return c.indexOf('375-') >= 0 ? 'SBN' : 'REVISAR SBN';
     if (up.slice(0, 4) === 'MOO,') return has(SEG_MOO_) ? 'MOOCA' : 'REVISAR MOO';
-    var first = up.split(',')[0], per = segPeriod_(date, time);
+    var first = up.split(',')[0];
+    if (per >= 6 && SEG_FIRST_FROM_2026_11_23_[first]) return SEG_FIRST_FROM_2026_11_23_[first];
     if (per === 5 && SEG_FIRST_FROM_2026_11_22_[first]) return SEG_FIRST_FROM_2026_11_22_[first];
     if (per === 4 && SEG_FIRST_FROM_2026_11_18_[first]) return SEG_FIRST_FROM_2026_11_18_[first];
     if (per === 3 && SEG_FIRST_FROM_2026_11_16_[first]) return SEG_FIRST_FROM_2026_11_16_[first];
@@ -440,7 +455,7 @@ function JTCoreFactory_() {
     // DC TBT-SP (doca 23): SP (antigo) e GRU (novo); 402-09 e 402-10 = unidades novas do comunicado de 30/10 (F UBT-SP, F CRZ-SP)
     add('SP', ['402-01', '402-03', '402-05', '421-00']);
     add('GRU', range('402', 0, 10));
-    // DC GRU-SP (doca 44): SP (antigo) e GRU (novo)
+    // DC GRU-SP (doca 44): SP (antigo) e GRU (novo); o GRU 378-04 vai para o DC SSZ-SP desde 30/11 (continua na linha secundária)
     add('SP', ['395-05', '395-06', '395-07', '381-04']);
     add('GRU', ['381-00', '381-01', '381-02', '381-03', '381-04', '381-05', '381-11', '381-13', '381-14', '381-15', '381-18', '381-19', '381-20', '381-21', '378-04']);
     return o;

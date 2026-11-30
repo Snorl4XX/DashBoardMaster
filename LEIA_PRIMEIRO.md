@@ -4,6 +4,30 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.36.6 — Rotas de 30/11 (GRU 378-04 no DC SSZ-SP, SP BRE na 18, RJ SJM nas 21/22) e de 23/11 (LDB, MIA e RJ2)
+
+Pedido: comunicado "Alteração de rota do GRU 378-04" e as tabelas "Atualizado em 30/11" (longa distância e secundárias).
+
+| Código / rota | Antes | Desde |
+|---|---|---|
+| **GRU 378-04** (SVT 02-SP) | DC GRU-SP — DOCA 23 (linha 2) | **30/11:** **DC SSZ-SP — DOCA 07 · DC SSZ-SP** (linha 6) |
+| **SP BRE** (SOD, SP, SP1, STM, VCP) e o DC JND 02-SP | DOCAS 21/22 (esteira 2) | **30/11:** **DOCA 18** (esteira 4) |
+| **RJ SJM** (RJ, RJ1, VDC, CDG, RJ2) | DOCA 18 (esteira 4) | **30/11:** **DOCAS 21/22** (esteira 2) |
+| **LDB** e **MIA** (paradas DC LDB-PR e MGF-PR) | SP BRE | **23/11:** **PR SJS — DOCA 16** (esteira 4) |
+| **RJ2** (código novo) | — | **23/11:** **RJ SJM** |
+
+- A tabela de 30/11 troca o SP BRE e o RJ SJM de lugar (o RJ SJM aparece com "número original da doca" 18). Se for engano da
+  tabela, é só voltar as duas linhas de `TRONCAL_2026_11_30_` no `Config.gs`.
+- LDB, MIA e RJ2 aparecem em vermelho ("Adicionar novo código inicial") na tabela de 30/11. A tabela de rotas do app Remessas na rota
+  errada já tinha essa mudança, "atualizado em 23/11", por isso ela vale desde 23/11.
+- O segmento pela fórmula do WPS também muda: GRU 378-04 → DC SSZ-SP (desde 30/11), LDB/MIA → PR SJS e RJ2 → RJ SJM (desde 23/11).
+  O GRU,378-04 continua na linha secundária no Recebimento.
+- O resto das tabelas é igual ao de 22/11 (conferido linha a linha, inclusive a tabela secundária).
+- Expedição A/B/C: SP BRE (18), RJ SJM (21/22) e PR SJS (16) ficam na **Expedição B**.
+- Vale pelo dia da remessa: antes de 23/11 (e de 30/11) o histórico continua como era. Nada é baixado de novo: as docas são calculadas
+  na leitura.
+- Os apps separados (Expedição Incorreta, Rota Certa e Remessas na rota errada) têm a tabela de rotas própria e não mudam com esta versão.
+
 ## V4.36.5 — Eficiência: números das planilhas entram na hora em todos os dias
 
 Pedido: "não está aparecendo" (em Dados gerais, só o último dia tinha as categorias).
