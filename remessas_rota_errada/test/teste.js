@@ -293,7 +293,7 @@ async function testarApp() {
   const rotasArq = path.join(tmp, 'rotas.json');
   fs.copyFileSync(path.join(PASTA_APP, 'rotas.json'), rotasArq);
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({versaoConfig: 2, porta, escutar: '127.0.0.1', dashmaster: 'nao', consultasPorSegundo: 20,
-    segundosEntreConsultas: 0, senha: 'segredo-123', maxRemessasPorEnvio: 500}));
+    segundosEntreConsultas: 0, senha: 'segredo-123', maxRemessasPorEnvio: 500, importarNoJms: false}));
   const env = {RRE_DADOS: path.join(tmp, 'dados'), RRE_CONFIG: path.join(tmp, 'config.json'), RRE_ROTAS: rotasArq, RRE_JMS_URL: 'http://127.0.0.1:' + portaJms,
     RRE_SILENCIO: '1', RRE_TOKEN: ''};
   const E = jms.dados.esperado, R = falso.R;
@@ -634,6 +634,49 @@ async function testarApp() {
     igual([ev.envio.incorretas, ev.envio.situacoes.fora_tabela], [0, 1], 'corrigindo a tabela atual (mesmo "valeDesde"): o resultado muda (BAU sem rota)');
     ok(!fs.existsSync(path.join(tmp, 'rotas_anteriores', 'rotas-' + amanha + '.json')), 'a cópia com data depois da tabela atual sai');
     fs.writeFileSync(rotasArq, original);
+    // ---------------------------------------------------------------- o app faz a importação no JMS sozinho (upload + Confirmação de importação)
+    igual([jms.chamadas.uploadFile.length, jms.chamadas.importQuery.length], [0, 0], 'com "importarNoJms": false, o app não importa nada no JMS');
+    await parar(filho);
+    const cfgArq = path.join(tmp, 'config.json');
+    fs.writeFileSync(cfgArq, JSON.stringify(Object.assign(JSON.parse(fs.readFileSync(cfgArq, 'utf8')), {importarNoJms: true})));
+    filho = await subir(Object.assign({}, env, {RRE_CENTRAL_SEGUNDOS: '1'}), porta);
+    jms.estado.exportacoes = [];
+    const ids14 = lista('888700', 36, 40);
+    ids14.forEach((w, k) => jms.estado.codigos.set(w, k === 0 ? 'BAU,412-02,015' : 'SP,397-00,1'));
+    r = await conferir({viagem: 'DKGX990', rota: 'SP BRE', arquivo: modelo(ids14), nomeArquivo: '运单号导入查询模板 (9).xlsx'});
+    igual([r.corpo.modo, r.corpo.faltam], ['modelo', 5], 'envio pelo modelo, com o app importando no JMS');
+    ev = await esperarEstado(porta, hoje, r.corpo.n, ['pronto'], 20000);
+    igual([ev.envio.incorretas, ev.envio.situacoes.correta, ev.envio.importacao.estado, ev.envio.importacao.remessas], [1, 4, 'ok', 5],
+      'o app fez a importação no JMS, achou o resultado na Central de Downloads e conferiu (BAU errada no SP BRE)');
+    ok(/^寄件运单导入查询导出_IMP/.test(ev.envio.resultado.arquivo), 'o resultado veio do arquivo que a importação gerou');
+    const up = jms.chamadas.uploadFile[0], put = jms.chamadas.upload[0], iq = jms.chamadas.importQuery[0];
+    ok(jms.chamadas.uploadFile.length === 1 && up.metodo === 'GET' && up.projectName === 'jmsweb' && up.moduleName === 'network' && /^运单号导入查询模板.*\.xlsx$/.test(up.nome),
+      'uploadFile (GET) com projectName, moduleName e o nome do modelo');
+    ok(put.metodo === 'PUT' && put.blobType === 'BlockBlob' && put.versao === '2023-11-03' && put.assinado && !put.comToken,
+      'a planilha vai pelo link assinado (PUT BlockBlob), sem mandar o AuthToken para o armazenamento');
+    igual(up.tamanho, jms.estado.enviados.get(put.caminho).length, 'o tamanho informado no uploadFile é o da planilha enviada');
+    igual(iq, {importPath: put.caminho, countryId: '1'}, 'Confirmação de importação: importQuery com o path da planilha e countryId 1');
+    igual(app.lerXlsx(jms.estado.enviados.get(put.caminho))[0].linhas, [app.CABECALHOS_MODELO].concat(ids14.map(w => [w])),
+      'a planilha enviada é o modelo do JMS com as remessas do envio');
+
+    // a importação falha: uma tentativa só (sem repetir sozinho); "Importar no JMS de novo" tenta outra vez
+    jms.estado.importarFalha = true;
+    const ids15 = lista('888700', 41, 42);
+    ids15.forEach(w => jms.estado.codigos.set(w, 'SP,397-00,1'));
+    r = await conferir({viagem: 'DKGX991', rota: 'SP BRE', arquivo: modelo(ids15)});
+    const nF = r.corpo.n, antesIq = jms.chamadas.importQuery.length;
+    const fimF = Date.now() + 15000;
+    do { ev = (await http(porta, '/api/envio?dia=' + hoje + '&n=' + nF)).corpo; if (ev.envio.importacao && ev.envio.importacao.estado === 'erro') break; await esperar(150); } while (Date.now() < fimF);
+    ok(ev.envio.estado === 'importacao' && /Não consegui fazer a importação no JMS: .*Falha de teste/.test(ev.envio.importacao.msg), 'importação recusada pelo JMS: o envio mostra o motivo');
+    igual(jms.chamadas.importQuery.length, antesIq + 1, 'uma tentativa de importação');
+    await esperar(3500);
+    igual(jms.chamadas.importQuery.length, antesIq + 1, 'a importação recusada não é repetida sozinha (cada pedido cria uma importação no JMS)');
+    jms.estado.importarFalha = false;
+    r = await http(porta, '/api/envio?dia=' + hoje + '&n=' + nF, {method: 'POST', json: {acao: 'importar'}});
+    ok(r.corpo.ok && /Importação feita no JMS/.test(r.corpo.msg), '"Importar no JMS de novo" faz a importação');
+    ev = await esperarEstado(porta, hoje, nF, ['pronto'], 20000);
+    igual([ev.envio.incorretas, ev.envio.situacoes.correta, jms.chamadas.importQuery.length], [0, 2, antesIq + 2], 'conferido depois da nova importação');
+
     const telaJs = fs.readFileSync(path.join(PASTA_APP, 'dashboard.js'), 'utf8');
     igual((/const VERSAO_TELA = '([^']+)'/.exec(telaJs) || [])[1], require('../package.json').version, 'a tela sabe a própria versão (avisa quando a janela preta roda outra)');
   } catch (e) {

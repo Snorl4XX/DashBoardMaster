@@ -2,7 +2,9 @@
 /**
  * JMS de mentira para o teste: as mesmas rotas e respostas do gw.jtjms-br.com (PDFs de 26/10 a 13/11).
  * - 3 Segmentos de cada remessa: o que o arquivo da Central de Downloads traria (o teste monta o arquivo com eles).
- * - Gestão de pedido (shippingWaybillList) e Central de Downloads (pageBalance): só contam as chamadas (o app não usa mais).
+ * - Consultas por importação: uploadFile (link assinado), gravação do arquivo no armazenamento (PUT, sem AuthToken) e
+ *   importQuery (Confirmação de importação), que gera o resultado na Central de Downloads (pageBalance/downloadFile).
+ * - Gestão de pedido (shippingWaybillList): só conta as chamadas (o app não pesquisa remessa por remessa).
  * - Info de carga e descarga + Digitalização de carregamento: quem bipou cada remessa no SP GRU (Digitalizado por).
  * A situação esperada de cada remessa vem escrita à mão, a partir das tabelas do SC (troncal 23/11, secundária 16/11).
  */
@@ -60,10 +62,22 @@ function bipes(dia) {
   return out;
 }
 
+const horaSp = ms => new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit',
+  minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).format(ms);
+/** Planilha .xlsx mínima (texto como inlineStr), como a que a Central de Downloads gera. */
+function planilhaXlsx(linhas) {
+  const {zip} = require('../gerar-zip.js');
+  const col = i => String.fromCharCode(65 + i), esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const x = linhas.map((l, r) => '<row r="' + (r + 1) + '">' + l.map((v, c) => '<c r="' + col(c) + (r + 1) + '" t="inlineStr"><is><t>' + esc(v) + '</t></is></c>').join('') + '</row>').join('');
+  return zip([{name: 'xl/workbook.xml', data: Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')},
+    {name: 'xl/_rels/workbook.xml.rels', data: Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')},
+    {name: 'xl/worksheets/sheet1.xml', data: Buffer.from('<worksheet><sheetData>' + x + '</sheetData></worksheet>')}]);
+}
 function criar() {
-  const chamadas = {bipes: {}, paginas: {}, gestao: 0, gestaoRemessas: 0, semToken: 0, pageBalance: [], blob: 0, blobComToken: 0};
+  const chamadas = {bipes: {}, paginas: {}, gestao: 0, gestaoRemessas: 0, semToken: 0, pageBalance: [], blob: 0, blobComToken: 0, uploadFile: [], upload: [], importQuery: []};
   // Central de Downloads: os arquivos exportados (como /networkmanagement/ft/ftExport/pageBalance devolve) e o conteúdo de cada um.
-  const estado = {modo: 'normal', dia: new Date().toISOString().slice(0, 10), exportacoes: [], blobs: new Map()};
+  // codigos: 3 Segmentos das remessas que não estão em dados (para a importação); importarFalha: o importQuery recusa.
+  const estado = {modo: 'normal', dia: new Date().toISOString().slice(0, 10), exportacoes: [], blobs: new Map(), enviados: new Map(), codigos: new Map(), importarFalha: false};
   const dados = base();
   const responder = (res, obj, status) => { res.writeHead(status || 200, {'Content-Type': 'application/json'}); res.end(JSON.stringify(obj)); };
   const ok = data => ({code: 1, msg: '请求成功', data, succ: true, fail: false});
@@ -77,7 +91,21 @@ function criar() {
     const corpo = Buffer.concat(partes);
     const url = new URL(req.url, 'http://x'), p = url.searchParams, caminho = url.pathname;
     if (caminho === '/networkmanagement/omsWaybill/shippingWaybillList') chamadas.gestaoTentativas = (chamadas.gestaoTentativas || 0) + 1;
-    // Armazenamento de arquivos (pro-jmsbr-file): link assinado, sem AuthToken.
+    // Armazenamento de arquivos (pro-jmsbr-file): gravação pelo link assinado do uploadFile (PUT, sem AuthToken).
+    if (caminho.startsWith('/upload/')) {
+      const k = decodeURIComponent(caminho.slice(8));
+      chamadas.upload.push({caminho: k, metodo: req.method, blobType: req.headers['x-ms-blob-type'] || '', versao: req.headers['x-ms-version'] || '',
+        tipo: req.headers['content-type'] || '', comToken: !!req.headers.authtoken, assinado: p.get('sp') === 'cw' && !!p.get('sig')});
+      if (req.method !== 'PUT' || req.headers['x-ms-blob-type'] !== 'BlockBlob') {
+        res.writeHead(400, {'Content-Type': 'application/xml'});
+        res.end('<?xml version="1.0"?><Error><Code>MissingRequiredHeader</Code></Error>');
+        return;
+      }
+      estado.enviados.set(k, corpo);
+      res.writeHead(201);
+      res.end();
+      return;
+    }
     if (caminho.startsWith('/blob/')) {
       chamadas.blob++;
       if (req.headers.authtoken) chamadas.blobComToken++;
@@ -114,6 +142,31 @@ function criar() {
     if (caminho === '/networkmanagement/ft/ftExport/pageBalance') {
       chamadas.pageBalance.push(p.get('operatorCode') || '');
       return responder(res, ok(paginar(estado.exportacoes, p.get('current'), p.get('size'))));
+    }
+    if (caminho === '/networkmanagement/file/uploadFile') {
+      const nome = p.get('fileNames') || '', caminhoArq = 'aza30del/yl-web-jmsbr-networkmanagement/network/' + estado.dia.replace(/-/g, '') + '/' + nome;
+      chamadas.uploadFile.push({nome, tamanho: Number(p.get('size')), projectName: p.get('projectName'), moduleName: p.get('moduleName'), metodo: req.method});
+      return responder(res, ok([{path: caminhoArq, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        url: 'http://127.0.0.1:' + servidor.address().port + '/upload/' + encodeURIComponent(caminhoArq) + '?sv=2023-11-03&se=2099-01-01T00%3A00%3A00Z&sr=b&sp=cw&sig=x'}]));
+    }
+    if (caminho === '/networkmanagement/omsWaybill/importQuery' && req.method === 'POST') {
+      let b = {};
+      try { b = JSON.parse(corpo.toString('utf8')); } catch (e) { b = {}; }
+      chamadas.importQuery.push(b);
+      if (estado.importarFalha) return responder(res, {code: 0, msg: 'Falha de teste na importação', succ: false, fail: true});
+      const arq = estado.enviados.get(b.importPath);
+      if (!arq) return responder(res, {code: 0, msg: 'Arquivo não encontrado', succ: false, fail: true});
+      // O resultado da importação: as remessas da planilha com o 3 Segmentos, gerado na Central de Downloads (primeiro "gerando").
+      const remessas = require('../scraper.js').lerXlsx(arq)[0].linhas.slice(1).map(l => String(l[0]));
+      const linhas = [['运单号Número de pedido JMS', '三段码3 Segmentos', 'Horário da última operação', 'Nome do destinatário']]
+        .concat(remessas.map(w => [w, dados.remessas.get(w) || estado.codigos.get(w) || '', estado.dia + ' 07:00:00', 'CLIENTE SIGILOSO']));
+      const id = 'IMP' + (chamadas.importQuery.length), arqUrl = 'aza7del/yl-jmsbr-waybill-report-api/WAYBILL_IMPORT_QUERY_EXPORT' + id + '/' + id + '-0201FAKE.xlsx';
+      estado.blobs.set(arqUrl, planilhaXlsx(linhas));
+      const reg = {id, modelType: 'WAYBILL_IMPORT_QUERY_EXPORT', modelName: '寄件运单导入查询导出', statusType: 0, createTime: horaSp(Date.now()), fileUrl: arqUrl,
+        jobName: '寄件运单导入查询导出_' + id};
+      estado.exportacoes.unshift(reg);
+      setTimeout(() => { reg.statusType = 1; }, 800);
+      return responder(res, ok('请求成功，请前往下载中心查看'));
     }
     if (caminho === '/networkmanagement/file/downloadFile') {
       return responder(res, ok('http://127.0.0.1:' + servidor.address().port + '/blob/' + encodeURIComponent(p.get('path') || '') + '?sv=2023-11-03&sig=x'));

@@ -19,7 +19,7 @@
   const FONTE = '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
   const CHART_URLS = ['https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js'];
   const NAO_INFORMADO = 'Não informado';
-  const VERSAO_TELA = '2.8.0'; // igual ao package.json (o teste confere)
+  const VERSAO_TELA = '2.9.0'; // igual ao package.json (o teste confere)
   const FILTROS = ['ini', 'fim', 'linha', 'rota', 'correto', 'seg1', 'seg2', 'viagem', 'login', 'turno', 'envio'];
   const CAMPOS = {ini: 'fIni', fim: 'fFim', linha: 'fLinha', rota: 'fRota', correto: 'fCorreto', seg1: 'fSeg1', seg2: 'fSeg2', viagem: 'fViagem', login: 'fLogin', turno: 'fTurno'};
   const SITUACOES = [['incorreta', 'Rota errada'], ['correta', 'Rota certa'], ['fora_tabela', 'Código fora da tabela'], ['sem_segmento', 'Sem 3 Segmentos'],
@@ -328,8 +328,9 @@
       res.className = 'resultado ok';
       const ja = j.jaConferidas ? ' (' + fmt(j.jaConferidas) + ' já enviadas antes neste ID)' : '';
       res.textContent = j.modo === 'completou' ? j.msg + ' Conferindo o envio nº ' + j.n + '…'
-        : j.modo === 'modelo' && j.faltam ? 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s) do modelo' + ja + '. O app está procurando o resultado da importação ' +
-          'na Central de Downloads. Se ainda não fez: no JMS, Consultas por importação › Fazer upload deste mesmo arquivo › Confirmação de importação.'
+        : j.modo === 'modelo' && j.faltam ? 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s) do modelo' + ja + '. ' + (st.ultimo && st.ultimo.estado &&
+          st.ultimo.estado.importarNoJms === false ? 'Faça a importação no JMS com este mesmo arquivo: o app acha o resultado na Central de Downloads e confere.'
+          : 'O app está fazendo a importação no JMS e vai pegar o resultado na Central de Downloads: acompanhe abaixo.')
           : 'Envio nº ' + j.n + ': ' + fmt(j.lidas) + ' remessa(s)' + ja + '. Conferindo…';
       res.dataset.envio = String(j.n);
       $('eArquivo').value = '';
@@ -443,13 +444,34 @@
     const e = j.envio, caixa = $('resImportacao'), mostrar = e.estado === 'importacao';
     caixa.hidden = !mostrar;
     if (!mostrar) return;
-    const es = j.estado || {}, semToken = !es.token;
+    const es = j.estado || {}, semToken = !es.token, imp = e.importacao;
     $('impInfo').textContent = fmt(j.faltam) + ' remessa(s) esperando o 3 Segmentos';
+    // Passo 1: a importação no JMS (o app faz sozinho, se "importarNoJms" estiver ligado no config.json)
+    const appImporta = es.importarNoJms !== false && e.origem === 'modelo';
+    $('impPasso1').firstChild.textContent = appImporta ? 'O app faz a importação no JMS (' : 'No JMS, faça a importação com o mesmo modelo (';
+    $('impImportar').hidden = !appImporta || !imp || imp.estado === 'enviando';
+    $('impImportar').disabled = semToken;
+    $('impImportarMsg').textContent = !appImporta ? 'Gestão de pedido JMS de remessa › Consultas por importação › Fazer upload de arquivo › Confirmação de importação.'
+      : semToken ? 'Sem AuthToken o app não fala com o JMS: cole o AuthToken em Configurações (ou faça a importação no JMS e anexe abaixo o arquivo da Central).'
+        : !imp ? 'Começando a importação…' : hora(imp.quando) + ' · ' + imp.msg;
+    $('impImportarMsg').className = 'imp-central' + (imp && imp.estado === 'erro' ? ' vermelho' : '');
     $('impCentral').disabled = semToken;
     $('impCentralMsg').textContent = semToken ? 'Sem AuthToken o app não olha a Central de Downloads: baixe o arquivo lá e anexe abaixo (ou cole o AuthToken em Configurações).'
       : e.central && e.central.msg ? hora(e.central.quando) + ' · ' + e.central.msg + ' (o app olha de novo a cada 30 s)'
         : 'Procurando na Central de Downloads…';
     $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length);
+  }
+  async function importarDeNovo() {
+    const e = st.envio && st.envio.envio;
+    if (!e) return;
+    $('impImportar').disabled = true;
+    $('impImportarMsg').textContent = 'Enviando a planilha ao JMS…';
+    try {
+      const j = await pedirJson('api/envio?dia=' + encodeURIComponent(e.dia) + '&n=' + encodeURIComponent(e.n), {method: 'POST', json: {acao: 'importar'}});
+      $('impImportarMsg').textContent = j.ok ? j.msg : j.erro;
+    } catch (err) { $('impImportarMsg').textContent = 'Não consegui: ' + err.message; }
+    finally { $('impImportar').disabled = false; }
+    ciclo();
   }
   async function procurarCentral() {
     const e = st.envio && st.envio.envio;
@@ -968,6 +990,7 @@
     $('resRepetir').addEventListener('click', repetirEnvio);
     $('impEnviar').addEventListener('click', enviarResultado);
     $('impCentral').addEventListener('click', procurarCentral);
+    $('impImportar').addEventListener('click', importarDeNovo);
     $('impArquivo').addEventListener('change', () => { $('impEnviar').disabled = !($('impArquivo').files && $('impArquivo').files.length); $('impResultado').textContent = ''; });
     $('cfgOperadorSalvar').addEventListener('click', salvarOperador);
     $('resApagar').addEventListener('click', () => { const e = st.envio && st.envio.envio; if (e) apagarEnvio(e.dia, e.n); });

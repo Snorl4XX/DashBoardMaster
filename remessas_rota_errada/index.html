@@ -52,10 +52,10 @@
             <input type="file" id="eArquivo" required accept=".xlsx,.csv,.txt,.zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,application/zip">
           </div>
         </div>
-        <p class="como-funciona">Como funciona: anexe aqui o modelo com as remessas e, no JMS, faça a importação com esse mesmo arquivo
-          (<b>Gestão de pedido JMS de remessa</b> › <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> › <b>Confirmação de importação</b>),
-          antes ou depois. O app acha o resultado na <b>Central de Downloads</b> sozinho e mostra as remessas na rota errada. Também aceita o arquivo
-          que a Central gera (<b>寄件运单导入查询导出…</b>): aí confere na hora. Até 50.000 remessas por envio.</p>
+        <p class="como-funciona">Como funciona: anexe o modelo com as remessas e clique em <b>Conferir</b>. O app faz a importação no JMS
+          (<b>Consultas por importação</b>: upload e <b>Confirmação de importação</b>), pega o resultado na <b>Central de Downloads</b> e mostra as
+          remessas na rota errada, sozinho. Também aceita o arquivo que a Central gera (<b>寄件运单导入查询导出…</b>): aí confere na hora.
+          Até 50.000 remessas por envio.</p>
         <div class="envio-acoes">
           <span class="apagado" id="eContagem">Nenhum arquivo anexado.</span>
           <span class="sep"></span>
@@ -85,7 +85,9 @@
       <div class="importacao" id="resImportacao" hidden>
         <div class="imp-topo"><h3>Esperando o resultado da importação do JMS</h3><span class="apagado" id="impInfo"></span></div>
         <ol class="imp-passos">
-          <li>No JMS, em <b>Gestão de pedido JMS de remessa</b>: <b>Consultas por importação</b> › <b>Fazer upload de arquivo</b> (o mesmo modelo que você anexou) › <b>Confirmação de importação</b>. Se já fez, não precisa fazer de novo.</li>
+          <li id="impPasso1">O app faz a importação no JMS (<b>Consultas por importação</b>: upload do modelo e <b>Confirmação de importação</b>).
+            <button type="button" class="btn btn-p" id="impImportar">Importar no JMS de novo</button>
+            <div class="imp-central" id="impImportarMsg" role="status"></div></li>
           <li>O app acha o resultado na <b>Central de Downloads</b> sozinho e confere. <button type="button" class="btn btn-p" id="impCentral">Procurar agora</button>
             <div class="imp-central" id="impCentralMsg" role="status"></div></li>
         </ol>

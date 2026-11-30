@@ -1,13 +1,13 @@
-J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.8
+J&T · CONFERÊNCIA DE REMESSAS NA ROTA ERRADA · SP GRU (app separado do DashMaster) · versão 2.9
 ================================================================================================
 
 O que faz
 ---------
 Você informa o ID DE VIAGEM, a ROTA desse ID e anexa o MODELO DO JMS com as remessas (运单号导入查询模板, remessas na
-coluna "运单号Número de pedido JMS"). No JMS você faz a "Consultas por importação" com esse mesmo arquivo; o app acha o
-resultado (o "3 Segmentos" de cada remessa) na Central de Downloads sozinho, confere na tabela de rotas do SC e mostra
-quais remessas estão na ROTA ERRADA, com o destino correto e a doca. Cada envio fica guardado: o histórico mostra os
-erros por dia, por ID, por rota, por turno, por segmento e QUEM FEZ MAIS ERROS.
+coluna "运单号Número de pedido JMS"). O app faz sozinho a "Consultas por importação" no JMS (upload do modelo e
+Confirmação de importação), pega o resultado (o "3 Segmentos" de cada remessa) na Central de Downloads, confere na
+tabela de rotas do SC e mostra quais remessas estão na ROTA ERRADA, com o destino correto e a doca. Cada envio fica
+guardado: o histórico mostra os erros por dia, por ID, por rota, por turno, por segmento e QUEM FEZ MAIS ERROS.
 O app não pesquisa nada remessa por remessa no JMS: o 3 Segmentos vem só da importação.
 
 1. No app (no topo da página):
@@ -15,18 +15,22 @@ O app não pesquisa nada remessa por remessa no JMS: o 3 Segmentos vem só da im
    - Rota do ID: escolha na lista (é a tabela de rotas do SC, com a doca).
    - Modelo com as remessas: o 运单号导入查询模板 preenchido (até 50.000 remessas). Serve também uma planilha só com as
      remessas, ou o arquivo que a Central de Downloads gera (寄件运单导入查询导出…): esse confere na hora.
-   - Clique em "Conferir".
-2. No JMS, antes ou depois (se já fez, não precisa fazer de novo): Gestão de pedido JMS de remessa › Consultas por
-   importação › Fazer upload de arquivo (o mesmo modelo) › Confirmação de importação. Faça com o mesmo usuário do
-   AuthToken do app. O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista.
-3. O app procura o resultado na Central de Downloads (logo depois do envio e a cada 30 s, por 6 horas; olha os arquivos
-   desde 6 horas antes do envio), baixa o arquivo "寄件运单导入查询导出" com Estado Sucesso que tem as remessas do envio e
-   confere. Enquanto isso o envio fica em "Esperando o resultado do JMS", com o que o app achou na Central e o botão
-   "Procurar agora". Também dá para baixar o arquivo na Central e anexar ali ("Conferir com este arquivo"), ou no
-   formulário com o mesmo ID: completa o envio, sem criar outro.
-   Código do seu usuário no JMS (ex.: 0201xxxxSPE, no fim do nome do arquivo exportado e na marca d'água do JMS): o app
+   - Clique em "Conferir". Pronto: não precisa abrir o JMS.
+2. O app, com o AuthToken (o do DashMaster ou o de Configurações):
+   a. monta o modelo do JMS com as remessas do envio que ainda estão sem o 3 Segmentos;
+   b. faz o upload no JMS (uploadFile e o envio do arquivo pelo link que o JMS devolve, sem mandar o AuthToken para lá);
+   c. faz a Confirmação de importação (importQuery). UMA VEZ por envio: se o JMS recusar, o app mostra o motivo e não
+      repete sozinho (cada confirmação cria uma importação no JMS). "Importar no JMS de novo" tenta outra vez;
+   d. procura o resultado na Central de Downloads (logo em seguida e a cada 30 s, por 6 horas), baixa o arquivo
+      "寄件运单导入查询导出" com Estado Sucesso que tem as remessas do envio e confere.
+   Enquanto isso o envio fica em "Esperando o resultado do JMS", com o andamento da importação e da Central.
+   O JMS exporta as colunas da lista da tela: deixe a coluna "3 Segmentos" na lista da Gestão de pedido.
+3. Código do seu usuário no JMS (ex.: 0201xxxxSPE, no fim do nome do arquivo exportado e na marca d'água do JMS): o app
    aprende sozinho no primeiro arquivo achado. Se a Central de Downloads vier vazia, informe em Configurações ›
    "Código do seu usuário no JMS".
+   Prefere fazer a importação você mesmo no JMS? No config.json, "importarNoJms": false. Aí o app só procura o
+   resultado na Central (pode importar antes ou depois de anexar o modelo). Também dá para baixar o arquivo na Central
+   e anexar no envio ("Conferir com este arquivo"), ou no formulário com o mesmo ID: completa o envio, sem criar outro.
    Guarda só o 3 Segmentos, o horário da última operação e a base de entrega. Nada de nome, endereço, telefone ou CPF.
 4. Conferência (tabela de rotas do SC):
    - 1º segmento GRU, SP, SBN ou MOO: o 1º e o 2º segmento juntos. Ex.: GRU,404-06,123 → GRU,404-06 → F S-PENHA 03-SP.
@@ -122,7 +126,8 @@ A janela "Tabela de rotas" mostra desde quando a tabela vale e as anteriores.
 config.json (criado na 1ª vez)
 ------------------------------
 porta 3900 · escutar "0.0.0.0" ("127.0.0.1" = só este computador) · codigoBase "30001" · nomeBase "SP GRU" ·
-consultasPorSegundo 4 · buscarLogin true (false = não procurar quem bipou no JMS) · maxRemessasPorEnvio 50000 (o máximo) ·
+consultasPorSegundo 4 · buscarLogin true (false = não procurar quem bipou no JMS) · importarNoJms true (false = você faz a
+importação no JMS e o app só pega o resultado) · maxRemessasPorEnvio 50000 (o máximo) ·
 diasGuardados 90 · maxDiasPeriodo 31 · senha "" · dashmaster "" (pasta do DashMaster; "nao" = não usar o AuthToken dele). Mudou? Feche a janela preta e abra o iniciar.bat.
 
 Arquivos: rotas_anteriores\rotas-AAAA-MM-DD.json (as tabelas que valeram antes, pelo "valeDesde"; não apague),
@@ -131,6 +136,8 @@ colado em Configurações). Não mande a pasta dados para ninguém.
 
 Se der problema
 ---------------
+- "Não consegui fazer a importação no JMS: …": o motivo vem do JMS (AuthToken vencido, arquivo recusado…). Resolva e
+  clique em "Importar no JMS de novo", ou faça a importação no JMS com o modelo (o app acha o resultado do mesmo jeito).
 - Envio em "Esperando o resultado do JMS": a mensagem embaixo de "Procurar agora" diz o que o app achou na Central:
   · "A Central de Downloads veio vazia": informe o código do seu usuário em Configurações (ou importe no JMS com o
     mesmo usuário do AuthToken);
@@ -156,4 +163,4 @@ scraper.js (servidor, leitura dos arquivos do JMS, Central de Downloads, quem bi
 style.css, rotas.json.
 node test/teste.js   (JMS de mentira: regras das duas tabelas, leitura do arquivo do JMS, envios, quem bipou, histórico,
                       planilha, AuthToken, senha, segurança, gravação, bloqueio e envios das versões antigas)
-node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_8_0.zip)
+node gerar-zip.js    (gera dist/REMESSAS_ROTA_ERRADA_V2_9_0.zip)
