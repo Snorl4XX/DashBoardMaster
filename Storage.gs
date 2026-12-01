@@ -317,12 +317,16 @@ function detectOrderKindParams_(indicatorKey, date, all, known) {
   const ok = getIndicatorConfig_(indicatorKey).orderKinds, prop = 'JMS_ORDERKIND_' + indicatorKey.toUpperCase();
   const map = known || orderKindParams_(indicatorKey);
   if (!map || map.main === undefined || map.sub !== undefined || !all || all.empty || !(all.totalCount > 0 || all.errorCount > 0)) return map;
-  const sig = s => s.empty ? 'vazio' : 'avarias ' + s.errorCount + ' · Qtd processada ' + s.totalCount;
+  const sig = s => s.empty ? 'vazio' : 'quantidade ' + s.errorCount + ' · Qtd processada ' + s.totalCount;
   const main = fetchSummaryDay_(indicatorKey, date, orderKindPayload_(map, 'main'));
   const tested = [];
   let found;
-  for (let i = 0; i < ok.candidates.length && found === undefined; i++) {
-    const v = ok.candidates[i], extra = {};
+  // V4.37.1: o código do secundário que outro painel já achou no mesmo parâmetro (Extravio ← Avaria) é testado primeiro.
+  const learned = Object.keys(INDICATORS).filter(k => k !== indicatorKey && INDICATORS[k].orderKinds && INDICATORS[k].orderKinds.param === map.param)
+    .map(k => (orderKindParams_(k) || {}).sub).filter(v => v !== undefined);
+  const cands = learned.concat(ok.candidates).filter((v, i, a) => a.indexOf(v) === i);
+  for (let i = 0; i < cands.length && found === undefined; i++) {
+    const v = cands[i], extra = {};
     if (v === map.main) continue;
     extra[map.param] = v;
     let sm;
@@ -346,8 +350,9 @@ function detectOrderKindParams_(indicatorKey, date, all, known) {
   setProp_(prop, JSON.stringify(out));
   if (Date.now() - lastMiss > 24 * 3600000) {
     logSync_('WARN', indicatorKey, date, 'Pedidos principais/filhos: "Pedido secundário" ainda sem código — o JMS não respondeu como a opção a ' +
-      map.param + '=' + ok.candidates.join('/') + ' (' + out.tested + '). Nova tentativa em 6 h. "Pedido principal" (' + map.param + '=' + map.main +
-      ') continua com a taxa do JMS. Para cadastrar: capture o Payload do getBreakageRateData com "Pedido secundário" e grave ' + prop +
+      map.param + '=' + cands.join('/') + ' (' + out.tested + '). Nova tentativa em 6 h. "Pedido principal" (' + map.param + '=' + map.main +
+      ') continua com a taxa do JMS. Para cadastrar: capture o Payload do ' + endpointFor_(getIndicatorConfig_(indicatorKey), 'summary').split('/').pop() +
+      ' com "Pedido secundário" e grave ' + prop +
       ' = {"param":"' + map.param + '","main":"' + map.main + '","sub":"<código>"}.');
   }
   return orderKindParams_(indicatorKey);

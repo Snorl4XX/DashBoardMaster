@@ -848,7 +848,7 @@ function diagnosticoCompleto(date) {
       lines.push('  Pedidos principais/filhos: ' + (!om ? 'códigos do JMS não configurados; sem taxa para cada opção' :
         (om.main !== undefined ? om.param + '=' + om.main + ' (principal)' : 'principal sem código') + ' · ' +
         (om.sub !== undefined ? om.param + '=' + om.sub + ' (filho) — taxa oficial do JMS para cada opção' :
-          om.subMissAt ? 'filho: o JMS não respondeu a ' + okp + '=' + cfg.orderKinds.candidates.join('/') + ' (' + (om.tested || '') + ') — sem taxa para "Pedido secundário" (o painel não estima). Capture o payload do getBreakageRateData com "Pedido secundário" e cadastre JMS_ORDERKIND_' + key.toUpperCase() :
+          om.subMissAt ? 'filho: o JMS não respondeu a ' + okp + '=' + cfg.orderKinds.candidates.join('/') + ' (' + (om.tested || '') + ') — sem taxa para "Pedido secundário" (o painel não estima). Capture o payload do ' + endpointFor_(cfg, 'summary').split('/').pop() + ' com "Pedido secundário" e cadastre JMS_ORDERKIND_' + key.toUpperCase() :
           'filho: código ainda sendo procurado (' + okp + '=' + cfg.orderKinds.candidates.join('/') + ')')));
     }
     if (item.rota) lines.push('  Cabeçalho de rota: Routename "' + item.rota.routename + '" · Routernamelist "' + item.rota.routernamelist + '" (' + item.rota.origem + ')');

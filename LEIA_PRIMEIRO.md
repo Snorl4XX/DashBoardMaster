@@ -4,6 +4,27 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.37.1 — Extravio: filtro "Pedidos principais/filhos", como no JMS
+
+Pedido: "Sobre o dashboard de Extravio quero colocar o mesmo filtro do JMS" (Pedidos principais/filhos: Todos, Pedido secundário,
+Pedido principal).
+
+- O filtro **Pedidos principais/filhos** aparece primeiro nos filtros do Extravio, com Todos, Pedido principal e Pedido secundário,
+  como na tela do JMS. Funciona igual ao da Avaria:
+  - **Todos** (padrão): a taxa e os números de sempre.
+  - **Uma opção:** a taxa, a quantidade e a Qtd processada do cartão vermelho passam a ser as **do JMS para essa opção**. O resumo é
+    consultado com o código da opção, e o painel nunca calcula uma taxa própria. A "Linha do JMS" no cartão mostra os 3 números da tela
+    (Qtd processada, Qtd de pedidos extraviados e Taxa de Extravio).
+  - **Gráficos e tabela:** as remessas de cada opção são separadas pela lista do JMS dessa opção; dia sem essa lista usa o sufixo
+    "-001" (pedido filho).
+- **Códigos do JMS:**
+  - Pedido principal = `mainSubCode: "MAIN"`, o mesmo da tela da Avaria (mesmo grupo de relatórios).
+  - Pedido secundário: o painel descobre sozinho e testa primeiro o código que a Avaria já achou. Se o JMS não responder a nenhum, a
+    opção fica sem taxa ("—", com o motivo) e o aviso diz o que cadastrar:
+    `JMS_ORDERKIND_LOSS = {"param":"mainSubCode","main":"MAIN","sub":"<código>"}`.
+- Testes: o teste do SC → DC de hora em hora (IDs de viagem de saída) passou a usar um relógio de teste que anda 1 ms a cada leitura.
+  Antes ele dependia da velocidade da máquina e falhava às vezes; o painel não mudou.
+
 ## V4.37.0 — Painel novo: Extravio
 
 Pedido: "Quero fazer um novo dashboard, agora de Extravio" (PDF "Dados para puxar informação sobre EXTRAVIO") e "a meta de Extravio é

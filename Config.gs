@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.37.0',
+  VERSION: '4.37.1',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -1229,7 +1229,15 @@ const ALL_INDICATORS_ = Object.freeze({
       eventTime: {pt: 'Abertura do ticket', zh: '工单创建时间'}, regDay: {pt: 'Data de abertura do ticket', zh: '工单创建日期'}
     },
     labelsOne: {client: {pt: 'Origem', zh: '订单来源'}, reason: {pt: 'Tipo', zh: '类型'}},
-    filters: ['lossKind', 'reason', 'errorType', 'client', 'station'],
+    // V4.37.1 (pedido "o mesmo filtro do JMS"): "Pedidos principais/filhos" — Todos, Pedido principal e Pedido secundário, como a
+    // tela. Escolhendo UMA opção, a taxa e a quantidade do dia passam a ser as do JMS para ela (o resumo consultado com o código da
+    // opção), como na Avaria. Os campos da captura: o resumo traz mainSubCode (null = Todos). Principal = "MAIN" (o código da tela
+    // da Avaria, mesmo grupo de relatórios); o do secundário é descoberto (o que a Avaria já achou é testado primeiro) ou
+    // cadastrado em JMS_ORDERKIND_LOSS = {"param":"mainSubCode","main":"MAIN","sub":"<código>"}. Dia sem a lista do JMS: filho =
+    // remessa com sufixo "-001".
+    orderKinds: {field: 'orderKind', values: {main: 'Pedido principal', sub: 'Pedido secundário'}, param: 'mainSubCode',
+      known: {main: 'MAIN'}, candidates: ['SUB', 'CHILD', 'SON', 'SECONDARY', 'SUBORDER']},
+    filters: ['orderKind', 'lossKind', 'reason', 'errorType', 'client', 'station'],
     topCards: ['client', 'errorType'],
     topCardLabels: {client: {pt: 'Origem do pedido com mais extravios', zh: '遗失最多的订单来源'},
       errorType: {pt: 'Tipo secundário mais comum', zh: '最常见的二级类型'}},
@@ -1240,7 +1248,13 @@ const ALL_INDICATORS_ = Object.freeze({
       errorsFiltered: {pt: 'Extraviados (com filtro)', zh: '遗失（已筛选）'},
       prevErrorsDay: {pt: 'Extraviados dia anterior', zh: '前一日遗失'}, prevErrorsPeriod: {pt: 'Extraviados período anterior', zh: '上一期间遗失'},
       shiftErrors: {pt: 'Extraviados {s}', zh: '{s} 遗失'}, shareOfErrors: {pt: '{p} dos extravios', zh: '占遗失 {p}'},
-      rateOfDay: {pt: 'Taxa de Extravio · {date}', zh: '{date} 遗失率'}, rateOfPeriod: {pt: 'Taxa de Extravio no período', zh: '期间遗失率'}
+      rateOfDay: {pt: 'Taxa de Extravio · {date}', zh: '{date} 遗失率'}, rateOfPeriod: {pt: 'Taxa de Extravio no período', zh: '期间遗失率'},
+      // Linha do JMS da opção escolhida em "Pedidos principais/filhos" (as colunas da tela do Relatório de Taxa de Extravio).
+      jmsRowLine: {pt: 'Linha do JMS · Qtd processada {q} · Qtd de pedidos extraviados {e} · Taxa de Extravio {r} ppm',
+        zh: 'JMS 行 · 处理量 {q} · 遗失票数 {e} · 遗失率 {r} ppm'},
+      okWhyUnsupported: {pt: 'O JMS não respondeu aos códigos testados para esta opção (nova tentativa em 6 h). Mande o Payload do "page" do ' +
+        'Relatório de Taxa de Extravio com a opção escolhida (sem AuthToken e sem Cookie).',
+        zh: 'JMS 未响应该选项已测试的代码（6 小时后重试）。请发送选择该选项时遗失率报表 page 的 Payload（不含 AuthToken 和 Cookie）。'}
     },
     valueCards: [
       {key: 'amountSum', field: 'amount', agg: 'sum', icon: 'money', label: {pt: 'Valor total extraviado', zh: '遗失总金额'}},

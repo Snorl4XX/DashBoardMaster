@@ -620,7 +620,8 @@ function makeLoss(date, seed) {
   const ls = [], n = 30 + Math.floor(rnd() * 40);
   for (let i = 0; i < n; i++) {
     const k = rnd() < 0.42 ? kinds[0] : rnd() < 0.75 ? kinds[1] : kinds[2], open = addDay(date, -Math.floor(rnd() * 6));
-    ls.push({id: 'L' + tag + i, waybillNo: '8880' + tag.slice(2) + String(i).padStart(5, '0'), orderNo: 'ZC' + tag + String(20000 + i), orderType: 1,
+    // ~1 em 5 é pedido filho (volume de uma remessa com vários volumes: "…-001").
+    ls.push({id: 'L' + tag + i, waybillNo: '8880' + tag.slice(2) + String(i).padStart(5, '0') + (i % 5 === 2 ? '-001' : ''), orderNo: 'ZC' + tag + String(20000 + i), orderType: 1,
       orderTypeStr: 'Ordem de trabalho de arbitragem', firstTypeCode: k[0], firstTypeName: k[1], secondTypeCode: k[0] + 'a', secondTypeName: pick(k[2]),
       createNetworkCode: '888888', createNetworkName: 'HQ', createAgencyCode: '888888', createAgencyName: 'HQ',
       responsibilityNetworkCode: '30001', responsibilityNetworkName: 'SP GRU', responsibilityAgencyCode: '370000', responsibilityAgencyName: 'SPE',
@@ -641,13 +642,20 @@ function lossRoute(route, body, dayData, options, respond) {
   const ok = (records, total, current, sz) => respond(200, {code: 1, msg: '请求成功', data: {records: records, total: total, size: sz, current: current,
     searchCount: true, pages: Math.ceil(total / sz) || 0}, traceId: null, succ: true, fail: false});
   const orgOk = Number(body.orgType) === Number(options.lossOrgType || 3), date = route === 'page' ? body.startDate : body.beginDate;
-  const d = dayData[date], list = d && d.ls ? d.ls : [];
+  const d = dayData[date];
+  // "Pedidos principais/filhos" (mainSubCode, como a Avaria): principal "MAIN", filho "SUB" (options.lossOrderKindCodes troca); código
+  // desconhecido = sem linhas; sem o campo = Todos. Filho = remessa com sufixo "-001"; a Qtd processada também muda com a opção.
+  const codes = options.lossOrderKindCodes || {main: 'MAIN', sub: 'SUB'}, mk = body.mainSubCode;
+  const kind = mk === undefined || mk === null || mk === '' ? null : mk === codes.main ? 'main' : mk === codes.sub ? 'sub' : 'none';
+  const all = d && d.ls ? d.ls : [], isChild = r => /-\d{3}$/.test(r.waybillNo);
+  const list = kind === 'none' ? [] : kind ? all.filter(r => isChild(r) === (kind === 'sub')) : all;
+  const subBase = d ? Math.round(d.lsBase * 0.12) : 0, lsBase = !d ? 0 : kind === 'sub' ? subBase : kind === 'main' ? d.lsBase - subBase : d.lsBase;
   const sum = l => l.reduce((a, r) => a + Number(r.responsibilityCount), 0), money = l => l.reduce((a, r) => a + Number(r.missingAmount), 0);
   if (route === 'page') {
-    if (!d || !d.ls) return ok([], 0, 1, body.size);
+    if (!d || !d.ls || kind === 'none') return ok([], 0, 1, body.size);
     const sla = list.filter(r => /SLA/.test(r.firstTypeName)), real = list.filter(r => !/SLA/.test(r.firstTypeName));
     const row = (code, name, mult) => {
-      const tot = sum(list) * mult, base = d.lsBase * mult, ppm = v => (base ? v / base * 1e6 : 0).toFixed(2);
+      const tot = sum(list) * mult, base = lsBase * mult, ppm = v => (base ? v / base * 1e6 : 0).toFixed(2);
       return {id: '98364173909075' + date.slice(8), networkCode: code, networkName: name, networkType: code ? 336 : 334, agencyCode: '370000', agencyName: 'SPE',
         statisticsDate: date, statisticsDateStr: date, missingTotal: tot.toFixed(2), operationTotal: base, missingAmount: (money(list) * mult).toFixed(2),
         missingPercentage: ppm(tot), monthMissingTotal: null, monthMissingPercentage: null, monthMissingAmount: null,
@@ -655,7 +663,7 @@ function lossRoute(route, body, dayData, options, respond) {
         exceedSlaMissTotal: (sum(sla) * mult).toFixed(2), exceedSlaMissingPercentage: ppm(sum(sla) * mult),
         realMissTotal: (sum(real) * mult).toFixed(2), realMissingPercentage: ppm(sum(real) * mult), networkPickUpMissCount: '0.00',
         centerArrivalMissCount: null, centerToCenterMissCount: null, centerToNetworkMissCount: null, networkToCenterMissCount: null,
-        networkArrivalMissCount: null, networkDeliveryMissCount: '0.00', networkSignMissCount: '0.00', mainSubCode: null, operaNumberCenter: base};
+        networkArrivalMissCount: null, networkDeliveryMissCount: '0.00', networkSignMissCount: '0.00', mainSubCode: kind ? mk : null, operaNumberCenter: base};
     };
     if (Number(body.orgType) === 1) return ok([row('', '', 3)], 1, 1, body.size);
     if (!orgOk || String(body.networkCode) !== '30001') return ok([], 0, 1, body.size);

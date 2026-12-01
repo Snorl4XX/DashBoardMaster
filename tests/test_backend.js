@@ -1186,7 +1186,8 @@ check(/Pedidos principais\/filhos: mainSubCode=MAIN \(principal\) · mainSubCode
 // (f) Atualização: dias já baixados ganham as taxas de cada opção (detalhe baixado de novo uma vez).
 delete cOK.__state.props.MIGRATION_V313;
 const m313 = cOK.migrateToV313_();
-check(m313 === 2 && cOK.migrateToV313_() === 0, 'atualização: Avaria baixada de novo uma vez para as taxas de cada opção', m313);
+// V4.37.1: o Extravio também tem "Pedidos principais/filhos" — 2 dias de cada painel (a migração já rodou em quem tem dados).
+check(m313 === 4 && cOK.migrateToV313_() === 0, 'atualização: Avaria e Extravio baixados de novo uma vez para as taxas de cada opção', m313);
 
 // (g) V3.18 — como na tela de 01/10: com "Pedido principal" o JMS devolve a MESMA quantidade de Todos (dia sem
 //     filhos), "Qtd processada" 0 e 总破损率 0. Antes: "parâmetro ignorado" → taxa estimada para sempre.
@@ -1336,7 +1337,8 @@ const nUp = cUp.migrateToV3201_(), nUp2 = cUp.migrateToV3201_();
 runAll(cUp, 12);
 reset(cUp);
 const mapUp = JSON.parse(cUp.__state.props.JMS_ORDERKIND_DAMAGE || '{}'), subUp = cUp.getRates_('damage:sub', D19, D19)[0];
-check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' && subUp && !subUp.estimated && subUp.rate === rawSub.breakageRateTotal &&
+// V4.37.1: + os 2 dias do Extravio (também com "Pedidos principais/filhos").
+check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' && subUp && !subUp.estimated && subUp.rate === rawSub.breakageRateTotal &&
   estUp && !estUp.estimated,
   'atualização: "sem suporte" refeito no resumo (sem esperar o detalhe) e a taxa oficial de cada opção em todos os dias', {nUp, mapUp, subUp});
 
@@ -1605,13 +1607,14 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   cR.processSyncQueue({budgetMs: 600000, force: true});
   reset(cR);
   const sumReq = cR.__state.fetches.slice(f0).filter(f => sumUrls[f.url]);
-  // Página 1 do resumo de cada dia (a Avaria consulta também as opções principal/filho: fora da conta).
+  // Página 1 do resumo de cada dia (a Avaria e o Extravio consultam também as opções principal/filho: fora da conta).
   const sig = f => f.url + JSON.stringify(f.payload);
   const firstPages = sumReq.filter(f => (!f.payload.current || f.payload.current === 1) && !f.payload.mainSubCode && /00:00:00|^\d{4}-\d\d-\d\d$/.test(String(f.payload.startTime || f.payload.startDate || '')) &&
     String(f.payload.endTime || f.payload.endDate || '').indexOf('23:59:59') >= 0 || (f.payload.endDate && !f.payload.mainSubCode));
   const cnt = {};
   firstPages.forEach(f => { cnt[sig(f)] = (cnt[sig(f)] || 0) + 1; });
-  const dup = Object.keys(cnt).filter(k => cnt[k] > 1 && !/organizationCode/.test(k)).length;
+  // (Avaria e Extravio: a descoberta do código de "Pedido secundário" consulta Todos de novo — fora da conta.)
+  const dup = Object.keys(cnt).filter(k => cnt[k] > 1 && !/organizationCode|missingStatisticsReport/.test(k)).length;
   check(batches >= 1 && inBatch >= 10 && keysPast.every(k => ['2026-09-18', D19].every(d => cR.getRateDay_(k, d))) && cR.pendingJobs_().filter(j => j.type === 'SUMMARY').length === 0 &&
     !cR.getRateDay_('no_move', D19) && !cR.getRateDay_('no_move', '2026-09-18'),
     'resumos da fila consultados em paralelo (rajadas do fetchAll) e todos gravados', {batches, inBatch});
@@ -3545,10 +3548,14 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   // O JMS real, hora a hora: a lista da janela 14:00 → 13:59 cresce com as chegadas, o horário de expedição aparece quando a
   // remessa sai, e o bipe "Encomenda carregada" só existe no rastreamento depois da expedição (remessas FICTÍCIAS).
   const RealDate = Date;
-  let offset = 0;
+  // V4.37.1: relógio de teste que anda 1 ms a cada leitura (base = a hora simulada). Antes o tempo real corria durante a rodada e
+  // o resultado dependia da velocidade da máquina (a lista gravada depois, na hora anterior, decidia se a lista de hoje era
+  // rebaixada): o teste falhava às vezes. A ordem das leituras é a mesma de sempre; agora sem depender da máquina.
+  let offset = 0, base = null, tick = 0;
+  const clock = () => base !== null ? base + (++tick) : RealDate.now() + offset;
   class TestDate extends RealDate {
-    constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + offset); }
-    static now() { return RealDate.now() + offset; }
+    constructor(...a) { if (a.length) super(...a); else super(clock()); }
+    static now() { return clock(); }
     static [Symbol.hasInstance](x) { return x instanceof RealDate; }
   }
   const {dcDepartureTrip} = require('./mocks');
@@ -3564,7 +3571,7 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   }
   const byW = {};
   full.forEach(r => { byW[r.waybillNo] = r; });
-  const now = () => RealDate.now() + offset;
+  const now = () => base !== null ? base + tick : RealDate.now() + offset;
   const intercept = (route, h, body) => {
     if (route !== 'keywordList') return null;
     return [200, {code: 1, msg: 'ok', succ: true, fail: false, data: (body.keywordList || []).filter(w => byW[w]).map(w => {
@@ -3581,7 +3588,7 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
       PAINEIS: 'sc_dc', COTA_GOOGLE: 'workspace'}, extra || {}), jms: fakeJms(days, {intercept}), quiet: true});
     c.Date = TestDate;
     const setNow = s => {
-      offset = msSP(s) - RealDate.now();
+      offset = msSP(s) - RealDate.now(); base = msSP(s); tick = 0;
       days[D].dc = full.filter(r => r._arr <= now()).map(r => Object.assign({}, r, {dispatchTime: r._dis <= now() ? r.dispatchTime : ''}));
     };
     setNow(D + ' 14:30:00');
@@ -3596,7 +3603,7 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
         log[h] = want.filter(r => ids[r.waybillNo]).length + '/' + want.length;
       }
     }
-    offset = 0;
+    offset = 0; base = null;
     return {c, log};
   };
   const rN = run('continuo', {DETAIL_REFRESH_HOURS: '1'}), rG = run('diario');
@@ -5463,10 +5470,12 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   cL.queueHistory(DL0, DL, true);
   runAll(cL);
   const lossF = cL.__state.fetches.filter(f => /missingStatisticsReport/.test(f.url));
-  const sumF = lossF.filter(f => /\/page$/.test(f.url)), detF = lossF.filter(f => /detailPage$/.test(f.url));
+  // Todos (sem mainSubCode); as consultas de cada opção de "Pedidos principais/filhos" ficam à parte.
+  const allF = lossF.filter(f => f.payload.mainSubCode === undefined), optF = lossF.filter(f => f.payload.mainSubCode !== undefined);
+  const sumF = allF.filter(f => /\/page$/.test(f.url) && f.payload.startDate === DL), detF = allF.filter(f => /detailPage$/.test(f.url));
   const rL = cL.getRateDay_('loss', DL), stL = cL.getDayStatus_('loss', DL);
   const expPpm = Math.round(sumW(ls) / dl[DL].lsBase * 1e6 * 100) / 100;
-  check(cL.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO === '3' && sumF.length === 2 && sumF.every(f => f.payload.orgType === 3 && f.payload.networkCode === '30001' &&
+  check(cL.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO === '3' && sumF.length >= 1 && lossF.filter(f => /\/page$/.test(f.url)).every(f => f.payload.orgType === 3) && sumF.every(f => f.payload.orgType === 3 && f.payload.networkCode === '30001' &&
       f.payload.dateType === 1 && f.payload.startDate === f.payload.endDate && f.payload.countryId === '1') &&
     detF.length > 0 && detF.every(f => f.payload.agentCode === '370000' && f.payload.networkCode === '30001' && f.payload.orgType === 3 &&
       f.payload.beginDate === f.payload.endDate && f.payload.size === 100),
@@ -5487,11 +5496,30 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     Number(r.amount) === Number(o.missingAmount) && r.client === o.orderSourceName && r.station === 'SP GRU' && r.regDay === o.orderCreateTime.slice(0, 10) &&
     r.lossKind === (/SLA/.test(o.firstTypeName) ? 'Fora do prazo (SLA)' : 'Extravio real') && r.closeTime === o.orderFinishTime; };
   check(rows.length === ls.length && rows.every(okRow), 'Extravio: lista do número vermelho com os campos da tela', {n: rows.length, exp: ls.length, r0: rows[0]});
+  // (b2) "Pedidos principais/filhos" (como a tela do JMS): principal = MAIN, secundário descoberto (SUB); taxa do JMS de cada opção e as
+  // remessas de cada uma marcadas pela lista do JMS.
+  const child = r => /-\d{3}$/.test(r.waybillNo), lsMain = ls.filter(r => !child(r)), lsSub = ls.filter(child);
+  const okMap = JSON.parse(cL.__state.props.JMS_ORDERKIND_LOSS || '{}'), rMain = cL.getRates_('loss:main', DL, DL)[0], rSub = cL.getRates_('loss:sub', DL, DL)[0];
+  const subBase = Math.round(dl[DL].lsBase * 0.12);
+  // A marcação de cada remessa é feita na tela (Core.applyOrderKinds), pela lista do JMS de cada opção (orderKindTags).
+  const rowsK = C.applyOrderKinds(rows.map(r => Object.assign({}, r)), {field: 'orderKind', values: {main: 'Pedido principal', sub: 'Pedido secundário'}}, dash.orderKindTags);
+  const kindsOk = rowsK.every(r => r.orderKind === (child(byWb[r.shipment]) ? 'Pedido secundário' : 'Pedido principal')) &&
+    !!(dash.orderKindTags && dash.orderKindTags[DL] && dash.orderKindTags[DL].kind === 'sub' && dash.orderKindTags[DL].w.length === lsSub.length);
+  check(okMap.main === 'MAIN' && okMap.sub === 'SUB' && rMain && rSub && rMain.errorCount === sumW(lsMain) && rSub.errorCount === sumW(lsSub) &&
+    rSub.totalCount === subBase && Math.abs(rSub.rate - Math.round(sumW(lsSub) / subBase * 1e6 * 100) / 100) < 0.011 && kindsOk &&
+    optF.every(f => ['MAIN', 'SUB', 'CHILD', 'SON', 'SECONDARY', 'SUBORDER'].indexOf(f.payload.mainSubCode) >= 0),
+    'Extravio: "Pedidos principais/filhos" com a taxa do JMS de cada opção (principal MAIN, secundário descoberto) e as remessas separadas',
+    {okMap, rMain, rSub, kindsOk});
+  const dMain = cL.getDashboardData('loss', {from: DL, to: DL, filters: {orderKind: ['Pedido secundário']}});
+  const vSub = ((dMain.rateVariants || {}).sub || []).filter(v => v.date === DL)[0];
+  check(vSub && Math.abs(vSub.errorCount - sumW(lsSub)) < 0.001 && vSub.totalCount === subBase && !vSub.estimated,
+    'Extravio: escolhendo "Pedido secundário", o painel recebe a taxa do JMS dessa opção', dMain.rateVariants);
   // (c) Catálogo: painel do principal, em ppm, sem meta informada, com os gráficos do pedido.
   const catL = cL.getPublicCatalog_().filter(x => x.key === 'loss')[0];
   check(catL && catL.goal.unit === 'ppm' && catL.goal.value === 800 && catL.goal.direction === 'max' && catL.goal.strict === true && catL.hideShiftCards === true &&
     ['lossKind', 'reason', 'errorType', 'client', 'station', 'regDay'].every(k => catL.charts.some(ch => ch.key === k)) &&
-    catL.table.some(t => t[0] === 'ticket') && catL.order > cL.getPublicCatalog_().filter(x => x.key === 'damage')[0].order,
+    catL.table.some(t => t[0] === 'ticket') && catL.order > cL.getPublicCatalog_().filter(x => x.key === 'damage')[0].order &&
+    catL.filters.some(f => (f.key || f) === 'orderKind') && catL.orderKinds && catL.orderKinds.values.sub === 'Pedido secundário',
     'Extravio: painel no principal (depois da Avaria), em ppm, meta abaixo de 800 ppm, gráficos e tabela', catL && {goal: catL.goal, charts: catL.charts.map(c => c.key)});
   const gL = v => cL.JTCore_.goalMet(v, catL.goal);
   check(gL(799.99) === true && gL(800) === false && gL(4957.14) === false, 'Extravio: meta abaixo de 800 ppm (800 já fica fora)', [gL(799.99), gL(800), gL(4957.14)]);
@@ -5502,8 +5530,9 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const c3 = freshCtx({[DL]: makeDay(DL, 43)}, {lossOrgType: 5}, {DATA_START_DATE: DL, JMS_EXTRAVIO_ORGTYPE: '5'});
   c3.queueHistory(DL, DL, true); runAll(c3);
   const f3 = c3.__state.fetches.filter(f => /missingStatisticsReport\/page$/.test(f.url)).map(f => f.payload.orgType);
-  check(c2.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO === '2' && f2.join() === '3,2' && c2.getRateDay_('loss', DL) &&
-    f3.join() === '5' && !c3.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO && c3.getDayStatus_('loss', DL).details === 'COMPLETE',
+  // (as consultas de cada opção de "Pedidos principais/filhos" também vão com o número achado)
+  check(c2.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO === '2' && f2[0] === 3 && f2.length > 1 && f2.slice(1).every(x => x === 2) && c2.getRateDay_('loss', DL) &&
+    f3.length && f3.every(x => x === 5) && !c3.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO && c3.getDayStatus_('loss', DL).details === 'COMPLETE',
     'Extravio: transit center 2 descoberto na 2ª consulta; JMS_EXTRAVIO_ORGTYPE manda (sem descoberta)', {f2, f3});
   // (e) Nenhum candidato devolve a base (só a Regional, com orgType 1): erro claro, nada gravado, a Regional não entra.
   const c4 = freshCtx({[DL]: makeDay(DL, 43)}, {lossOrgType: 9}, {DATA_START_DATE: DL});

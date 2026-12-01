@@ -1404,7 +1404,8 @@
     var st = state.data && state.data.meta && state.data.meta.orderKind, kind = state.rateView && state.rateView.kind;
     // V3.27: situação de cada opção (o principal tem o código da tela; o secundário pode ainda estar sendo procurado).
     var s = st && st.kinds && kind && st.kinds[kind] ? st.kinds[kind] : st && st.state;
-    return t(!s || s === 'learning' ? 'okWhyLearning' : s === 'unsupported' ? 'okWhyUnsupported' : 'okWhyDay');
+    // V4.37: o texto pode ser do painel (Config.gs → texts; Extravio: o Payload é o do Relatório de Taxa de Extravio).
+    return tx(cfg(), !s || s === 'learning' ? 'okWhyLearning' : s === 'unsupported' ? 'okWhyUnsupported' : 'okWhyDay');
   }
   function activeRates() { return state.rateView && state.rateView.rates ? state.rateView.rates : state.data.rates; }
   /** Nome do recorte de turno: "T1", "T1 + T2"; no SC → DC, "Turno da expedição T1". */
@@ -1802,7 +1803,7 @@
     // V3.35 (Avaria): a linha do JMS do dia (da opção escolhida) — os mesmos 3 números da tabela do JMS, para conferir.
     if (c.orderKinds && day) {
       var jr = activeRates().filter(function (r) { return r.date === state.to; })[0];
-      if (jr && isNum(jr.rate)) rows.push({icon: 'table', cls: 'hx-small', html: esc(t('jmsRowLine', {q: fmtInt(jr.totalCount), e: fmtQty(jr.errorCount), r: fmtNum(Number(jr.rate), 2)}))});
+      if (jr && isNum(jr.rate)) rows.push({icon: 'table', cls: 'hx-small', html: esc(tx(c, 'jmsRowLine', {q: fmtInt(jr.totalCount), e: fmtQty(jr.errorCount), r: fmtNum(Number(jr.rate), 2)}))});
     }
     var heroLabel = sv ? t(sv.late ? (day ? 'shiftLateOf' : 'shiftLateOfPeriod') : (day ? 'shiftRateOf' : 'shiftRateOfPeriod'), {s: sName, date: fmtDate(state.to, true)}) +
         (day ? '' : ' · ' + fmtRange(state.from, state.to))
