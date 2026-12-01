@@ -77,8 +77,9 @@
       targetOpenText: 'O dia {d} deste painel vai das 14h de {d} às 13:59 de {n}: o JMS só tem o número depois das 14h de {n}. Último dia com taxa: {a}.',
       goalBelow: 'abaixo de {v}', goalAbove: 'acima de {v}', goalBelowEq: 'até {v}', goalAboveEq: 'a partir de {v}',
       evolution: 'Evolução diária', evolutionSub: 'Taxa oficial do JMS por dia · pontos verdes na meta, vermelhos fora', evolutionSubNoGoal: 'Taxa oficial do JMS por dia',
+      evolutionSubBars: 'Taxa oficial do JMS por dia · colunas verdes na meta, vermelhas fora', barLabelHint: 'Etiqueta: taxa em cima · {q} embaixo',
       evolution30: '30 dias até {date}',
-      periodView: 'Período', historyView: 'Histórico', ranking: 'Ranking', timeline: '24 h', chartView: 'Gráfico', tableView: 'Tabela',
+      periodView: 'Período', historyView: 'Histórico', ranking: 'Ranking', timeline: '24 h', chartView: 'Gráfico', tableView: 'Tabela', lineView: 'Linha', barsView: 'Colunas',
       distinctShipments: 'Remessas distintas', topOf: 'Top {n} de {m}', partial: 'PARCIAL',
       noData: 'Sem dados no período', crossTotal: 'Total', noDataHint: 'Os detalhes deste período ainda não foram sincronizados.',
       noRateHint: 'Nenhuma taxa oficial sincronizada no período.', noChartLib: 'Biblioteca de gráficos indisponível — exibindo tabela.',
@@ -259,8 +260,9 @@
       targetOpenText: '本面板的 {d} 为 {d} 14 点至 {n} 13:59：JMS 在 {n} 14 点后才有数据。最近有指标率的日期：{a}。',
       goalBelow: '低于 {v}', goalAbove: '高于 {v}', goalBelowEq: '不高于 {v}', goalAboveEq: '不低于 {v}',
       evolution: '每日趋势', evolutionSub: 'JMS官方每日指标率 · 绿点达标，红点未达标', evolutionSubNoGoal: 'JMS官方每日指标率',
+      evolutionSubBars: 'JMS官方每日指标率 · 绿柱达标，红柱未达标', barLabelHint: '标签：上为指标率 · 下为{q}',
       evolution30: '截至 {date} 的30天',
-      periodView: '所选期间', historyView: '全部历史', ranking: '排名', timeline: '24小时', chartView: '图表', tableView: '表格',
+      periodView: '所选期间', historyView: '全部历史', ranking: '排名', timeline: '24小时', chartView: '图表', tableView: '表格', lineView: '折线图', barsView: '柱状图',
       distinctShipments: '去重运单数', topOf: '前 {n} / 共 {m}', partial: '部分',
       noData: '该期间暂无数据', crossTotal: '合计', noDataHint: '该期间明细尚未同步。',
       noRateHint: '该期间尚无同步的官方指标率。', noChartLib: '图表库不可用，改为显示表格。',
@@ -2535,8 +2537,11 @@
       (spec.type === 'line' ? t('metricLineSub', {date: fmtDate(state.to, true)}) :
       t(spec.filtered ? 'metricSubFiltered' : 'metricSub', {n: days.length, date: fmtDate(state.to, true)})) +
       (spec.note ? ' · ' + spec.note : '');
-    var view = state.chartViews[key] || (window.Chart ? 'chart' : 'table'), tools = $('.chart-tools', card);
-    tools.innerHTML = seg('view', [['chart', t('chartView')], ['table', t('tableView')]], view);
+    // V4.36.7 (pedido): gráfico diário em Linha, Colunas ou Tabela; abre no tipo de cada gráfico (Config.gs → type).
+    var nat = spec.type === 'line' ? 'line' : 'bars', view = state.chartViews[key] || (window.Chart ? nat : 'table'), tools = $('.chart-tools', card);
+    if (view === 'chart') view = nat;
+    var asLine = view === 'line';
+    tools.innerHTML = seg('view', [['line', t('lineView')], ['bars', t('barsView')], ['table', t('tableView')]], view);
     $$('.seg button', tools).forEach(function (b) { b.addEventListener('click', function () { state.chartViews[key] = b.getAttribute('data-v'); renderCharts(cfg()); }); });
     var body = $('.chart-body', card), have = vals.filter(isNum);
     $('.chart-legend', card).innerHTML = '';
@@ -2566,7 +2571,7 @@
     var canvas = $('canvas', host);
     canvas.setAttribute('aria-label', L(spec.title));
     var labels = days.map(function (d) { return fmtDate(d); });
-    var dataset = spec.type === 'line'
+    var dataset = asLine
       ? {data: vals, borderColor: RED, borderWidth: 2.4, cubicInterpolationMode: 'monotone', spanGaps: true, fill: true,
           backgroundColor: function (ctx) { var a = ctx.chart.chartArea; if (!a) return 'rgba(230,0,18,.08)';
             var g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, 'rgba(230,0,18,.18)'); g.addColorStop(1, 'rgba(230,0,18,0)'); return g; },
@@ -2575,20 +2580,20 @@
       : {data: vals, backgroundColor: vals.map(function (v, i) { return i === last ? RED : '#F5A3AA'; }), hoverBackgroundColor: RED_DARK,
           borderRadius: {topLeft: 4, topRight: 4}, borderSkipped: 'start', maxBarThickness: 46, categoryPercentage: .8, barPercentage: .86};
     var config = {
-      $sig: 'metric-' + spec.type, type: spec.type === 'line' ? 'line' : 'bar',
+      $sig: 'metric-' + (asLine ? 'line' : 'bar'), type: asLine ? 'line' : 'bar',
       data: {labels: labels, datasets: [dataset]},
       plugins: plugins([]),
       options: {responsive: true, maintainAspectRatio: false, animation: {duration: 550}, layout: {padding: {top: 22, right: 18}},
         plugins: {legend: {display: false},
           tooltip: {callbacks: {title: function (tt) { return fmtDate(days[tt[0].dataIndex], true); }, label: function (ctx) { return ' ' + fmtInt(ctx.raw); }}},
-          datalabels: {anchor: 'end', align: spec.type === 'line' ? 'top' : 'end', offset: spec.type === 'line' ? 6 : 1, clip: false,
+          datalabels: {anchor: 'end', align: asLine ? 'top' : 'end', offset: asLine ? 6 : 1, clip: false,
             color: function (ctx) { return ctx.dataIndex === last ? RED : INK; },
             font: function (ctx) { return {weight: ctx.dataIndex === last ? '800' : '600', size: 10.5}; },
             formatter: function (v) { return isNum(v) ? compactInt(v) : ''; },
             display: function (ctx) { var w = ctx.chart.scales && ctx.chart.scales.x ? ctx.chart.scales.x.width / days.length : 40;
               var i = ctx.dataIndex; return isNum(dv(ctx)) && (w >= 34 || i === last || i === mx || i === mn); }}},
         scales: {x: {grid: {display: false}, border: {color: '#D9DBE1'}, ticks: {color: MUTED, autoSkip: true, maxRotation: 0, font: {size: 10.5}}},
-          y: {beginAtZero: spec.type !== 'line', grace: '18%', grid: {color: GRID}, border: {display: false},
+          y: {beginAtZero: !asLine, grace: '18%', grid: {color: GRID}, border: {display: false},
             ticks: {color: MUTED, precision: 0, maxTicksLimit: 7, callback: function (v) { return compactInt(v); }}}}}
     };
     var ch = state.charts[key];
@@ -3020,7 +3025,7 @@
     $('h3', card).innerHTML = esc(L(spec.title)) + (Lo(spec.title) ? ' <span class="rp-zh">/ ' + esc(Lo(spec.title)) + '</span>' : '') +
       (partial ? '<span class="partial-tag">' + esc(t('partial')) + '</span>' : '');
     var sub;
-    if (key === 'evolution') sub = (spec.extended && state.evoMode !== 'history' ? t('evolution30', {date: fmtDate(state.to, true)}) + ' · ' : '') + t(hasGoal(c.goal) ? 'evolutionSub' : 'evolutionSubNoGoal');
+    if (key === 'evolution') sub = (spec.extended && state.evoMode !== 'history' ? t('evolution30', {date: fmtDate(state.to, true)}) + ' · ' : '') + t(hasGoal(c.goal) ? (state.chartViews[key] === 'bars' ? 'evolutionSubBars' : 'evolutionSub') : 'evolutionSubNoGoal');
     else if (spec.others > 0) sub = tx(c, spec.sumField ? 'sumRows' : 'distinctShipments') + ' · ' + t('topOf', {n: spec.labels.length, m: fmtInt(spec.labels.length + spec.others)});
     else sub = tx(c, spec.sumField ? 'sumRows' : 'distinctShipments') + (spec.total ? ' · ' + tx(c, spec.sumField ? 'sumCount' : 'tableCount', {n: fmtInt(spec.total)}) : '');
     if (spec.valueAgg) sub = t(spec.valueAgg === 'median' ? 'usAggMedianSub' : 'usAggMaxSub', {n: fmtInt(spec.total)}) +
@@ -3038,7 +3043,9 @@
     var tools = $('.chart-tools', card), th = '';
     if (key === 'evolution') th += seg('evo', [['period', t('periodView')], ['history', t('historyView')]], state.evoMode);
     if (key === 'interval') th += seg('int', [['ranking', t('ranking')], ['timeline', t('timeline')]], state.intervalMode);
-    th += seg('view', [['chart', t('chartView')], ['table', t('tableView')]], view);
+    // V4.36.7 (pedido): Evolução diária em Linha (como antes), Colunas ou Tabela.
+    th += key === 'evolution' ? seg('view', [['chart', t('lineView')], ['bars', t('barsView')], ['table', t('tableView')]], view)
+      : seg('view', [['chart', t('chartView')], ['table', t('tableView')]], view);
     tools.innerHTML = th;
     $$('.seg button', tools).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -3084,7 +3091,7 @@
     var nBars = spec.grouped ? spec.panel.items.length : (spec.labels || []).length, minW = Math.max(480, nBars * 64);
     if (!isPie && key !== 'evolution') host.style.minWidth = minW + 'px';
     if (isPie) $('.pie-legend', body).innerHTML = pieLegend(spec);
-    var config = key === 'evolution' ? evolutionConfig(spec, c) : isPie ? pieConfig(spec)
+    var config = key === 'evolution' ? evolutionConfig(spec, c, view === 'bars') : isPie ? pieConfig(spec)
       : spec.grouped ? rankConfig({key: key, colors: 'rank', accent: 'pct', bands: 'bottom'}, spec.panel)
       : columnChartConfig(spec, Math.max(body.clientWidth, minW));
     var ch = state.charts[key];
@@ -3099,11 +3106,14 @@
       ch.$sig = config.$sig;
       state.charts[key] = ch;
     }
-    if (key === 'evolution') legend.innerHTML = '<div class="legend"><span><i class="line" style="background:' + RED + '"></i>' + esc(t('rate')) + '</span>' +
+    // Colunas: a cor de cada coluna é a da meta (verde na meta, vermelha fora); sem meta, vermelha (a taxa).
+    var evoBars = view === 'bars', withGoalCols = evoBars && hasGoal(c.goal);
+    if (key === 'evolution') legend.innerHTML = '<div class="legend">' + (withGoalCols ? '' : '<span><i class="' + (evoBars ? '' : 'line') + '" style="background:' + RED + '"></i>' + esc(t('rate')) + '</span>') +
       (spec.shift ? '<span><i class="line" style="background:' + spec.shift.color + '"></i>' + esc(t('shiftLine', {s: spec.shift.name})) + '</span>' : '') +
-      (hasGoal(c.goal) ? '<span><i style="background:' + GOOD + ';border-radius:50%"></i>' + esc(t('inGoal')) + '</span><span><i style="background:' + BAD + ';border-radius:50%"></i>' + esc(t('outGoal')) + '</span>' +
+      (hasGoal(c.goal) ? '<span><i style="background:' + GOOD + (evoBars ? '' : ';border-radius:50%') + '"></i>' + esc(t('inGoal')) + '</span><span><i style="background:' + BAD + (evoBars ? '' : ';border-radius:50%') + '"></i>' + esc(t('outGoal')) + '</span>' +
       (spec.points && goalLine(c.goal, spec.points.map(function (p) { return p.rate; })) === null ? '<span>' + esc(goalLabel(c.goal) + ' · ' + t('goalOffScale')) + '</span>'
-        : '<span><i class="dash"></i>' + esc(goalLabel(c.goal)) + '</span>') : '<span>' + esc(t('noGoal')) + '</span>') + '</div>';
+        : '<span><i class="dash"></i>' + esc(goalLabel(c.goal)) + '</span>') : '<span>' + esc(t('noGoal')) + '</span>') +
+      (evoBars ? '<span class="muted">' + esc(t('barLabelHint', {q: lcFirst(tx(c, 'errors'))})) + '</span>' : '') + '</div>';
   }
   function seg(group, items, current) {
     return '<div class="seg" role="tablist" data-g="' + group + '">' + items.map(function (it) {
@@ -3143,7 +3153,16 @@
     return h + '</tr></thead><tbody>' + (b || '<tr class="empty-row"><td colspan="4">' + esc(t('noData')) + '</td></tr>') + '</tbody></table>';
   }
 
-  function evolutionConfig(spec, c) {
+  /** "#16A34A" + 0,45 → "rgba(22,163,74,0.45)". */
+  function hexA(hex, a) {
+    var h = String(hex).replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h, 16);
+    return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  /**
+   * Evolução diária: linha (padrão) ou, com `bars` (V4.36.7), colunas — cada coluna na cor da meta do dia (verde na meta,
+   * vermelha fora; sem meta, vermelha); a meta tracejada por cima.
+   */
+  function evolutionConfig(spec, c, bars) {
     var pts = spec.points, n = pts.length;
     var vals = pts.map(function (p) { return p.rate; });
     var valid = vals.map(function (v, i) { return v === null ? null : i; }).filter(function (i) { return i !== null; });
@@ -3153,27 +3172,31 @@
     var showAll = valid.length <= 14;
     var gLine = goalLine(c.goal, vals);
     var yDigits = pctDigits(vals.concat([gLine]));
-    return {
-      $sig: 'evo' + (spec.shift ? '+' + spec.shift.name : ''), type: 'line',
-      data: {labels: pts.map(function (p) { return fmtDate(p.date); }), datasets: [
-        {label: t('rate'), data: vals, borderColor: RED, borderWidth: 2.2, cubicInterpolationMode: 'monotone', spanGaps: false, fill: true,
+    var colOf = function (p) { return p.met === true ? GOOD : p.met === false ? BAD : RED; };
+    var main = bars ? {label: t('rate'), data: vals, order: 2,
+        backgroundColor: pts.map(colOf), hoverBackgroundColor: pts.map(function (p) { return hexA(colOf(p), 0.8); }), borderWidth: 0,
+        borderRadius: {topLeft: 4, topRight: 4}, borderSkipped: 'start', maxBarThickness: 34, categoryPercentage: n > 90 ? 0.92 : 0.82, barPercentage: 0.9}
+      : {label: t('rate'), data: vals, borderColor: RED, borderWidth: 2.2, cubicInterpolationMode: 'monotone', spanGaps: false, fill: true,
           backgroundColor: function (ctx) {
             var a = ctx.chart.chartArea; if (!a) return 'rgba(230,0,18,.08)';
             var g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, 'rgba(230,0,18,.18)'); g.addColorStop(1, 'rgba(230,0,18,0)'); return g;
           },
           pointRadius: pts.map(function (p) { var inSel = p.date >= spec.selFrom && p.date <= spec.selTo; return n > 90 ? (inSel ? 3 : 1.5) : (inSel ? 4.5 : 2.5); }),
           pointHoverRadius: 6, pointBorderColor: CARD, pointBorderWidth: 1.5,
-          pointBackgroundColor: pts.map(function (p) { return p.met === true ? GOOD : p.met === false ? BAD : MUTED; })},
-        {label: t('goal'), data: pts.map(function () { return gLine; }), borderColor: GOAL, borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0, fill: false}
-      ].concat(spec.shift ? [{label: t('shiftLine', {s: spec.shift.name}), data: spec.shift.values, borderColor: spec.shift.color, borderWidth: 2,
+          pointBackgroundColor: pts.map(function (p) { return p.met === true ? GOOD : p.met === false ? BAD : MUTED; })};
+    return {
+      $sig: (bars ? 'evo-bars' : 'evo') + (spec.shift ? '+' + spec.shift.name : ''), type: bars ? 'bar' : 'line',
+      data: {labels: pts.map(function (p) { return fmtDate(p.date); }), datasets: [main,
+        {type: 'line', order: 0, label: t('goal'), data: pts.map(function () { return gLine; }), borderColor: GOAL, borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0, fill: false}
+      ].concat(spec.shift ? [{type: 'line', order: 1, label: t('shiftLine', {s: spec.shift.name}), data: spec.shift.values, borderColor: spec.shift.color, borderWidth: 2,
         cubicInterpolationMode: 'monotone', spanGaps: false, fill: false, pointRadius: 3, pointBackgroundColor: spec.shift.color, pointBorderColor: CARD, pointBorderWidth: 1}] : [])},
       plugins: plugins(),
       options: {
         responsive: true, maintainAspectRatio: false, animation: {duration: 650}, interaction: {mode: 'index', intersect: false},
-        layout: {padding: {top: 22, right: 34}},
+        layout: {padding: {top: bars ? 34 : 22, right: 34}},
         plugins: {
           legend: {display: false},
-          tooltip: {callbacks: {
+          tooltip: {itemSort: function (a, b) { return a.datasetIndex - b.datasetIndex; }, callbacks: {
             title: function (items) { return fmtDate(pts[items[0].dataIndex].date, true); },
             label: function (ctx) {
               if (ctx.datasetIndex === 1) return ' ' + t('goal') + ': ' + goalText(c.goal);
@@ -3183,20 +3206,39 @@
             },
             afterBody: function (items) { var p = pts[items[0].dataIndex]; return isNum(p.errors) ? ' ' + tx(c, 'errors') + ': ' + fmtInt(p.errors) : ''; }
           }},
-          datalabels: {
+          // Colunas (pedido): etiqueta com a taxa em cima e a quantidade embaixo, em toda coluna onde couber (último, maior e menor
+          // sempre); sem a quantidade do dia, só a taxa.
+          datalabels: bars ? {
+            display: function (ctx) {
+              var i = ctx.dataIndex;
+              if (ctx.datasetIndex !== 0 || vals[i] === null) return false;
+              var w = ctx.chart.scales && ctx.chart.scales.x ? ctx.chart.scales.x.width / Math.max(1, n) : 40;
+              return i === lastI || i === minI || i === maxI || w >= 30;
+            },
+            // Fundo da cor do cartão: a linha da meta e as colunas vizinhas não passam por cima dos números.
+            anchor: 'end', align: 'end', clip: false, padding: {top: 0, bottom: 0, left: 2, right: 2}, borderRadius: 3,
+            backgroundColor: isDark() ? 'rgba(23,25,31,.85)' : 'rgba(255,255,255,.85)',
+            labels: {
+              rate: {color: INK, font: {size: 10.5, weight: '800'},
+                offset: function (ctx) { return isNum(pts[ctx.dataIndex].errors) ? 14 : 2; },
+                formatter: function (v) { return c.goal.unit === 'ppm' ? fmtNum(v, 2) : fmtRate(v, c.goal); }},
+              qty: {color: MUTED, font: {size: 10, weight: '600'}, offset: 2,
+                formatter: function (v, ctx) { var e = pts[ctx.dataIndex].errors; return isNum(e) ? fmtInt(e) : ''; }}
+            }
+          } : {
             // Último, maior e menor sempre aparecem; os demais só onde couberem (celular / muitos pontos).
             display: function (ctx) {
               var i = ctx.dataIndex;
               if (ctx.datasetIndex !== 0 || vals[i] === null) return false;
               return i === lastI || i === minI || i === maxI ? true : showAll ? 'auto' : false;
             },
-            align: 'top', anchor: 'end', offset: 4, color: INK, backgroundColor: isDark() ? 'rgba(23,25,31,.92)' : 'rgba(255,255,255,.9)', borderRadius: 4, padding: {top: 2, bottom: 2, left: 4, right: 4},
+            align: bars ? 'end' : 'top', anchor: 'end', offset: bars ? 2 : 4, color: INK, backgroundColor: isDark() ? 'rgba(23,25,31,.92)' : 'rgba(255,255,255,.9)', borderRadius: 4, padding: {top: 2, bottom: 2, left: 4, right: 4},
             font: {size: 10.5, weight: '700'}, formatter: function (v) { return c.goal.unit === 'ppm' ? fmtNum(v, 2) : fmtRate(v, c.goal); }, clip: false
           }
         },
         scales: {
           x: {grid: {display: false}, border: {display: false}, ticks: {autoSkip: true, maxTicksLimit: 14, maxRotation: 0, color: MUTED}},
-          y: {grid: {color: GRID}, border: {display: false}, grace: '12%', afterDataLimits: noNegative, ticks: {color: MUTED, callback: function (v) { return fmtRate(v, c.goal, yDigits); }}}
+          y: {beginAtZero: !!bars, grid: {color: GRID}, border: {display: false}, grace: bars ? '18%' : '12%', afterDataLimits: noNegative, ticks: {color: MUTED, callback: function (v) { return fmtRate(v, c.goal, yDigits); }}}
         }
       }
     };

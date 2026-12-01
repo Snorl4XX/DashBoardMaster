@@ -4,6 +4,21 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.36.7 — Evolução diária em colunas (Linha · Colunas · Tabela)
+
+Pedido: "na evolução diária quero que adicione a opção de gráficos de coluna, pode deixar o gráfico de linha e a tabela" e "na
+etiqueta de valores que fica em cima das colunas, a taxa em cima e embaixo a quantidade".
+
+- Os botões da **Evolução diária** passam a ser **Linha** (o gráfico de antes, que continua sendo o padrão), **Colunas** e **Tabela**,
+  em todos os painéis que têm a evolução (principal, Lotes, PA SHEIN, Sorter e Eficiência).
+- **Colunas:** cada coluna na cor da meta do dia (verde na meta, vermelha fora; sem meta, vermelha), com a meta tracejada por cima.
+  A etiqueta de cada coluna mostra a **taxa em cima** e a **quantidade embaixo** (a mesma do "Erros" da dica e da tabela). Ela aparece
+  em todas as colunas onde cabe; no celular ou no Histórico longo, só no último dia, na maior e na menor taxa. A legenda explica a
+  etiqueta.
+- Os gráficos diários de número (ex.: Eficiência diária da matriz, Produção diária, Evolução diária · Sort total, pedidos sem
+  movimentação) também ganharam os três botões; cada um abre no tipo de antes.
+- Os cartões embaixo (dias na meta, maior e menor taxa) não mudam.
+
 ## V4.36.6 — Rotas de 30/11 (GRU 378-04 no DC SSZ-SP, SP BRE na 18, RJ SJM nas 21/22) e de 23/11 (LDB, MIA e RJ2)
 
 Pedido: comunicado "Alteração de rota do GRU 378-04" e as tabelas "Atualizado em 30/11" (longa distância e secundárias).

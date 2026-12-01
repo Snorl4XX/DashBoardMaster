@@ -3696,10 +3696,11 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     'SC → DC: gráfico das rotas pela próxima parada, gráfico/filtro/coluna "Esteira"', {chartKeys, tabKeys});
   const rowsDC = C.applyDocks(C.decodeDataset(cDC.getDashboardData('sc_dc', {from: DSC, to: DSC}).dataset), catDC.docks);
   // O dia do teste é "hoje − 2": desde 16/11 valem as esteiras das tabelas de 16/11 (DC S-MOO 02-SP na 6, RJ SJM na 4).
-  const novasDC = DSC >= '2026-11-16';
-  const espDC = novasDC ? {'S-MGUE-SP': 'Esteira 6', 'DC SSZ-SP': 'Esteira 6', 'DC S-MOO 02-SP': 'Esteira 6', 'RJ SJM': 'Esteira 4'}
+  // V4.36.6: desde 30/11 o RJ SJM fica nas DOCAS 21/22 (esteira 2).
+  const novasDC = DSC >= '2026-11-16', rjDC = DSC >= '2026-11-30' ? 'Esteira 2' : 'Esteira 4';
+  const espDC = novasDC ? {'S-MGUE-SP': 'Esteira 6', 'DC SSZ-SP': 'Esteira 6', 'DC S-MOO 02-SP': 'Esteira 6', 'RJ SJM': rjDC}
     : {'S-MGUE-SP': 'Esteira 6', 'DC SSZ-SP': 'Esteira 6', 'DC S-MOO 02-SP': 'Esteira 5', 'RJ SJM': 'Esteira 7'};
-  const filtroDC = novasDC ? ['Esteira 4', 'RJ SJM'] : ['Esteira 5', 'DC S-MOO 02-SP'];
+  const filtroDC = novasDC ? [rjDC, 'RJ SJM'] : ['Esteira 5', 'DC S-MOO 02-SP'];
   check(rowsDC.length > 0 && rowsDC.every(r => r.dock === espDC[r.destination]), 'SC → DC: a esteira sai da próxima parada já gravada (sem baixar de novo)',
     rowsDC.slice(0, 4).map(r => r.destination + '→' + r.dock));
   const repDC = cDC.computeDashboard_('sc_dc', {from: DSC, to: DSC, filters: {dock: [filtroDC[0]]}});
@@ -4143,7 +4144,8 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
       nextStop: 'SP BRE', loadPackageEmp: 'OPERADOR FICTICIO 01', customerName: 'CLIENTE TESTE'}));
   // O dia do teste é "hoje − 2": AM fica na Expedição B antes (SP BRE, 21/22) e depois de 16/11 (AM MAO, 20); a esteira do GRU 404-04 muda em 16/11.
   const estE = DN >= '2026-11-16' ? 'Esteira 19' : 'Esteira 20';
-  dd[DN].md = [['GO,1', 'DOCA 05'], ['SP,977-00,1', 'DOCA 21/22'], ['AM,1', 'DOCA 20'], ['DF,1', 'DOCA 38'], ['GRU,404-04,1', estE]]
+  // V4.36.6: o SP BRE vai para a DOCA 18 em 30/11 (continua na Expedição B).
+  dd[DN].md = [['GO,1', 'DOCA 05'], ['SP,977-00,1', DN >= '2026-11-30' ? 'DOCA 18' : 'DOCA 21/22'], ['AM,1', 'DOCA 20'], ['DF,1', 'DOCA 38'], ['GRU,404-04,1', estE]]
     .map((x, i) => ({billcode: 'TSD' + i, threeSegmentCode: x[0], unloadArriveTime: DN + ' 10:00:00', unloadPackageEmp: 'OPERADOR FICTICIO 02',
       customerName: 'CLIENTE TESTE', arriveOrder: 'TESTE-1', nextStop: ''}));
   const cE = freshCtx(dd, {}, {DATA_START_DATE: DN});
