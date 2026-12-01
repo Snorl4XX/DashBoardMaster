@@ -226,7 +226,8 @@ function rateFromRow_(r) {
     x.code = code ? String(safeJsonParse_(code[1], code[1])) : null;
   }
   // Números do resumo do dia (Recebimento: deve chegar, não chegadas, chegou… — Config.gs → summary.metrics).
-  const ic = indicatorCfg_(r[0]);
+  // V4.37.2: também nas linhas de cada opção de "Pedidos principais/filhos" ("loss:main"), com os números da linha do JMS dela.
+  const ic = indicatorCfg_(String(r[0]).split(':')[0]);
   if (ic && ic.summary && ic.summary.metrics) {
     const raw = safeJsonParse_(String(r[5] || '{}'), {}) || {};
     x.metrics = {};
@@ -294,6 +295,17 @@ function orderKindStatus_(indicatorKey) {
   return {state: state, kinds: kinds, param: map.param || cfg.orderKinds.param, main: map.main, sub: map.sub, at: map.subMissAt || map.learnedAt || null};
 }
 function orderKindPayload_(map, kind) { const o = {}; o[map.param] = map[kind]; return o; }
+/**
+ * Assinatura dos números de Todos do dia: as opções só são consultadas de novo quando ela muda. V4.37.2 (pedido "o filtro tem que
+ * seguir os valores do JMS quando tiver alteração"): no painel com números do resumo (Config.gs → summary.metrics; Extravio: valor
+ * extraviado, extravio real, fora do prazo…) eles também entram — mudou qualquer número de Todos no JMS, as opções são
+ * consultadas de novo. Sem summary.metrics (Avaria): quantidade/Qtd processada, como sempre.
+ */
+function orderKindAllSig_(cfg, errors, total, metrics) {
+  const ms = (cfg && cfg.summary && cfg.summary.metrics) || [];
+  const v = k => { const x = metrics ? metrics[k] : null; return x === null || x === undefined || x === '' ? '' : num_(x, ''); };
+  return errors + '/' + total + (ms.length ? '|' + ms.map(v).join(',') : '');
+}
 /** Remessas da lista do detalhe do JMS com a opção escolhida (para separar as remessas como a tela). */
 function fetchOrderKindWaybills_(indicatorKey, date, map, kind, maxPages) {
   const cfg = getIndicatorConfig_(indicatorKey), endpoint = endpointFor_(cfg, 'detail');
@@ -394,7 +406,9 @@ function syncOrderKindRates_(indicatorKey, date, opts) {
     const r = fetchSummaryDay_(indicatorKey, date, orderKindPayload_(map, kind));
     // allSig: números de Todos nesta consulta — o resumo seguinte só consulta as opções de novo se Todos mudar.
     // cv: 4 (V3.35) = taxa no campo do JMS que é a da linha da opção; rateField diz qual.
-    const raw = {official: true, cv: 4, code: map[kind], allSig: all.errorCount + '/' + all.totalCount, rateField: r.raw && r.raw.rateField || null};
+    const raw = {official: true, cv: 4, code: map[kind], allSig: orderKindAllSig_(cfg, all.errorCount, all.totalCount, all.metrics), rateField: r.raw && r.raw.rateField || null};
+    // V4.37.2: os outros números da linha do JMS da opção (Extravio: valor extraviado, extravio real, fora do prazo…).
+    ((cfg.summary && cfg.summary.metrics) || []).forEach(k => { if (r.raw && r.raw[k] !== undefined) raw[k] = r.raw[k]; else if (r.empty) raw[k] = 0; });
     if (kind === listKind) {
       const cnt = r.empty ? 0 : (r.errorCount || 0);
       let ws = cnt > 0 && cnt <= 3000 ? fetchOrderKindWaybills_(indicatorKey, date, map, kind) : [];
@@ -2286,7 +2300,7 @@ function runSummaryJob_(job) {
   const okCfg = getIndicatorConfig_(job.indicator).orderKinds, okMap = okCfg && orderKindParams_(job.indicator);
   const tryDetect = !!okCfg && summary.errorCount > 0 && orderKindDetectDue_(job.indicator, okMap);
   // Cota: as opções já gravadas (com os códigos da tela) com o mesmo Todos de agora = nada mudou nas opções.
-  const okSig = summary.errorCount + '/' + summary.totalCount;
+  const okSig = orderKindAllSig_(getIndicatorConfig_(job.indicator), summary.errorCount, summary.totalCount, summary.raw);
   // V3.28, conta Gmail: hoje, as opções são consultadas de novo no máximo de hora em hora (Todos segue a cada 30 min).
   const okHourly = googlePlan_() === 'gmail' && job.date === isoToday_();
   const okSame = !!okMap && ['main', 'sub'].every(k => {

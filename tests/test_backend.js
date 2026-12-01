@@ -5514,6 +5514,20 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const vSub = ((dMain.rateVariants || {}).sub || []).filter(v => v.date === DL)[0];
   check(vSub && Math.abs(vSub.errorCount - sumW(lsSub)) < 0.001 && vSub.totalCount === subBase && !vSub.estimated,
     'Extravio: escolhendo "Pedido secundário", o painel recebe a taxa do JMS dessa opção', dMain.rateVariants);
+  // (b3) V4.37.2: a opção guarda os outros números da linha do JMS dela (valor extraviado, extravio real, fora do prazo) e, quando
+  // qualquer número de Todos muda no JMS (mesmo só o valor, com a mesma quantidade), as opções são consultadas de novo.
+  const money = l => Math.round(l.reduce((a, r) => a + Number(r.missingAmount), 0) * 100) / 100;
+  const mSub = vSub && vSub.metrics;
+  check(mSub && Math.abs(mSub.missingAmount - money(lsSub)) < 0.01 && Math.abs(mSub.realMissTotal + mSub.exceedSlaMissTotal - sumW(lsSub)) < 0.001,
+    'Extravio: a opção traz o valor extraviado e o extravio real / fora do prazo da linha do JMS dela', mSub);
+  const alvo = lsSub[0], antes = alvo.missingAmount;
+  alvo.missingAmount = (Number(antes) + 100).toFixed(2);
+  cL.enqueueJobs_([['SUMMARY', 'loss', DL, 0]], {reset: true});
+  runAll(cL);
+  const vSub2 = ((cL.getDashboardData('loss', {from: DL, to: DL}).rateVariants || {}).sub || []).filter(v => v.date === DL)[0];
+  check(vSub2 && vSub2.metrics && Math.abs(vSub2.metrics.missingAmount - money(lsSub)) < 0.01 && vSub2.errorCount === sumW(lsSub),
+    'Extravio: mudou só o valor no JMS (mesma quantidade) — a opção é consultada de novo e segue o JMS', {antes: mSub && mSub.missingAmount, depois: vSub2 && vSub2.metrics});
+  alvo.missingAmount = antes;
   // (c) Catálogo: painel do principal, em ppm, sem meta informada, com os gráficos do pedido.
   const catL = cL.getPublicCatalog_().filter(x => x.key === 'loss')[0];
   check(catL && catL.goal.unit === 'ppm' && catL.goal.value === 800 && catL.goal.direction === 'max' && catL.goal.strict === true && catL.hideShiftCards === true &&

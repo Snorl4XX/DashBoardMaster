@@ -4,6 +4,21 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.37.2 — Extravio: o filtro "Pedidos principais/filhos" segue os números do JMS
+
+Pedido: "O filtro tem que seguir os valores do JMS quando tiver alteração."
+
+- **Escolhendo Pedido principal ou Pedido secundário,** todos os números oficiais da tela passam a ser os da linha do JMS dessa opção:
+  - taxa, pedidos extraviados, dia anterior e variação (como já era);
+  - **valor total extraviado** (o "Valor extraviado" da tela; antes era a soma da lista);
+  - o gráfico **extravio real × fora do prazo (SLA)** (antes, com a opção escolhida, vinha da lista).
+  - Com outro filtro da lista (tipo, origem…), esses dois voltam a ser contados pela lista, como antes.
+- **Quando o JMS muda:** a cada atualização, se qualquer número de Todos do dia mudar no JMS (inclusive só o valor ou o extravio real /
+  fora do prazo, com a mesma quantidade), as duas opções são consultadas de novo. Antes isso só acontecia quando mudavam a quantidade ou a
+  Qtd processada.
+- Sem filtro nenhum (Todos), o valor total extraviado também passa a ser o do JMS ("Oficial JMS"), com as remessas da lista embaixo.
+- A Avaria continua igual (ela não tem esses números a mais no resumo).
+
 ## V4.37.1 — Extravio: filtro "Pedidos principais/filhos", como no JMS
 
 Pedido: "Sobre o dashboard de Extravio quero colocar o mesmo filtro do JMS" (Pedidos principais/filhos: Todos, Pedido secundário,

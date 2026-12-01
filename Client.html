@@ -2726,6 +2726,11 @@
    * Cartões de valor (Avaria): soma e maior valor de um campo em R$ (valor da arbitragem),
    * calculados das remessas filtradas. Remessas sem valor ficam de fora da conta.
    */
+  /** Algum filtro da lista ativo (a opção de "Pedidos principais/filhos" não conta: a taxa e os números já são os dela)? */
+  function officialBlocked(c) {
+    var f = filtersObj(), okf = c && c.orderKinds && state.rateView && state.rateView.kind ? c.orderKinds.field : null;
+    return Object.keys(f).some(function (x) { return x !== okf; });
+  }
   function valueCardsHtml(c) {
     var defs = c.valueCards || [];
     if (!defs.length) return '';
@@ -2738,7 +2743,13 @@
         if (!top || v > top.v) top = {v: v, r: r};
       });
       var value, sub, pct = null;
-      if (d.agg === 'max') {
+      // V4.37.2: soma com o número do resumo do JMS (d.metric; Extravio: valor extraviado) quando não há filtro da lista — Todos ou a
+      // opção de "Pedidos principais/filhos" escolhida (a linha do JMS dela). Com outro filtro, a soma da lista, como antes.
+      var off = d.metric && d.agg !== 'max' && !officialBlocked(c) ? metricSum(d.metric, state.from, state.to) : null;
+      if (isNum(off)) {
+        value = fmtMoney(off);
+        sub = esc(t('officialJms')) + (n ? ' · ' + esc(t('amountSumSub', {n: fmtInt(n), avg: fmtMoney(sum / n)})) : '');
+      } else if (d.agg === 'max') {
         value = top ? fmtMoney(top.v) : '—';
         pct = top && sum > 0 ? top.v / sum * 100 : null;
         sub = top ? esc(t('amountMaxSub', {w: top.r.shipment})) + (top.r.client ? ' · ' + esc(vlabel('client', top.r.client)) : '') +
@@ -2978,7 +2989,9 @@
    */
   function metricBarsFromSummary(def, spec) {
     var f = filtersObj(), dim = def.dim || def.key;
-    if (Object.keys(f).some(function (x) { return x !== dim; })) return;
+    // V4.37.2: com UMA opção de "Pedidos principais/filhos", os números são os da linha do JMS dessa opção (activeRates).
+    var okf = cfg() && cfg().orderKinds && state.rateView && state.rateView.kind ? cfg().orderKinds.field : null;
+    if (Object.keys(f).some(function (x) { return x !== dim && x !== okf; })) return;
     var sel = f[dim] && f[dim].length ? f[dim] : null, any = false;
     var items = def.summaryBars.map(function (b) {
       var v = metricSum(b.metric, state.from, state.to);

@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.37.1',
+  VERSION: '4.37.2',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -1257,7 +1257,8 @@ const ALL_INDICATORS_ = Object.freeze({
         zh: 'JMS 未响应该选项已测试的代码（6 小时后重试）。请发送选择该选项时遗失率报表 page 的 Payload（不含 AuthToken 和 Cookie）。'}
     },
     valueCards: [
-      {key: 'amountSum', field: 'amount', agg: 'sum', icon: 'money', label: {pt: 'Valor total extraviado', zh: '遗失总金额'}},
+      // V4.37.2: sem filtro da lista (Todos ou uma opção de Pedidos principais/filhos), o valor do JMS (Valor extraviado da tela).
+      {key: 'amountSum', field: 'amount', agg: 'sum', icon: 'money', metric: 'missingAmount', label: {pt: 'Valor total extraviado', zh: '遗失总金额'}},
       {key: 'amountMax', field: 'amount', agg: 'max', icon: 'money', label: {pt: 'Remessa mais cara', zh: '金额最高运单'}}
     ],
     charts: [

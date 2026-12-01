@@ -913,7 +913,9 @@ function getDashboardData(indicatorKey, params) {
     orderKindTags: cfg.orderKinds ? safeCall_(() => orderKindTags_(indicatorKey, p.from, p.to)) : null,
     // Avaria: taxa oficial de cada opção de "Pedidos principais/filhos" (o painel troca a taxa pelo filtro).
     rateVariants: cfg.orderKinds ? safeCall_(() => ['main', 'sub'].reduce((o, k) => {
-      o[k] = getRates_(indicatorKey + ':' + k, null, null).map(r => ({date: r.date, rate: r.rate, errorCount: r.errorCount, totalCount: r.totalCount, estimated: r.estimated}));
+      // V4.37.2: com os números da linha do JMS da opção (metrics), para os cartões e gráficos que usam o resumo.
+      o[k] = getRates_(indicatorKey + ':' + k, null, null).map(r => ({date: r.date, rate: r.rate, errorCount: r.errorCount, totalCount: r.totalCount,
+        estimated: r.estimated, metrics: r.metrics}));
       return o;
     }, {})) : null
   });
