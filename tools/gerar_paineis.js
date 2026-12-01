@@ -333,7 +333,7 @@ Este pacote é o **painel principal**. Ele mostra:
 - Envio Errado e Triagem Errada;
 - Falta de Bipagem no Recebimento e na Expedição;
 - Expedição SC → SC e SC → DC;
-- Avaria e Sem Movimentação;
+- Avaria, Extravio (V4.37) e Sem Movimentação;
 - Eficiência SP GRU (V4.35; V4.36: a da matriz, das planilhas do Feishu);
 - Resultados.
 

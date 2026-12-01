@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.36.7',
+  VERSION: '4.37.0',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -107,6 +107,11 @@ const FILTER_LABELS = Object.freeze({
   content:         {pt: 'Conteúdo do pacote', zh: '物品名称'},
   amount:          {pt: 'Valor da arbitragem', zh: '判责金额'},
   regDay:          {pt: 'Data do registro', zh: '登记日期'},
+  // V4.37 (Extravio): ticket da arbitragem, conclusão, peso da responsabilidade e extravio real / fora do prazo.
+  ticket:          {pt: 'Número do ticket', zh: '工单号'},
+  closeTime:       {pt: 'Conclusão do ticket', zh: '工单完结时间'},
+  respShare:       {pt: 'Responsabilidade', zh: '责任比例'},
+  lossKind:        {pt: 'Extravio real / fora do prazo', zh: '实际遗失 / 超SLA'},
   expDay:          {pt: 'Data do bipe de expedição', zh: '发件扫描日期'},
   segmentPair:     {pt: 'Segmento (1º e 2º)', zh: '一段码+二段码'},
   segmentFull:     {pt: 'Código de três segmentos', zh: '三段码'},
@@ -1173,6 +1178,93 @@ const ALL_INDICATORS_ = Object.freeze({
       ['amount', 'Valor da arbitragem (R$)', '判责金额'], ['station', 'Estação de registro', '登记网点'],
       ['eventTime', 'Data do registro', '登记时间'], ['shift', 'Turno', '班次'], ['login', 'Quem registrou', '登记人'],
       ['locationMain', 'Local principal', '一级环节'], ['locationSub', 'Local secundário', '二级环节']
+    ]
+  },
+
+  /**
+   * V4.37 — EXTRAVIO (pedido "novo dashboard de Extravio" e o PDF "Dados para puxar informação sobre EXTRAVIO"): Qualidade de serviço >
+   * Gerenciamento de relatórios > Relatório de Taxa de Extravio (/serviceQualityIndex/lossRate), com os filtros fixos do PDF: Tipo de
+   * organização = transit center, Pedidos principais/filhos = Todos e Nome da base = SP GRU | 30001.
+   *  - Resumo (missingStatisticsReport/page, um dia por consulta, dateType 1): Qtd processada total (operationTotal), Qtd de pedidos
+   *    extraviados (missingTotal = o número vermelho; pode ter meio pedido, quando a responsabilidade é dividida: "5463.50"), Taxa de
+   *    Extravio (missingPercentage, em ppm, como a tela: 5463,50 ÷ 1.102.148 × 1.000.000 = 4957,14) e Valor extraviado
+   *    (missingAmount). Também guarda o extravio real e o fora do prazo (SLA) — que somados dão o total — e as colunas CD/DC e
+   *    Unidade de extravio.
+   *  - Lista (missingStatisticsReport/detailPage, até 100 por página): os tickets do número vermelho — remessa, ticket, tipo primário
+   *    e secundário, valor da arbitragem, origem do pedido, unidade responsável, abertura e conclusão do ticket.
+   * Tipo de organização: a captura do PDF é a da Regional (orgType 1, networkCode 370000). O número do "transit center" não aparece
+   * nela: na primeira consulta o painel pergunta ao JMS com cada candidato e fica com o que devolve a linha da base (JmsApi.gs →
+   * lossOrgType_; a Propriedade JMS_EXTRAVIO_ORGTYPE manda).
+   * Meta (pedido): abaixo de 800 ppm (strict: 800 já está fora). A taxa é mostrada em ppm, como a Avaria.
+   */
+  loss: {
+    key: 'loss', order: 8, routeKey: 'LOSS',
+    name: {pt: 'Extravio', zh: '遗失'},
+    subtitle: {pt: 'Taxa de extravio do JMS (Relatório de Taxa de Extravio)', zh: 'JMS 遗失率（遗失率报表）'},
+    goal: {value: 800, direction: 'max', strict: true, scale: 1000000, unit: 'ppm'},
+    apiProfile: 'loss', detailMatchesErrors: true,
+    summary: {
+      endpoint: 'https://gw.jtjms-br.com/servicequality/missingStatisticsReport/page',
+      // Só a linha da nossa base (networkCode = JMS_CENTER_CODE): a da Regional vem com networkCode vazio e não pode entrar.
+      siteField: 'networkCode', siteStrict: true,
+      rateKeys: ['missingPercentage'], errorKeys: ['missingTotal'], totalKeys: ['operationTotal'],
+      metrics: ['missingAmount', 'realMissTotal', 'realMissingPercentage', 'exceedSlaMissTotal', 'exceedSlaMissingPercentage',
+        'centerMissTotal', 'centerMissingPercentage', 'networkMissTotal', 'networkMissingPercentage']
+    },
+    // Lista por dia estatístico (sem horário): não vai em fatias de horário.
+    detail: {endpoint: 'https://gw.jtjms-br.com/servicequality/missingStatisticsReport/detailPage', maxPageSize: 100, noSlice: true},
+    fields: {
+      shipment: ['waybillNo'], ticket: ['orderNo'], eventTime: ['orderCreateTime'], closeTime: ['orderFinishTime'],
+      reason: ['firstTypeName'], errorType: ['secondTypeName'], lossKind: ['firstTypeName'], client: ['orderSourceName'],
+      amount: ['missingAmount'], product: ['expressTypeName'], station: ['responsibilityNetworkName'], respShare: ['responsibilityCount']
+    },
+    // Extravio real × fora do prazo (SLA), pelo tipo primário de cada ticket (como as duas colunas do resumo, que somam o total).
+    valueClasses: {lossKind: [{re: 'FORA DO PRAZO|SLA', to: 'Fora do prazo (SLA)'}, {re: '.', to: 'Extravio real'}]},
+    // Data de abertura do ticket (regDay), como "Data do registro" da Avaria.
+    eventDay: true,
+    labels: {
+      reason: {pt: 'Tipo primário', zh: '一级类型'}, errorType: {pt: 'Tipo secundário', zh: '二级类型'},
+      client: {pt: 'Origem do pedido', zh: '订单来源'}, product: {pt: 'Tipo de produto', zh: '产品类型'},
+      station: {pt: 'Unidade responsável', zh: '责任网点'}, amount: {pt: 'Valor da arbitragem', zh: '判责金额'},
+      eventTime: {pt: 'Abertura do ticket', zh: '工单创建时间'}, regDay: {pt: 'Data de abertura do ticket', zh: '工单创建日期'}
+    },
+    labelsOne: {client: {pt: 'Origem', zh: '订单来源'}, reason: {pt: 'Tipo', zh: '类型'}},
+    filters: ['lossKind', 'reason', 'errorType', 'client', 'station'],
+    topCards: ['client', 'errorType'],
+    topCardLabels: {client: {pt: 'Origem do pedido com mais extravios', zh: '遗失最多的订单来源'},
+      errorType: {pt: 'Tipo secundário mais comum', zh: '最常见的二级类型'}},
+    hideShiftCards: true,
+    texts: {
+      errors: {pt: 'Extraviados', zh: '遗失'},
+      errorsDay: {pt: 'Pedidos extraviados no dia', zh: '当日遗失'}, errorsPeriod: {pt: 'Pedidos extraviados no período', zh: '期间遗失'},
+      errorsFiltered: {pt: 'Extraviados (com filtro)', zh: '遗失（已筛选）'},
+      prevErrorsDay: {pt: 'Extraviados dia anterior', zh: '前一日遗失'}, prevErrorsPeriod: {pt: 'Extraviados período anterior', zh: '上一期间遗失'},
+      shiftErrors: {pt: 'Extraviados {s}', zh: '{s} 遗失'}, shareOfErrors: {pt: '{p} dos extravios', zh: '占遗失 {p}'},
+      rateOfDay: {pt: 'Taxa de Extravio · {date}', zh: '{date} 遗失率'}, rateOfPeriod: {pt: 'Taxa de Extravio no período', zh: '期间遗失率'}
+    },
+    valueCards: [
+      {key: 'amountSum', field: 'amount', agg: 'sum', icon: 'money', label: {pt: 'Valor total extraviado', zh: '遗失总金额'}},
+      {key: 'amountMax', field: 'amount', agg: 'max', icon: 'money', label: {pt: 'Remessa mais cara', zh: '金额最高运单'}}
+    ],
+    charts: [
+      // Sem filtro: os números oficiais do resumo (colunas do JMS); com filtro, pela lista.
+      {key: 'lossKind', type: 'bar', top: 2,
+        summaryBars: [{value: 'Extravio real', metric: 'realMissTotal'}, {value: 'Fora do prazo (SLA)', metric: 'exceedSlaMissTotal'}],
+        stats: {max: {pt: 'Maior parcela', zh: '占比最大'}, min: {pt: 'Menor parcela', zh: '占比最小'}},
+        title: {pt: 'Extravio real × fora do prazo (SLA)', zh: '实际遗失 × 超SLA时效'}},
+      {key: 'reason', type: 'bar', top: 10, title: {pt: 'Tipo primário', zh: '一级类型'}},
+      {key: 'errorType', type: 'bar', top: 10, title: {pt: 'Tipo secundário', zh: '二级类型'}},
+      {key: 'client', type: 'bar', horizontal: true, top: 10, title: {pt: 'Origens do pedido com mais extravios', zh: '遗失最多的订单来源'}},
+      // Só com mais de uma unidade (na lista da base, quase sempre só o SP GRU): filtro e coluna da tabela continuam.
+      {key: 'station', type: 'bar', horizontal: true, top: 10, hideNA: true, hideSingle: true, title: {pt: 'Unidade responsável', zh: '责任网点'}},
+      {key: 'regDay', type: 'bar', top: 10, title: {pt: 'Datas de abertura do ticket', zh: '工单创建日期'}}
+    ],
+    table: [
+      ['date', 'Data estatística', '统计日期'], ['ticket', 'Número do ticket', '工单号'], ['shipment', 'Número da remessa', '运单号'],
+      ['product', 'Tipo de produto', '产品类型'], ['reason', 'Tipo primário', '一级类型'], ['errorType', 'Tipo secundário', '二级类型'],
+      ['lossKind', 'Extravio real / fora do prazo', '实际遗失 / 超SLA'], ['amount', 'Valor da arbitragem (R$)', '判责金额'],
+      ['client', 'Origem do pedido', '订单来源'], ['station', 'Unidade responsável', '责任网点'], ['respShare', 'Responsabilidade', '责任比例'],
+      ['eventTime', 'Abertura do ticket', '工单创建时间'], ['closeTime', 'Conclusão do ticket', '工单完结时间']
     ]
   },
 

@@ -249,6 +249,8 @@ function fakeJms(dayData, options) {
       if ((req.method || 'post') !== 'get') return respond(405, {});
       return respond(200, {code: 1, msg: '请求成功', data: {records: [], total: 0, size: 1, current: 1, searchCount: true, pages: 0}, details: null, succ: true, fail: false});
     }
+    // ----- V4.37: Extravio (Relatório de Taxa de Extravio, formato das respostas do PDF do pedido) -----
+    if (/\/servicequality\/missingStatisticsReport\/(page|detailPage)$/.test(path)) return lossRoute(route, body, dayData, options, respond);
     const isDetail = /detail|_verification$|detailed$/.test(route) && !/total/.test(route);
     const size = options.maxPageSize ? Math.min(options.maxPageSize, body.size) : body.size;
     if (isDetail && options.rejectAbove && body.size > options.rejectAbove) return respond(200, {code: 500, msg: 'size参数超出限制', fail: true});
@@ -596,8 +598,73 @@ function makeDay(date, seed) {
   const pct = v => v.toFixed(2) + '%';
   const day = {ws: ws, wsRate: pct(0.2 + rnd() * 1.1), se: se, seRate: pct(0.3 + rnd() * 0.6), mr: mr, mrRate: pct(0.5 + rnd() * 0.8),
     md: md, mdRate: pct(0.4 + rnd() * 0.9), sc: sc, scRate: pct(88 + rnd() * 9), dc: dc, dcRate: pct(89 + rnd() * 8)};
-  return Object.assign(day, makeDamage(date, (seed || 7) * 31 + 5), makeArrival(date, (seed || 7) * 17 + 3), makeSend(date, (seed || 7) * 13 + 1),
+  return Object.assign(day, makeDamage(date, (seed || 7) * 31 + 5), makeLoss(date, (seed || 7) * 29 + 6), makeArrival(date, (seed || 7) * 17 + 3), makeSend(date, (seed || 7) * 13 + 1),
     makeLots(date, (seed || 7) * 19 + 2), makeNoMove(date, (seed || 7) * 23 + 4));
+}
+
+/**
+ * V4.37 — Extravio: tickets fictícios no formato da lista do número vermelho (missingStatisticsReport/detailPage). ~1 em 8 com a
+ * responsabilidade dividida (responsibilityCount "0.50": meio pedido no total do resumo). Origens e remessas FICTÍCIAS.
+ */
+function makeLoss(date, seed) {
+  let s = seed || 9;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let w = 0; w < 4; w++) rnd(); // semente pequena: os primeiros números saem quase zero
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const two = x => String(x).padStart(2, '0'), tag = date.replace(/-/g, '');
+  const kinds = [
+    ['2', 'Reivindicações rápidas/投诉理赔', ['Assinado não recebido/签收未收到', 'Pacote vazio/空包裹']],
+    ['002', 'FORA DO PRAZO SLA CADEIA  超SLA时效延误', ['FORA DO PRAZO SLA CADEIA  超SLA时效延误']],
+    ['004', 'EXTRAVIO 遗失', ['Extraviado na operação/操作遗失']]
+  ];
+  const ls = [], n = 30 + Math.floor(rnd() * 40);
+  for (let i = 0; i < n; i++) {
+    const k = rnd() < 0.42 ? kinds[0] : rnd() < 0.75 ? kinds[1] : kinds[2], open = addDay(date, -Math.floor(rnd() * 6));
+    ls.push({id: 'L' + tag + i, waybillNo: '8880' + tag.slice(2) + String(i).padStart(5, '0'), orderNo: 'ZC' + tag + String(20000 + i), orderType: 1,
+      orderTypeStr: 'Ordem de trabalho de arbitragem', firstTypeCode: k[0], firstTypeName: k[1], secondTypeCode: k[0] + 'a', secondTypeName: pick(k[2]),
+      createNetworkCode: '888888', createNetworkName: 'HQ', createAgencyCode: '888888', createAgencyName: 'HQ',
+      responsibilityNetworkCode: '30001', responsibilityNetworkName: 'SP GRU', responsibilityAgencyCode: '370000', responsibilityAgencyName: 'SPE',
+      orderCreateTime: open + ' ' + two(Math.floor(rnd() * 24)) + ':' + two(Math.floor(rnd() * 60)) + ':10',
+      orderFinishTime: date + ' ' + two(8 + Math.floor(rnd() * 12)) + ':' + two(Math.floor(rnd() * 60)) + ':01',
+      missingAmount: (Math.round(rnd() * 30000) / 100).toFixed(2), responsibilityNetworkCount: 1, responsibilityCount: i % 8 === 3 ? '0.50' : '1.00',
+      orderSourceCode: 'D' + (100 + i % 5), orderSourceName: pick(['ORIGEM ALFA', 'ORIGEM BETA', 'LOJA FICTICIA', 'APIJMS', 'MARKETPLACE TESTE']),
+      expressTypeCode: 'EZ', expressTypeName: 'EZ'});
+  }
+  // Volume fictício pequeno: ~330 a ~1.750 ppm (a meta é abaixo de 800), dias dentro e fora da meta com poucos tickets.
+  return {ls: ls, lsBase: 40000 + Math.floor(rnd() * 50000)};
+}
+/**
+ * Relatório de Taxa de Extravio simulado. options.lossOrgType = número do "transit center" (padrão 3): com ele e o networkCode da
+ * base, a linha da base; orgType 1 = a linha da Regional (networkCode vazio, como a captura); outro número = sem linhas.
+ */
+function lossRoute(route, body, dayData, options, respond) {
+  const ok = (records, total, current, sz) => respond(200, {code: 1, msg: '请求成功', data: {records: records, total: total, size: sz, current: current,
+    searchCount: true, pages: Math.ceil(total / sz) || 0}, traceId: null, succ: true, fail: false});
+  const orgOk = Number(body.orgType) === Number(options.lossOrgType || 3), date = route === 'page' ? body.startDate : body.beginDate;
+  const d = dayData[date], list = d && d.ls ? d.ls : [];
+  const sum = l => l.reduce((a, r) => a + Number(r.responsibilityCount), 0), money = l => l.reduce((a, r) => a + Number(r.missingAmount), 0);
+  if (route === 'page') {
+    if (!d || !d.ls) return ok([], 0, 1, body.size);
+    const sla = list.filter(r => /SLA/.test(r.firstTypeName)), real = list.filter(r => !/SLA/.test(r.firstTypeName));
+    const row = (code, name, mult) => {
+      const tot = sum(list) * mult, base = d.lsBase * mult, ppm = v => (base ? v / base * 1e6 : 0).toFixed(2);
+      return {id: '98364173909075' + date.slice(8), networkCode: code, networkName: name, networkType: code ? 336 : 334, agencyCode: '370000', agencyName: 'SPE',
+        statisticsDate: date, statisticsDateStr: date, missingTotal: tot.toFixed(2), operationTotal: base, missingAmount: (money(list) * mult).toFixed(2),
+        missingPercentage: ppm(tot), monthMissingTotal: null, monthMissingPercentage: null, monthMissingAmount: null,
+        networkMissTotal: '0.00', networkMissingPercentage: '0.00', centerMissTotal: tot.toFixed(2), centerMissingPercentage: ppm(tot),
+        exceedSlaMissTotal: (sum(sla) * mult).toFixed(2), exceedSlaMissingPercentage: ppm(sum(sla) * mult),
+        realMissTotal: (sum(real) * mult).toFixed(2), realMissingPercentage: ppm(sum(real) * mult), networkPickUpMissCount: '0.00',
+        centerArrivalMissCount: null, centerToCenterMissCount: null, centerToNetworkMissCount: null, networkToCenterMissCount: null,
+        networkArrivalMissCount: null, networkDeliveryMissCount: '0.00', networkSignMissCount: '0.00', mainSubCode: null, operaNumberCenter: base};
+    };
+    if (Number(body.orgType) === 1) return ok([row('', '', 3)], 1, 1, body.size);
+    if (!orgOk || String(body.networkCode) !== '30001') return ok([], 0, 1, body.size);
+    return ok([row('30001', 'SP GRU', 1)], 1, 1, body.size);
+  }
+  // Lista do número vermelho (até 100 por página, como a tela).
+  if (!orgOk || String(body.networkCode) !== '30001' || String(body.agentCode) !== '370000') return ok([], 0, 1, Math.min(100, body.size));
+  const sz = Math.min(100, body.size);
+  return ok(list.slice((body.current - 1) * sz, body.current * sz), list.length, body.current, sz);
 }
 
 /** Tipos de bipe da tela "Monitoramento de movimentação em tempo real (novo)" (código → nome na lista). */

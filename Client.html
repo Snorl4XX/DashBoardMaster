@@ -422,6 +422,10 @@
     sc_sc: '<path d="M2 8h12v8H2zM14 11h4l3 3v2h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
     sc_dc: '<path d="M2 9h11v7H2zM13 11h4l3 3v2h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="16" cy="18" r="2"/><path d="M17 3l4 3v2"/>',
     damage: '<path d="M3 8l9-5 9 5v8l-9 5-9-5V8z"/><path d="M12 3l-1.5 4.5 3 2.5-2 4 1 7"/>',
+    // V4.37: Extravio (caixa e lupa), extravio real / fora do prazo e ticket.
+    loss: '<path d="M3 8l9-5 9 5v5"/><path d="M3 8v8l9 5 1-.6M12 13v8M3 8l9 5 9-5"/><circle cx="18" cy="17" r="3"/><path d="M20.2 19.2L22 21"/>',
+    lossKind: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M4 4l16 16"/>',
+    ticket: '<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4V7z"/><path d="M14 7v10"/>',
     station: '<path d="M4 21V10l8-5 8 5v11M9 21v-5h6v5"/><path d="M12 5V2"/>',
     product: '<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
     content: '<path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8M7.5 5.5l9 5"/>',
@@ -525,6 +529,8 @@
   function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>'"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'}[c]; }); }
   function isNum(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
   function fmtInt(n) { return isNum(n) ? new Intl.NumberFormat(locale(), {maximumFractionDigits: 0}).format(Number(n)) : '—'; }
+  /** V4.37: quantidade que pode ter meio pedido (Extravio: "5463.50" → 5.463,5); inteira continua sem casas. */
+  function fmtQty(n) { return isNum(n) ? new Intl.NumberFormat(locale(), {maximumFractionDigits: 2}).format(Number(n)) : '—'; }
   function fmtNum(n, d) { return isNum(n) ? new Intl.NumberFormat(locale(), {minimumFractionDigits: d, maximumFractionDigits: d}).format(Number(n)) : '—'; }
   function fmtPct(n, d) { return isNum(n) ? fmtNum(n, d === undefined ? 2 : d) + '%' : '—'; }
   function fmtSigned(n, d, suffix) { if (!isNum(n)) return '—'; var v = Number(n); return (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNum(Math.abs(v), d) + (suffix || ''); }
@@ -1796,7 +1802,7 @@
     // V3.35 (Avaria): a linha do JMS do dia (da opção escolhida) — os mesmos 3 números da tabela do JMS, para conferir.
     if (c.orderKinds && day) {
       var jr = activeRates().filter(function (r) { return r.date === state.to; })[0];
-      if (jr && isNum(jr.rate)) rows.push({icon: 'table', cls: 'hx-small', html: esc(t('jmsRowLine', {q: fmtInt(jr.totalCount), e: fmtInt(jr.errorCount), r: fmtNum(Number(jr.rate), 2)}))});
+      if (jr && isNum(jr.rate)) rows.push({icon: 'table', cls: 'hx-small', html: esc(t('jmsRowLine', {q: fmtInt(jr.totalCount), e: fmtQty(jr.errorCount), r: fmtNum(Number(jr.rate), 2)}))});
     }
     var heroLabel = sv ? t(sv.late ? (day ? 'shiftLateOf' : 'shiftLateOfPeriod') : (day ? 'shiftRateOf' : 'shiftRateOfPeriod'), {s: sName, date: fmtDate(state.to, true)}) +
         (day ? '' : ' · ' + fmtRange(state.from, state.to))
@@ -1819,10 +1825,10 @@
       gap.days.forEach(function (x) { ga += x.saved; gb += x.expected; gq = gq || x.queued; gs = gs || x.status !== 'CHECK_COUNTS'; });
       errSubHtml += '<div class="kpi-gap">' + icon('warn') + '<span>' + esc(t(gq ? 'gapQueued' : gs ? 'gapSoon' : 'gapJms', {a: fmtInt(ga), b: fmtInt(gb)})) + '</span></div>';
     }
-    var errors = kpiCard('errors', errLabel, fmtInt(k.currentErrors), errSubHtml);
+    var errors = kpiCard('errors', errLabel, fmtQty(k.currentErrors), errSubHtml);
     var prevSub = esc((day ? fmtDate(k.prevTo, true) : fmtRange(k.prevFrom, k.prevTo)) + (k.filtered ? ' · ' + t('filteredOfficialPrev') : '') +
       (!day && k.prevDaysWithRate < k.days ? ' · ' + t('daysWithRate', {a: k.prevDaysWithRate, b: k.days}) : ''));
-    var prev = kpiCard('history', day ? tx(c, 'prevErrorsDay') : tx(c, 'prevErrorsPeriod'), fmtInt(k.previousErrors), prevSub);
+    var prev = kpiCard('history', day ? tx(c, 'prevErrorsDay') : tx(c, 'prevErrorsPeriod'), fmtQty(k.previousErrors), prevSub);
     var varVal = isNum(k.variation) ? deltaHtml(k.variation, 2) : '—';
     var varSub = isNum(k.variationPp) ? esc(fmtSigned(k.variationPp, c.goal.digits || 2, ' ' + (c.goal.unit === 'ppm' ? 'ppm' : t('pp'))) + ' ' + (day ? t('vsPrevDay') : t('vsPrevPeriod'))) : esc(day ? t('vsPrevDay') : t('vsPrevPeriod'));
     var variation = kpiCard('trend', t('variation'), varVal, varSub, status === 'none' ? '' : status);
@@ -2927,7 +2933,7 @@
         if (window.console) console.error('Gráfico ' + def.key, e);
         return {key: def.key, title: def.title, type: def.type || 'bar', labels: [], datasets: [], total: 0, error: String(e && e.message || e)};
       }
-    }));
+    })).filter(function (sp) { return !sp.hideSingle || (sp.labels || []).filter(function (l) { return l !== 'N/A' && l !== ''; }).length > 1; });
   }
   function chartSpecOne(def, rows, sm, fo) {
     {
@@ -2939,6 +2945,8 @@
       if (def.summaryShift) shiftPieFromSummary(def, spec);
       if (def.routeMetric) routeChartFromSummary(def, spec);
       if (def.summaryBars) metricBarsFromSummary(def, spec);
+      // V4.37: hideSingle = o gráfico só aparece com mais de um valor (Extravio: Unidade responsável, quase sempre só a base).
+      if (def.hideSingle) spec.hideSingle = true;
       // "Top N por turno" no padrão das docas: top N de cada turno, faixas T1/T2/T3.
       if (spec.grouped) spec.panel = Core.rankPanel(rows, {key: def.key, kind: 'byShift', dim: spec.dim, top: def.top || 4});
       return spec;
@@ -3033,7 +3041,7 @@
     if (spec.sub) sub = L(spec.sub) + ' · ' + sub;
     if (spec.fromSummary) sub = t('pieFromSummary') + (spec.total ? ' · ' + t('tableCount', {n: fmtInt(spec.total)}) : '');
     if (spec.fromRoutes) sub = (spec.sub ? L(spec.sub) + ' · ' : '') + t('routesOfficial') + (spec.total ? ' · ' + t('tableCount', {n: fmtInt(spec.total)}) : '');
-    if (spec.fromMetrics) sub = (spec.sub ? L(spec.sub) + ' · ' : '') + t('metricsOfficial') + (spec.total ? ' · ' + tx(c, 'tableCount', {n: fmtInt(spec.total)}) : '');
+    if (spec.fromMetrics) sub = (spec.sub ? L(spec.sub) + ' · ' : '') + t('metricsOfficial') + (spec.total ? ' · ' + tx(c, 'tableCount', {n: fmtQty(spec.total)}) : '');
     if (spec.trips) sub += ' · ' + tripCoverageText();
     var lp = partial ? listProgressPct(spec.where && spec.where.column) : null;
     if (lp !== null && lp > 0 && lp < 100) sub += ' · ' + t('partialSample', {p: lp});
@@ -3126,7 +3134,7 @@
       h += '<th>' + esc(t('date')) + '</th><th class="num">' + esc(t('rate')) + '</th><th class="num">' + esc(tx(c, 'errors')) + '</th><th>' + esc(t('status')) + '</th>';
       spec.points.slice().reverse().forEach(function (p) {
         if (p.rate === null) return;
-        b += '<tr><td>' + esc(fmtDate(p.date, true)) + '</td><td class="num">' + fmtRate(p.rate, c.goal) + '</td><td class="num">' + fmtInt(p.errors) + '</td><td>' +
+        b += '<tr><td>' + esc(fmtDate(p.date, true)) + '</td><td class="num">' + fmtRate(p.rate, c.goal) + '</td><td class="num">' + fmtQty(p.errors) + '</td><td>' +
           (p.met === null || p.met === undefined ? esc(t('noGoal')) : p.met ? '<span style="color:var(--good);font-weight:700">✓ ' + esc(t('inGoal')) + '</span>' : '<span style="color:var(--bad);font-weight:700">✗ ' + esc(t('outGoal')) + '</span>') + '</td></tr>';
       });
     } else if (spec.valueAgg) {
@@ -3204,7 +3212,7 @@
               var p = pts[ctx.dataIndex]; if (p.rate === null) return ' —';
               return ' ' + t('rate') + ': ' + fmtRate(p.rate, c.goal) + (p.met === null ? '' : '  ' + (p.met ? '✓ ' + t('inGoal') : '✗ ' + t('outGoal')));
             },
-            afterBody: function (items) { var p = pts[items[0].dataIndex]; return isNum(p.errors) ? ' ' + tx(c, 'errors') + ': ' + fmtInt(p.errors) : ''; }
+            afterBody: function (items) { var p = pts[items[0].dataIndex]; return isNum(p.errors) ? ' ' + tx(c, 'errors') + ': ' + fmtQty(p.errors) : ''; }
           }},
           // Colunas (pedido): etiqueta com a taxa em cima e a quantidade embaixo, em toda coluna onde couber (último, maior e menor
           // sempre); sem a quantidade do dia, só a taxa.
@@ -3223,7 +3231,7 @@
                 offset: function (ctx) { return isNum(pts[ctx.dataIndex].errors) ? 14 : 2; },
                 formatter: function (v) { return c.goal.unit === 'ppm' ? fmtNum(v, 2) : fmtRate(v, c.goal); }},
               qty: {color: MUTED, font: {size: 10, weight: '600'}, offset: 2,
-                formatter: function (v, ctx) { var e = pts[ctx.dataIndex].errors; return isNum(e) ? fmtInt(e) : ''; }}
+                formatter: function (v, ctx) { var e = pts[ctx.dataIndex].errors; return isNum(e) ? fmtQty(e) : ''; }}
             }
           } : {
             // Último, maior e menor sempre aparecem; os demais só onde couberem (celular / muitos pontos).
@@ -3277,7 +3285,7 @@
         titles: names, accent: 'count', fmt: fmtDur, yTitle: t('usMinutes'), tip: function (i) { return t('usTipIds', {n: fmtInt(ns[i])}); }});
     }
     return columnsConfig({
-      sig: 'cols', labels: names.map(lab), values: values,
+      sig: 'cols', labels: names.map(lab), values: values, qty: spec.fromMetrics ? fmtQty : null,
       pcts: values.map(function (v) { return total ? v / total * 100 : 0; }), titles: names, accent: 'count'
     });
   }
@@ -3342,9 +3350,11 @@
     // V4.9: títulos próprios do maior/menor (Config.gs → charts[].stats; ex.: "Dia com mais erros" na Triagem Errada).
     var cs = (((c && c.charts) || []).filter(function (d) { return d.key === spec.key; })[0] || {}).stats || {};
     var pct = function (n) { return total ? n / total * 100 : 0; };
-    var both = function (n) { return '<em>' + esc(fmtInt(n)) + '</em> <span class="rp-sep">|</span> ' + esc(fmtPct(pct(n), 2)); };
+    // V4.37: números oficiais do resumo podem ter meio pedido (Extravio: 92,5).
+    var fq = spec.fromMetrics ? fmtQty : fmtInt;
+    var both = function (n) { return '<em>' + esc(fq(n)) + '</em> <span class="rp-sep">|</span> ' + esc(fmtPct(pct(n), 2)); };
     var name = function (i) { return '<span class="accent">' + esc(vlabel(spec.dim || spec.key, spec.labels[i])) + '</span>'; };
-    var out = [rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(total)), esc(fmtPct(100, 2)))];
+    var out = [rpStat('total', biLabel(RP_TEXT.total), esc(fq(total)), esc(fmtPct(100, 2)))];
     out.push(rpStat('max', biLabel(cs.max || {pt: 'Maior ' + lcFirst(dl.pt), zh: '最多' + (dl.zh || '')}), name(maxI), both(data[maxI]), 'named'));
     if (spec.others > 0) {
       var shown = data.reduce(function (a, v) { return a + v; }, 0);
@@ -3528,12 +3538,12 @@
             title: function (tt) { return o.titles[tt[0].dataIndex]; },
             label: function (ctx) {
               if (o.fmt) return ' ' + o.fmt(ctx.raw) + (o.tip ? ' · ' + o.tip(ctx.dataIndex) : '');
-              return ' ' + fmtInt(ctx.raw) + ' ' + t('shipments') + ' · ' + fmtPct(o.pcts[ctx.dataIndex], 2);
+              return ' ' + (o.qty || fmtInt)(ctx.raw) + ' ' + t('shipments') + ' · ' + fmtPct(o.pcts[ctx.dataIndex], 2);
             }
           }},
           datalabels: {anchor: 'end', align: 'end', clip: false, padding: 0,
             labels: {
-              count: {color: countColor, font: {weight: '800', size: 13}, formatter: function (v) { return o.fmt ? o.fmt(v) : fmtInt(v); },
+              count: {color: countColor, font: {weight: '800', size: 13}, formatter: function (v) { return o.fmt ? o.fmt(v) : (o.qty || fmtInt)(v); },
                 offset: function (ctx) { return !o.pcts ? 3 : slot(ctx.chart) >= 50 ? 17 : 3; },
                 display: function (ctx) { return (o.fmt ? dv(ctx) !== 0 : dv(ctx) > 0) && slot(ctx.chart) >= 24; }},
               pct: {offset: 3, color: pctColor, font: {weight: '600', size: 10.5},
@@ -4453,13 +4463,13 @@
         plugins: {legend: {display: false},
           tooltip: {callbacks: {label: function (ctx) {
             if (ctx.datasetIndex === 1) return ' ' + t('goal') + ': ' + goalText(c.goal);
-            var p = points[ctx.dataIndex]; return p.rate === null ? ' —' : ' ' + t('rate') + ': ' + fmtRate(p.rate, c.goal) + ' · ' + p.days + ' ' + t('days') + (isNum(p.errors) ? ' · ' + tx(c, 'errors') + ': ' + fmtInt(p.errors) : '');
+            var p = points[ctx.dataIndex]; return p.rate === null ? ' —' : ' ' + t('rate') + ': ' + fmtRate(p.rate, c.goal) + ' · ' + p.days + ' ' + t('days') + (isNum(p.errors) ? ' · ' + tx(c, 'errors') + ': ' + fmtQty(p.errors) : '');
           }}},
           datalabels: {align: 'top', clip: false, padding: 0, labels: {
             rate: {offset: 17, color: function (ctx) { var p = points[ctx.dataIndex]; return p.met === false ? BAD : INK; }, font: {size: 11, weight: '800'},
               formatter: function (v) { return fmtRate(v, c.goal); }, display: function (ctx) { return ctx.datasetIndex === 0 && showResLabel(ctx, points, vals); }},
             qty: {offset: 4, color: MUTED, font: {size: 10.5, weight: '700'},
-              formatter: function (v, ctx) { var p = points[ctx.dataIndex]; return isNum(p.errors) ? fmtInt(p.errors) : ''; },
+              formatter: function (v, ctx) { var p = points[ctx.dataIndex]; return isNum(p.errors) ? fmtQty(p.errors) : ''; },
               display: function (ctx) { return ctx.datasetIndex === 0 && showResLabel(ctx, points, vals) && isNum(points[ctx.dataIndex].errors); }}
           }}},
         scales: {x: {grid: {display: false}, border: {display: false}, ticks: {autoSkip: true, maxTicksLimit: 16, maxRotation: 0}},
@@ -4528,7 +4538,7 @@
       rows = points.slice().reverse().filter(function (p) { return p.rate !== null; }).map(function (p) {
         return '<tr><td>' + esc(fmtPeriodKey(p.key, r.periodicity)) + '</td><td class="num"><b>' + fmtRate(p.rate, c.goal) + '</b></td><td class="num">' + esc(goalText(c.goal)) + '</td><td>' +
           (p.met === null ? esc(t('noGoal')) : p.met ? '<span style="color:var(--good);font-weight:700">✓ ' + esc(t('inGoal')) + '</span>' : '<span style="color:var(--bad);font-weight:700">✗ ' + esc(t('outGoal')) + '</span>') +
-          '</td><td class="num">' + fmtInt(p.errors) + '</td><td class="num">' + p.days + '</td></tr>';
+          '</td><td class="num">' + fmtQty(p.errors) + '</td><td class="num">' + p.days + '</td></tr>';
       });
     } else {
       h = '<th>' + esc(t('period')) + '</th><th class="num">' + esc(t('shiftRate', {s: r.shift})) + '</th><th class="num">' + esc(tx(c, 'shiftErrors', {s: r.shift})) + '</th><th class="num">' +

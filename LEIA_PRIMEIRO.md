@@ -4,6 +4,44 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.37.0 — Painel novo: Extravio
+
+Pedido: "Quero fazer um novo dashboard, agora de Extravio" (PDF "Dados para puxar informação sobre EXTRAVIO") e "a meta de Extravio é
+de abaixo 800 ppm".
+
+- **Onde:** no painel principal, depois da Avaria (menu "Extravio"). Lê o JMS em Qualidade de serviço > Gerenciamento de relatórios >
+  **Relatório de Taxa de Extravio**, com os filtros fixos do PDF: Tipo de organização = **transit center**, Pedidos principais/filhos =
+  **Todos**, Nome da base = **SP GRU | 30001**. Cabeçalhos de rota iguais à captura (Routename `lossRate`).
+- **Cartão vermelho:** a **Taxa de Extravio** do JMS, em **ppm** (a mesma coluna da tela), com a **meta abaixo de 800 ppm** (800 já fica
+  fora).
+- **Cartões:**
+  - pedidos extraviados no dia (o número vermelho da tela). Pode ter meio pedido quando a responsabilidade é dividida: aparece "168,5",
+    como o "5463.50" do JMS;
+  - dia anterior e variação;
+  - valor total extraviado e a remessa mais cara;
+  - a origem do pedido e o tipo secundário com mais extravios.
+- **Gráficos:**
+  - evolução diária (Linha, Colunas ou Tabela);
+  - **extravio real × fora do prazo (SLA)**, pelos números oficiais do resumo (os dois somam o total);
+  - tipo primário e tipo secundário;
+  - origens do pedido com mais extravios;
+  - datas de abertura do ticket;
+  - unidade responsável, só quando houver mais de uma.
+- **Filtros:** extravio real / fora do prazo, tipo primário, tipo secundário, origem do pedido e unidade responsável.
+- **Tabela:** a lista do número vermelho (até 100 por página no JMS), com data estatística, número do ticket, remessa, tipo de produto,
+  tipos primário e secundário, extravio real / fora do prazo, valor da arbitragem, origem do pedido, unidade responsável,
+  responsabilidade (1,00 ou 0,50), abertura e conclusão do ticket.
+- **Tipo de organização "transit center":** o PDF tem a captura da **Regional** (orgType 1, networkCode 370000); o número do transit
+  center não aparece nela.
+  - Na primeira consulta, o painel testa os números possíveis (3, 2, 4, 5, 6) e fica com o que devolve a linha da base SP GRU.
+  - O número achado fica guardado em `JMS_EXTRAVIO_ORGTYPE_AUTO`.
+  - A linha da Regional nunca entra no painel.
+  - Se nenhum número devolver a base, o painel não grava nada e mostra o passo a passo: no JMS, abrir o relatório com transit center
+    e SP GRU, clicar em Consulta, ver o `orgType` do Payload do `page` no DevTools e cadastrar esse número em `JMS_EXTRAVIO_ORGTYPE`
+    (Configurações > Propriedades).
+- **Proteção:** a lista do dia não é gravada se vier muito maior que o número do resumo (payload sem o filtro da base).
+- Testado com o JMS simulado (dados fictícios). Ainda não foi testado com o JMS real.
+
 ## V4.36.7 — Evolução diária em colunas (Linha · Colunas · Tabela)
 
 Pedido: "na evolução diária quero que adicione a opção de gráficos de coluna, pode deixar o gráfico de linha e a tabela" e "na

@@ -137,7 +137,8 @@ check(ctx.getDashboardData('wrong_send', {}).meta.to === '2026-09-19', 'período
 const results = ctx.getResultsData({from: '2026-09-17', to: '2026-09-19'});
 const QTY_R = {lot_flow: 'packageSum'};
 // V4.17: + Deslacre troncal. V4.26: sem Recebimento e Expedição (fluxo operacional), que saíram do código = 10. V4.35: sem o Deslacre = 8.
-check(results.series.length === 8 && results.series.every(s => s.rates.length === 3 && s.agg.length === 3 &&
+// V4.37: + Extravio = 9.
+check(results.series.length === 9 && results.series.every(s => s.rates.length === 3 && s.agg.length === 3 &&
     (QTY_R[s.key] ? s.rates.every(r => typeof r.value === 'number' && r.value === ctx.getRateDay_(s.key, r.date).metrics[QTY_R[s.key]]) &&
       s.agg.every(a => a.T1 + a.T2 + a.T3 + a.NA === a.total && a.total === s.rates.filter(r => r.date === a.date)[0].value) : s.rates.every(r => r.value === undefined))) && !hasDate(results),
   'resultados de todos os indicadores; Lotes com a quantidade do dia e os turnos dela',
@@ -311,7 +312,8 @@ check(ALL.every(k => cA.getDayStatus_(k, D19).details === 'COMPLETE'), 'todos os
 // (arquivos na lixeira não contam: o SC→DC regrava o dia com os IDs de viagem de saída e descarta o anterior)
 // V4.17: + Deslacre troncal = 11 arquivos. V4.26: sem Recebimento (fluxo operacional) = 10. V4.35: sem o Deslacre = 8.
 const filesA = Object.keys(cA.__state.files).filter(id => !cA.__state.files[id].trashed && !/^no_move__/.test(cA.__state.files[id].name || '') && !/__viagens/.test(cA.__state.files[id].name || ''));
-check(filesA.length === 8, 'um arquivo por dia e indicador, nenhum arquivo por página', filesA.map(id => cA.__state.files[id].name));
+// V4.37: + Extravio = 9.
+check(filesA.length === 9, 'um arquivo por dia e indicador, nenhum arquivo por página', filesA.map(id => cA.__state.files[id].name));
 // V4.1: o SC→DC grava também o mapa remessa → ID de viagem de saída (Rastreamento do pacote), um por dia.
 check(Object.keys(cA.__state.files).filter(id => /^sc_dc__.*__viagens/.test(cA.__state.files[id].name || '')).length === 1, 'SC→DC: mapa de IDs de viagem de saída do dia');
 check(cA.loadDetailFile_(cA.dayFilesMap_('wrong_send', D19, D19)[D19].fileId).kind === 'jt-day', 'arquivo diário no formato colunar');
@@ -378,16 +380,16 @@ cG.processSyncQueue({budgetMs: 600000});
 const pausesG = cG.publicPauses_();
 // V3.29: 10 rotas — a foto de hoje da Sem Movimentação também entra na fila sozinha. V4.4: + Deslacre (UNSEAL) = 11.
 // V4.17: + Deslacre da linha troncal (UNSEAL_TRUNK) = 12. V4.26: sem Recebimento e Expedição (fluxo operacional) = 10.
-// V4.35: sem o Deslacre (UNSEAL e UNSEAL_TRUNK) = 8.
-check(pausesG.length === 8 && pausesG.every(p => p.kind === 'AUTH') && /token do JMS expirado/.test(pausesG[0].reason) && pausesG.some(p => p.route === 'NOMOVE') &&
-  !pausesG.some(p => /^UNSEAL/.test(p.route)), 'token expirado pausa as 8 rotas com aviso claro', pausesG);
-check(cG.__state.fetches.length === 8, 'uma única requisição por rota até trocar o token', cG.__state.fetches.length);
+// V4.35: sem o Deslacre (UNSEAL e UNSEAL_TRUNK) = 8. V4.37: + Extravio (LOSS) = 9.
+check(pausesG.length === 9 && pausesG.every(p => p.kind === 'AUTH') && /token do JMS expirado/.test(pausesG[0].reason) && pausesG.some(p => p.route === 'NOMOVE') &&
+  pausesG.some(p => p.route === 'LOSS') && !pausesG.some(p => /^UNSEAL/.test(p.route)), 'token expirado pausa as 9 rotas com aviso claro', pausesG);
+check(cG.__state.fetches.length === 9, 'uma única requisição por rota até trocar o token', cG.__state.fetches.length);
 // (+ o resumo de hoje de cada painel, da atualização rápida de hoje — V3.24)
-check(cG.pendingJobs_().filter(j => j.date !== ctx.isoToday_()).length === 16 && cG.pendingJobs_().filter(j => j.date === ctx.isoToday_()).every(j => j.type === 'SUMMARY') &&
+check(cG.pendingJobs_().filter(j => j.date !== ctx.isoToday_()).length === 18 && /* V4.37: + Extravio (resumo e lista) */ cG.pendingJobs_().filter(j => j.date === ctx.isoToday_()).every(j => j.type === 'SUMMARY') &&
   cG.pendingJobs_().every(j => j.attempts === 0), 'jobs continuam pendentes, sem gastar tentativas');
 cG.processSyncQueue({budgetMs: 600000});
-check(cG.__state.fetches.length === 8, 'fila pausada não insiste no JMS');
-check(cG.getDashboardData('wrong_send', {from: D19, to: D19}).meta.pauses.length === 8 && cG.getAppBootstrap().pauses.length === 8, 'pausa chega ao painel');
+check(cG.__state.fetches.length === 9, 'fila pausada não insiste no JMS');
+check(cG.getDashboardData('wrong_send', {from: D19, to: D19}).meta.pauses.length === 9 && cG.getAppBootstrap().pauses.length === 9, 'pausa chega ao painel');
 delete optsG.appError;
 cG.__state.props.JMS_AUTHTOKEN = 'TOKEN_NOVO';
 runAll(cG);
@@ -397,7 +399,7 @@ check(cG.publicPauses_().length === 0 && ALL.every(k => cG.getDayStatus_(k, D19)
 const cH = freshCtx({'2026-09-19': makeDay(D19, 3)}, {html: true});
 cH.queueHistory(D19, D19, true);
 cH.processSyncQueue({budgetMs: 600000});
-check(cH.publicPauses_().length === 8 && /Sessão\/token do JMS/.test(cH.publicPauses_()[0].reason), 'HTML no lugar de JSON = sessão expirada', cH.publicPauses_()[0]);
+check(cH.publicPauses_().length === 9 && /Sessão\/token do JMS/.test(cH.publicPauses_()[0].reason), 'HTML no lugar de JSON = sessão expirada', cH.publicPauses_()[0]);
 
 // (i) Cota diária do Google esgotada: pausa geral por 1 h, sem marcar erro nos jobs.
 const cI = freshCtx({'2026-09-19': makeDay(D19, 3)}, {onFetch: () => { throw new Error('Service invoked too many times for one day: urlfetch.'); }});
@@ -673,7 +675,8 @@ cQ.STORAGE_CACHE_ = null; cQ.TAB_CACHE_ = {}; cQ.TAB_INDEX_ = {};
 const qQ = cQ.queueReport_(1100);
 // V3.29: 11 resumos com erro — a foto de hoje da Sem Movimentação também entra na fila sozinha. V4.4: + Deslacre = 12.
 // V4.17: + Deslacre da linha troncal = 13. V4.26: sem Recebimento e Expedição (fluxo operacional) = 11. V4.35: sem o Deslacre = 9.
-check(qQ.erros === 9 && qQ.esperandoTaxa === 8 && qQ.prontos === 0 && qQ.causasDeErro[0].n === 9 &&
+// V4.37: + Extravio = 10 (e mais uma lista esperando a taxa).
+check(qQ.erros === 10 && qQ.esperandoTaxa === 9 && qQ.prontos === 0 && qQ.causasDeErro[0].n === 10 &&
   /código 500: Erro interno do relatório/.test(qQ.texto) && /esperando a taxa do dia/.test(qQ.texto), 'fila explicada: pendentes esperando a taxa e erros por causa', qQ.texto);
 
 // ---------- 14. V3.8: docas na Falta de Bipagem na Expedição (planilha do usuário) ----------
@@ -2998,8 +3001,9 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const cB = createContext({props: {REATIVAR_PAINEIS: 'lot_flow'}, jms: fakeJms({}), quiet: true});
   const cP = createContext({props: {PAINEIS: 'lot_flow,wrong_send'}, jms: fakeJms({}), quiet: true});
   const cF = createContext({props: {PAINEIS_FORA: 'damage'}, jms: fakeJms({}), quiet: true});
-  check(keysOf(cB).indexOf('lot_flow') >= 0 && keysOf(cP).join() === 'wrong_send,lot_flow' && keysOf(cF).indexOf('lot_flow') < 0 && keysOf(cR).length === 8,
-    'PAINEIS escolhe os painéis; painel principal com 8 painéis (V4.26: sem Lotes e sem os fluxos; V4.35: sem o Deslacre)', [keysOf(cP), keysOf(cR)]);
+  check(keysOf(cB).indexOf('lot_flow') >= 0 && keysOf(cP).join() === 'wrong_send,lot_flow' && keysOf(cF).indexOf('lot_flow') < 0 && keysOf(cR).length === 9 &&
+    keysOf(cR).indexOf('loss') >= 0,
+    'PAINEIS escolhe os painéis; painel principal com 9 painéis (V4.26: sem Lotes e sem os fluxos; V4.35: sem o Deslacre; V4.37: + Extravio)', [keysOf(cP), keysOf(cR)]);
   // V4.35 (pedido "retirar totalmente os dashboards de Deslacre, os dois, até do arquivo do dash"): fora do código. Quem ainda
   // tem "unseal" em REATIVAR_PAINEIS / PAINEIS_FORA: o nome é ignorado, nada quebra.
   const cU = createContext({props: {REATIVAR_PAINEIS: 'unseal,unseal_trunk', PAINEIS_FORA: 'unseal'}, jms: fakeJms({}), quiet: true});
@@ -3025,8 +3029,8 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const cA = freshCtx(daysR, null, PRINC);
   const r1 = cA.refreshAllNow('wrong_send', Y, Y);
   const panels = keysOf(cA);
-  check(r1.ok && r1.panels === panels.length && r1.panelsTotal === 8 && r1.failed === 0 && r1.detailsQueued >= 7,
-    'Atualizar: taxa e cartões dos 8 painéis numa chamada', {panels: r1.panels, total: r1.panelsTotal, q: r1.detailsQueued, err: r1.errors});
+  check(r1.ok && r1.panels === panels.length && r1.panelsTotal === 9 && r1.failed === 0 && r1.detailsQueued >= 8,
+    'Atualizar: taxa e cartões dos 9 painéis numa chamada (V4.37: + Extravio)', {panels: r1.panels, total: r1.panelsTotal, q: r1.detailsQueued, err: r1.errors});
   check(cA.refreshAllNow('wrong_send', Y, Y).cooldown === true, 'clique repetido em seguida não consulta de novo');
   const x1 = cA.refreshAllDetailsNow('wrong_send', Y, Y);
   const complete = (k, d) => !!cA.getDayStatus_(k, d) && cA.getDayStatus_(k, d).details === 'COMPLETE';
@@ -5442,6 +5446,77 @@ check(nUp === 2 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     tN.ok === false && /falta App ID e App Secret/.test(tN.erro) && /confira o App ID e o App Secret/.test(errS) &&
     tD.ok === false && /não tem planilha dentro/.test(tD.erro) && tX.ok === false && /não reconhecido/.test(tX.erro),
     'V4.36 Eficiência: sem as planilhas entra só o JMS (aviso no LOG); App Secret errado e link que não é de planilha: mensagens com a dica', {mN, tN, errS, tD, tX});
+}
+
+// ---------- V4.37: Extravio (Relatório de Taxa de Extravio) ----------
+{
+  const DL = '2026-09-19', DL0 = '2026-09-18', dl = {[DL0]: makeDay(DL0, 41), [DL]: makeDay(DL, 43)};
+  const ls = dl[DL].ls, sumW = l => l.reduce((a, r) => a + Number(r.responsibilityCount), 0);
+  // Cabeçalhos capturados (PDF): Routename lossRate e Routernamelist 服务质量>报表管理>遗失率报表 (codificado, como o navegador).
+  const hL = ctx.jmsHeaders_('https://gw.jtjms-br.com/servicequality/missingStatisticsReport/page');
+  const hLd = ctx.jmsHeaders_('https://gw.jtjms-br.com/servicequality/missingStatisticsReport/detailPage');
+  check(hL.Routename === 'lossRate' && hLd.Routename === 'lossRate' &&
+    hL.Routernamelist === '%E6%9C%8D%E5%8A%A1%E8%B4%A8%E9%87%8F%3E%E6%8A%A5%E8%A1%A8%E7%AE%A1%E7%90%86%3E%E9%81%97%E5%A4%B1%E7%8E%87%E6%8A%A5%E8%A1%A8',
+    'Extravio: Routename/Routernamelist iguais à captura do PDF', hL);
+  // (a) Descoberta do "transit center": o 1º candidato (3) devolve a linha da base; a resposta serve de 1ª página (sem consulta repetida).
+  const cL = freshCtx(dl, null, {DATA_START_DATE: DL0});
+  cL.queueHistory(DL0, DL, true);
+  runAll(cL);
+  const lossF = cL.__state.fetches.filter(f => /missingStatisticsReport/.test(f.url));
+  const sumF = lossF.filter(f => /\/page$/.test(f.url)), detF = lossF.filter(f => /detailPage$/.test(f.url));
+  const rL = cL.getRateDay_('loss', DL), stL = cL.getDayStatus_('loss', DL);
+  const expPpm = Math.round(sumW(ls) / dl[DL].lsBase * 1e6 * 100) / 100;
+  check(cL.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO === '3' && sumF.length === 2 && sumF.every(f => f.payload.orgType === 3 && f.payload.networkCode === '30001' &&
+      f.payload.dateType === 1 && f.payload.startDate === f.payload.endDate && f.payload.countryId === '1') &&
+    detF.length > 0 && detF.every(f => f.payload.agentCode === '370000' && f.payload.networkCode === '30001' && f.payload.orgType === 3 &&
+      f.payload.beginDate === f.payload.endDate && f.payload.size === 100),
+    'Extravio: transit center descoberto (orgType 3) e guardado; resumo e lista com os filtros fixos (SP GRU 30001, Todos)',
+    {auto: cL.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO, sum: sumF.map(f => f.payload), det: detF.slice(0, 1).map(f => f.payload)});
+  check(rL && Math.abs(rL.rate - expPpm) < 0.011 && rL.errorCount === sumW(ls) && rL.totalCount === dl[DL].lsBase && stL.details === 'COMPLETE' &&
+    rL.metrics && Math.abs(rL.metrics.realMissTotal + rL.metrics.exceedSlaMissTotal - rL.errorCount) < 0.001 && rL.metrics.missingAmount > 0,
+    'Extravio: taxa do JMS em ppm, extraviados com meio pedido (responsabilidade dividida), real + fora do prazo = total', {rL, expPpm, w: sumW(ls)});
+  check(ls.some(r => r.responsibilityCount === '0.50') && rL.errorCount < ls.length, 'Extravio: tickets com meio pedido (0,5) contam meio no total do JMS',
+    {w: sumW(ls), n: ls.length});
+  // Dia com número ímpar de meios pedidos: o total fica com ",5" (como "5463.50" na tela).
+  const odd = Object.keys(dl).map(d => sumW(dl[d].ls)).concat([1, 2, 3, 4, 5].map(k => sumW(makeDay(DL, 50 + k).ls))).some(v => v % 1 === 0.5);
+  check(odd, 'Extravio: o simulado tem dia com meio pedido no total', odd);
+  // (b) Lista: um ticket por linha, com ticket, tipos, valor, origem, unidade responsável e extravio real / fora do prazo.
+  const C = cL.JTCore_, dash = cL.getDashboardData('loss', {from: DL, to: DL}), rows = C.decodeDataset(dash.dataset);
+  const byWb = {}; ls.forEach(r => { byWb[r.waybillNo] = r; });
+  const okRow = r => { const o = byWb[r.shipment]; return o && r.ticket === o.orderNo && r.reason === o.firstTypeName && r.errorType === o.secondTypeName &&
+    Number(r.amount) === Number(o.missingAmount) && r.client === o.orderSourceName && r.station === 'SP GRU' && r.regDay === o.orderCreateTime.slice(0, 10) &&
+    r.lossKind === (/SLA/.test(o.firstTypeName) ? 'Fora do prazo (SLA)' : 'Extravio real') && r.closeTime === o.orderFinishTime; };
+  check(rows.length === ls.length && rows.every(okRow), 'Extravio: lista do número vermelho com os campos da tela', {n: rows.length, exp: ls.length, r0: rows[0]});
+  // (c) Catálogo: painel do principal, em ppm, sem meta informada, com os gráficos do pedido.
+  const catL = cL.getPublicCatalog_().filter(x => x.key === 'loss')[0];
+  check(catL && catL.goal.unit === 'ppm' && catL.goal.value === 800 && catL.goal.direction === 'max' && catL.goal.strict === true && catL.hideShiftCards === true &&
+    ['lossKind', 'reason', 'errorType', 'client', 'station', 'regDay'].every(k => catL.charts.some(ch => ch.key === k)) &&
+    catL.table.some(t => t[0] === 'ticket') && catL.order > cL.getPublicCatalog_().filter(x => x.key === 'damage')[0].order,
+    'Extravio: painel no principal (depois da Avaria), em ppm, meta abaixo de 800 ppm, gráficos e tabela', catL && {goal: catL.goal, charts: catL.charts.map(c => c.key)});
+  const gL = v => cL.JTCore_.goalMet(v, catL.goal);
+  check(gL(799.99) === true && gL(800) === false && gL(4957.14) === false, 'Extravio: meta abaixo de 800 ppm (800 já fica fora)', [gL(799.99), gL(800), gL(4957.14)]);
+  // (d) Outro número de transit center (2): a descoberta acha; com a Propriedade, nenhuma descoberta.
+  const c2 = freshCtx({[DL]: makeDay(DL, 43)}, {lossOrgType: 2}, {DATA_START_DATE: DL});
+  c2.queueHistory(DL, DL, true); runAll(c2);
+  const f2 = c2.__state.fetches.filter(f => /missingStatisticsReport\/page$/.test(f.url)).map(f => f.payload.orgType);
+  const c3 = freshCtx({[DL]: makeDay(DL, 43)}, {lossOrgType: 5}, {DATA_START_DATE: DL, JMS_EXTRAVIO_ORGTYPE: '5'});
+  c3.queueHistory(DL, DL, true); runAll(c3);
+  const f3 = c3.__state.fetches.filter(f => /missingStatisticsReport\/page$/.test(f.url)).map(f => f.payload.orgType);
+  check(c2.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO === '2' && f2.join() === '3,2' && c2.getRateDay_('loss', DL) &&
+    f3.join() === '5' && !c3.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO && c3.getDayStatus_('loss', DL).details === 'COMPLETE',
+    'Extravio: transit center 2 descoberto na 2ª consulta; JMS_EXTRAVIO_ORGTYPE manda (sem descoberta)', {f2, f3});
+  // (e) Nenhum candidato devolve a base (só a Regional, com orgType 1): erro claro, nada gravado, a Regional não entra.
+  const c4 = freshCtx({[DL]: makeDay(DL, 43)}, {lossOrgType: 9}, {DATA_START_DATE: DL});
+  c4.queueHistory(DL, DL, true); runAll(c4);
+  const err4 = c4.allTabRows_('LOG').map(r => String(r[4] || '')).filter(m => /Extravio/.test(m)).join(' | ');
+  check(!c4.getRateDay_('loss', DL) && !c4.__state.props.JMS_EXTRAVIO_ORGTYPE_AUTO && /JMS_EXTRAVIO_ORGTYPE/.test(err4) && /transit center/.test(err4),
+    'Extravio: sem a linha da base, erro com o passo a passo (JMS_EXTRAVIO_ORGTYPE) e nada gravado', err4.slice(0, 400));
+  // (f) Payload direto (orgType já conhecido): resumo e lista.
+  const cP = freshCtx({}, null, {JMS_EXTRAVIO_ORGTYPE: '3'});
+  const pS = cP.buildPayload_('loss', DL, 1, 20, false), pD = cP.buildPayload_('loss', DL, 2, 100, true);
+  check(JSON.stringify(pS) === JSON.stringify({current: 1, size: 20, networkCode: '30001', dateType: 1, orgType: 3, startDate: DL, endDate: DL, countryId: '1'}) &&
+    JSON.stringify(pD) === JSON.stringify({current: 2, size: 100, agentCode: '370000', networkCode: '30001', orgType: 3, beginDate: DL, endDate: DL, countryId: '1'}),
+    'Extravio: payloads no formato da captura', {pS, pD});
 }
 
 console.log('OK: ' + passed + ' verificações do servidor passaram (JMS simulado; não valida o acesso real).');

@@ -60,7 +60,7 @@ function credentialSignature_() {
  * Cabeçalhos de rota do gateway JMS. O padrão de "Routename" é o nome da página
  * do JMS (último trecho da URL da tela), como no ErrorSendRate capturado.
  * Para mudar: JMS_ROUTENAME_<ROTA> e JMS_ROUTENAMELIST_<ROTA>; use NONE para não enviar.
- * <ROTA> = WRONG_SEND | SORTING_ERROR | MISSING_SCAN | SC_SC | SC_DC | DAMAGE | PROBLEM_PIECE | ARRIVAL | SEND | TRACKING | LOTS | NOMOVE
+ * <ROTA> = WRONG_SEND | SORTING_ERROR | MISSING_SCAN | SC_SC | SC_DC | DAMAGE | LOSS | PROBLEM_PIECE | ARRIVAL | SEND | TRACKING | LOTS | NOMOVE
  *          | SCANQUERY | PA_MISSING | TRANSIT_PORT
  */
 const JMS_ROUTES_ = [
@@ -78,6 +78,10 @@ const JMS_ROUTES_ = [
   // JMS_ROUTENAME_DAMAGE / JMS_ROUTENAMELIST_DAMAGE (sobrepõem tudo).
   {key: 'DAMAGE', pattern: /\/servicequality\/breakage\/rate\/(?:getBreakageRateData|detailBreakageRateData)(?:\?|$)/, name: 'damageRate', list: '服务质量>报表管理>破损率报表',
     alt: [{name: 'damageRate', list: 'NONE'}, {name: 'NONE', list: 'NONE'}]},
+  // V4.37 — Extravio: Qualidade de serviço > Gerenciamento de relatórios > Relatório de Taxa de Extravio (/serviceQualityIndex/lossRate).
+  // Cabeçalhos capturados no DevTools (PDF do pedido): Routename "lossRate" e Routernamelist "服务质量>报表管理>遗失率报表".
+  {key: 'LOSS', pattern: /\/servicequality\/missingStatisticsReport\/(?:page|detailPage)(?:\?|$)/, name: 'lossRate', list: '服务质量>报表管理>遗失率报表',
+    alt: [{name: 'lossRate', list: 'NONE'}, {name: 'NONE', list: 'NONE'}]},
   // Recebimento: fluxo operacional (Operação > Monitoramento de dados > Monitoramento de tipagem de recebimento (novo),
   // /crisbiIndex/ArriveMonitor). Routename = nome da página; Routernamelist não capturado: variantes em `alt`.
   {key: 'ARRIVAL', pattern: /\/bigdataReport\/detail\/arrivalbyday_\w+(?:\?|$)/, name: 'ArriveMonitor', list: '运营>数据监控>到件扫描监控(新)',
@@ -494,6 +498,20 @@ function buildPayload_(indicatorKey, isoDate, page, size, detail, win) {
       return {current: pageNo, size: pageSize, organizationCode: centerCode, organizationType: 3, dateType: 1,
         countryId: countryId_(), startDate: isoDate, endDate: isoDate};
 
+    case 'loss': {
+      // V4.37 — Relatório de Taxa de Extravio, por dia estatístico, com os filtros fixos do pedido: Tipo de organização = transit
+      // center (lossOrgType_), Nome da base = SP GRU (JMS_CENTER_CODE), Pedidos principais/filhos = Todos (sem mainSubCode).
+      // Formato da captura (Regional: networkCode 370000, orgType 1): o resumo pede networkCode + orgType; a lista do número
+      // vermelho, agentCode (Regional) + orgType + beginDate/endDate — e o networkCode da base, para ficar só com ela.
+      const org = lossOrgType_() || LOSS_ORGTYPES_[0];
+      if (detail) {
+        return {current: pageNo, size: pageSize, agentCode: agentCode, networkCode: centerCode, orgType: org,
+          beginDate: isoDate, endDate: isoDate, countryId: countryId_()};
+      }
+      return {current: pageNo, size: pageSize, networkCode: centerCode, dateType: 1, orgType: org,
+        startDate: isoDate, endDate: isoDate, countryId: countryId_()};
+    }
+
     case 'lot_flow':
       // Estatística de Criação Recorrente de Eco Bag: resumo "Sumário por dia" da unidade SC; detalhe = lista do número
       // vermelho (detailType = coluna do resumo) da nossa base, como nas capturas.
@@ -556,6 +574,51 @@ function summaryHasMetric_(row, cfg) {
  * Sem registro → empty=true (ausência real ≠ erro).
  */
 /** `extra` (opcional): parâmetros a mais no resumo, ex.: Avaria {mainSubCode: 1} = só pedidos principais. */
+/**
+ * V4.37 (Extravio): "Tipo de organização" da tela do Relatório de Taxa de Extravio. A captura do PDF é a da Regional (orgType 1 com
+ * networkCode 370000); a da base (transit center, SP GRU 30001) não veio. Na primeira consulta o painel pergunta ao JMS com cada
+ * candidato e fica com o que devolve a linha da base (networkCode = JMS_CENTER_CODE), guardado em JMS_EXTRAVIO_ORGTYPE_AUTO.
+ * A Propriedade JMS_EXTRAVIO_ORGTYPE (número capturado no DevTools) manda sobre a descoberta.
+ */
+const LOSS_ORGTYPES_ = [3, 2, 4, 5, 6];
+let LOSS_TRY_ORG_ = null;
+function lossOrgType_() {
+  if (LOSS_TRY_ORG_ !== null) return LOSS_TRY_ORG_;
+  const fixed = String(getProp_('JMS_EXTRAVIO_ORGTYPE', '') || '').trim();
+  if (/^\d+$/.test(fixed)) return Number(fixed);
+  const auto = String(getProp_('JMS_EXTRAVIO_ORGTYPE_AUTO', '') || '').trim();
+  return /^\d+$/.test(auto) ? Number(auto) : null;
+}
+function detectLossOrgType_(indicatorKey, isoDate) {
+  const cfg = getIndicatorConfig_(indicatorKey), url = endpointFor_(cfg, 'summary'), center = String(centerCode_()).trim(), seen = [];
+  let firstErr = null, answered = 0;
+  for (let i = 0; i < LOSS_ORGTYPES_.length; i++) {
+    const org = LOSS_ORGTYPES_[i];
+    let recs, json;
+    LOSS_TRY_ORG_ = org;
+    try { json = jmsPost_(url, buildPayload_(indicatorKey, isoDate, 1, APP_CONFIG.PAGE_SIZE, false), 1); recs = recordsOf_(json); answered++; }
+    catch (e) {
+      // Sessão vencida ou cota: o erro de sempre. Outro erro (o JMS recusou o número): tenta o próximo.
+      if (errorKind_(String(e && e.message || e)) !== 'OTHER') throw e;
+      if (!firstErr) firstErr = e;
+      seen.push(org + ': recusado'); continue;
+    } finally { LOSS_TRY_ORG_ = null; }
+    if (recs.some(r => String(r.networkCode === undefined || r.networkCode === null ? '' : r.networkCode).trim() === center)) {
+      setProp_('JMS_EXTRAVIO_ORGTYPE_AUTO', String(org));
+      logSync_('INFO', indicatorKey, isoDate, 'Extravio: Tipo de organização "transit center" = orgType ' + org + ' (linha da base ' + center + ' encontrada).');
+      // A resposta serve de 1ª página do resumo do dia (a mesma consulta, sem pedir de novo).
+      return {org: org, json: json};
+    }
+    seen.push(org + ': ' + (recs.length ? recs.slice(0, 2).map(r => String(r.networkName || r.agencyName || '?') + ' ' +
+      String(r.networkCode || r.agencyCode || '')).join(', ') : 'sem linhas'));
+  }
+  // O JMS recusou todas as consultas (fora do ar, erro do relatório): o erro dele, como nos outros painéis.
+  if (!answered && firstErr) throw firstErr;
+  throw new Error('Extravio: o Relatório de Taxa de Extravio não devolveu a linha da base ' + center + ' com nenhum Tipo de organização ' +
+    'testado (orgType ' + seen.join(' · ') + '). No JMS, abra o relatório com Tipo de organização = transit center e Nome da base = SP GRU, ' +
+    'clique em Consulta e veja no DevTools o "orgType" do Payload do page; cadastre esse número na Propriedade JMS_EXTRAVIO_ORGTYPE.');
+}
+
 function fetchSummaryDay_(indicatorKey, isoDate, extra) {
   const cfg = getIndicatorConfig_(indicatorKey);
   // V4.22: Produção do Sorter — o monitor do sorter da base, não o JMS (Sorter.gs).
@@ -563,8 +626,10 @@ function fetchSummaryDay_(indicatorKey, isoDate, extra) {
   // V4.33: Eficiência do SP GRU — o número do JMS e os colaboradores da base do Feishu (Eficiencia.gs).
   if (cfg.efficiency) return efficiencySummary_(indicatorKey, isoDate);
   const endpoint = endpointFor_(cfg, 'summary');
+  // V4.37 (Extravio): na primeira consulta, descobre o número do "transit center" no Relatório de Taxa de Extravio.
+  const found = cfg.apiProfile === 'loss' && !lossOrgType_() ? detectLossOrgType_(indicatorKey, isoDate) : null;
   const payloadOf = page => Object.assign(buildPayload_(indicatorKey, isoDate, page, APP_CONFIG.PAGE_SIZE, false), extra || {});
-  const json = jmsPost_(endpoint, payloadOf(1), 2);
+  const json = found && !extra ? found.json : jmsPost_(endpoint, payloadOf(1), 2);
   let records = recordsOf_(json);
   const pg = pagingOf_(json);
   if (pg.pages > 100) throw new Error('O resumo retornou mais de 100 páginas para um único dia: ' + cfg.key + ' ' + isoDate);
@@ -580,13 +645,15 @@ function fetchSummaryDay_(indicatorKey, isoDate, extra) {
   // V3.36: foto do momento (Sem Movimentação, Tempo real) não tem data — a tabela é a de AGORA, mesmo que a linha traga outra
   // data (antes, uma linha com a data de ontem fazia a consulta inteira ser descartada e o painel ficava com a foto antiga).
   const sameDate = cfg.snapshot ? records.slice() : records.filter(r => {
-    const dateValue = firstValue_(r, ['dateTime', 'dt', 'sendDate', 'scanTime', 'countTime', 'statisticalDate'], null);
+    const dateValue = firstValue_(r, ['dateTime', 'dt', 'sendDate', 'scanTime', 'countTime', 'statisticalDate', 'statisticsDate'], null);
     return !dateValue || normalizeDateFromValue_(dateValue, isoDate) === isoDate;
   });
   if (!sameDate.length) return {indicator: indicatorKey, date: isoDate, empty: true};
   // Resumo de várias bases (Fluxo de Lotes): só a linha da nossa base (summary.siteField = JMS_CENTER_CODE).
   if (cfg.summary.siteField) {
-    const own = sameDate.filter(r => { const v = r[cfg.summary.siteField]; return v === undefined || v === null || v === '' || String(v) === String(centerCode_()); });
+    // V4.37: siteStrict (Extravio) = só a linha com o código da base (a da Regional vem com o campo vazio e não pode entrar).
+    const strict = !!cfg.summary.siteStrict;
+    const own = sameDate.filter(r => { const v = r[cfg.summary.siteField]; return (!strict && (v === undefined || v === null || v === '')) || String(v).trim() === String(centerCode_()); });
     if (!own.length) return {indicator: indicatorKey, date: isoDate, empty: true};
     sameDate.length = 0; own.forEach(r => sameDate.push(r));
   }

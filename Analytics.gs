@@ -11,7 +11,9 @@ const STORE_FIELDS_ = ['date', 'shipment', 'eventTime', 'receiptTime', 'expediti
   // V4.12 (Triagem Errada): 1º + 2º segmento ("SP,391-18"). V4.12.6: código de três segmentos completo (fórmula do WPS).
   'segmentPair', 'segmentFull',
   // V4.30 (PA SHEIN): hora de chegada ao SC e horário do bipe de coleta (colunas da lista do JMS).
-  'scArrival', 'collectTime'];
+  'scArrival', 'collectTime',
+  // V4.37 (Extravio): número do ticket, conclusão do ticket, peso da responsabilidade e extravio real / fora do prazo.
+  'ticket', 'closeTime', 'respShare', 'lossKind'];
 /**
  * Campos extras lidos quando o indicador os configura (Fluxo de Lotes: entrada/saída, saca ecológica, itens, tipo, origem, chip;
  * Sem Movimentação: remessa, pedidos, tipo da última operação, aging, problemático, bases e destino).
@@ -19,7 +21,9 @@ const STORE_FIELDS_ = ['date', 'shipment', 'eventTime', 'receiptTime', 'expediti
 const EXTRA_FIELDS_ = ['port', 'sackType', 'items', 'packType', 'source', 'chip',
   'waybill', 'pieces', 'scanType', 'aging', 'problem', 'senderRegional', 'senderBase', 'recentBase', 'orderSource', 'destRegional', 'destState', 'deliveryBase',
   // V4.30 (PA SHEIN): hora de chegada ao SC e horário do bipe de coleta.
-  'scArrival', 'collectTime'];
+  'scArrival', 'collectTime',
+  // V4.37 (Extravio).
+  'ticket', 'closeTime', 'respShare', 'lossKind'];
 /** Versão das regras de rederiveRow_. Arquivos com outra versão são recalculados na leitura. */
 const DERIVE_VERSION_ = 1;
 
@@ -56,6 +60,13 @@ function normalizeDetailRow_(indicatorKey, raw, fallbackDate) {
   });
   // Valores do JMS em chinês/código como a tela mostra (Config.gs → valueMaps; ex.: 出港 → Partida, Y → Ecológica).
   Object.keys(cfg.valueMaps || {}).forEach(k => { const m = cfg.valueMaps[k], v = row[k]; if (v !== undefined && m[v] !== undefined) row[k] = m[v]; });
+  // V4.37: classe do valor pela 1ª regra que casar (Config.gs → valueClasses; Extravio: tipo primário → real / fora do prazo).
+  Object.keys(cfg.valueClasses || {}).forEach(k => {
+    const v = row[k];
+    if (!v) return;
+    const hit = cfg.valueClasses[k].filter(c => new RegExp(c.re, 'i').test(v))[0];
+    if (hit) row[k] = hit.to;
+  });
   // Indicadores com docas guardam o 1º segmento COMPLETO ("BRE - SP"); o campo segment continua
   // só com o código ("BRE"), como nos gráficos de sempre. Destino e doca saem daqui (Core.applyDocks).
   // V4.8: com o 2º segmento ("BRE - SP,381-06"): os DCs novos (DC GRU, DC SSZ-SP, MOO…) saem por ele.
