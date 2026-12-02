@@ -1951,6 +1951,26 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   check(c05.empty === true && c06.totalCount === 1423 && c06.raw.refType === 3 && c06.raw.refTime === 20261005075920 && c06.raw.day14 === 2 &&
     c06.raw.day1 === 483 && c06.raw.allTotal === 6036 + 6223 + 1057 + 1423 && c06.rate === 0.14 && c06.raw.types.length === 4 && c06.raw.problem === 6036,
     'Histórico da captura: linha do horário mais recente do dia (Chegadas ao centro 07:59:20 → 1.423; 14+ = 2 → 0,14%)', c06);
+  // V4.38: remessas de um item clicado (coluna, fatia, cartão): o mesmo valor que o gráfico conta, vazio = "N/A", listas pela coluna.
+  {
+    C.setColumnSets({'Enviados': ['Em trânsito', 'Entregue']});
+    const dr = C.markUnique([
+      {date: '2026-12-01', shipment: 'A1', login: 'OPERADOR FICTICIO 01', shift: 'T1', column: 'Em trânsito', minutes: 12},
+      {date: '2026-12-01', shipment: 'A2', login: '', shift: 'T2', column: 'Entregue'},
+      {date: '2026-12-01', shipment: 'A3', login: 'OPERADOR FICTICIO 01', shift: 'T3', column: 'Outra', minutes: '7'},
+      {date: '2026-12-02', shipment: 'A4', login: 'OPERADOR FICTICIO 02', shift: null, column: 'Entregue', qty: 3}], true);
+    const ids = l => l.map(r => r.shipment).join();
+    const byLogin = C.drillRows(dr, {login: 'OPERADOR FICTICIO 01'});
+    check(ids(byLogin) === 'A1,A3' && byLogin.__unique === true && ids(C.drillRows(dr, {login: 'N/A'})) === 'A2' &&
+      ids(C.drillRows(dr, {column: 'Enviados'})) === 'A1,A2,A4' && ids(C.drillRows(dr, {column: 'Enviados', shift: ['T1', 'T2']})) === 'A1,A2' &&
+      ids(C.drillRows(dr, {shift: 'N/A'})) === 'A4' && ids(C.drillRows(dr, {date: '2026-12-02'})) === 'A4' && ids(C.drillRows(dr, {$num: 'minutes'})) === 'A1,A3' &&
+      C.drillRows(dr, {}).length === 4 && C.drillRows(dr, null).length === 4 && C.drillRows(null, {login: 'X'}).length === 0 &&
+      C.distinctCount(C.drillRows(dr, {column: 'Entregue'})) === 4,
+      'Remessas do item clicado: valor do gráfico (vazio = N/A), listas da coluna, turno, dia e campo com número', ids(byLogin));
+    const bd = C.drillBreakdown(C.drillRows(dr, {column: 'Enviados'}), 'shift');
+    check(bd.map(x => x.label + ':' + x.value).join() === 'N/A:3,T1:1,T2:1', 'Turnos da janela: quantidade de cada turno (peso das linhas agrupadas)', bd);
+    C.setColumnSets({});
+  }
   // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
   const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');
   check(capTot.sums.total === 14739 && capTot.sums.day14 === 331 && capTot.sums.day1 === 418 + 2298 + 572 + 483 && capTot.sums.halfwayCount === null &&

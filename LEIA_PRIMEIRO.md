@@ -4,6 +4,33 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.0 — Clique num número e veja as remessas dele
+
+Pedido: "Quando clicar nas colunas, nos cartões ou balões deve abrir uma aba que mostra as remessas que fazem parte desses dados"
+(vídeo do Controle de Pátio), "quero um padrão de designer do dash principal", "que eu consiga baixar essa tabela quando aberta",
+"quero os valores envolvidos quando seleciono a opção" e "a opção nessas tabelas de selecionar o turno envolvido".
+
+- **O que abre a janela** (clique, ou Tab + Enter no teclado):
+  - **Cartões:** taxa do dia, ocorrências, dia anterior, cada turno (T1/T2/T3), os cartões "com mais" (login, cliente…), os de valor
+    (Avaria/Extravio) e os da Sem Movimentação ("mais de N dias", turnos, "com mais");
+  - **Gráficos:** cada coluna, a etiqueta em cima dela (o "balão" com o número) e o nome embaixo; cada fatia e cada linha da
+    legenda da pizza; cada dia da Evolução diária e dos gráficos diários; cada coluna dos painéis Top N por turno;
+  - **Cartõezinhos embaixo dos gráficos** (Total geral, Maior, Menor, Top N somados, turnos) e cada linha da visão Tabela dos gráficos.
+- **A janela** (mesmo visual do painel: título vermelho, botões e a tabela da Tabela de remessas):
+  - **Valores do item:** quantidade na lista, número do gráfico ou do cartão (oficial do JMS quando é o caso), participação no total,
+    valor (Avaria/Extravio), taxa do dia quando for o cartão da taxa, e o período. Os filtros do painel aparecem embaixo.
+  - **Turno:** botões Todos / T1 / T2 / T3 (e "Sem turno", quando houver) com a quantidade de cada um. Os valores, a tabela e o
+    download seguem o turno escolhido.
+  - **Busca**, ordenação por coluna (clique no cabeçalho) e páginas de 100 linhas.
+  - **Baixar Excel** (.xlsx, feito no navegador: aba "Remessas" com o cabeçalho travado e aba "Valores" com os números do item, o
+    turno, a busca e os filtros) ou **CSV**. O arquivo tem só o que está na janela (turno e busca escolhidos), todas as páginas.
+  - Fecha no **Fechar**, no **Esc** ou clicando fora.
+- **Dia fora do período aberto** (ex.: um dia antigo na Evolução diária ou o cartão do dia anterior): a janela avisa que essas
+  remessas não estão carregadas e tem o botão para abrir esse período no painel.
+- **Período grande** (o painel carregou só os totais): a janela avisa para escolher um período menor.
+- **Sem Movimentação · Histórico de vários dias:** a lista é a do dia mais recente do período (a janela avisa).
+- A Eficiência e a Produção do Sorter não têm remessas: nada abre nelas.
+
 ## V4.37.3 — Sem Movimentação · Histórico: o Total do período (semana, mês), como no JMS
 
 Pedido: "Corrija o problema do dashboard principal. Ele não está mostrando o total de um intervalo de dias, por exemplo do mês e

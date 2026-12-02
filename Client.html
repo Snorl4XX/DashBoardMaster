@@ -217,6 +217,20 @@
       histDayPanel: 'Soma das linhas do JMS do dia (Histórico)', histTableSub: 'A soma das linhas do JMS de cada dia e, no fim, a linha Total do período (como na tela do JMS)',
       histTotalRow: 'Total', jmsTableTitleHist: 'Tabela do JMS no período (Histórico)', jmsColHalfway: 'Qtd pedidos em trânsito',
       jmsTableSubRange: 'Histórico de {a} a {b}: as {n} linhas do JMS (cada dia e tipo de bipe) e a linha Total, como na tela do JMS. Em destaque, a linha usada na lista de pedidos ({d}).',
+      // V4.38: janela com as remessas do item clicado (colunas, cartões, etiquetas).
+      drillHint: 'Clique para ver as remessas', drillOf: '{n} de {m} {u}', drillListQty: 'Na lista', drillInShift: 'No turno {s}',
+      drillShiftShare: 'Parte do turno', drillOfItem: 'de {n} do item', drillShown: 'No gráfico', drillShownCard: 'No cartão',
+      drillShownOfficial: 'Oficial do JMS', drillShare: 'Participação', drillOfTotal: 'de {n}', drillAmountOf: '{n} com valor',
+      drillDay: 'Dia', drillPeriod: 'Período', drillFilters: 'Filtros do painel', drillExcel: 'Baixar Excel', drillCsv: 'CSV', drillClose: 'Fechar',
+      drillSummaryTitle: 'Lista não carregada', drillSummaryMode: 'Período grande: o painel carregou só os totais, não as remessas. Escolha um período menor (até alguns dias) para ver a lista.',
+      drillOutsideTitle: 'Remessas fora do período aberto', drillOutside: 'As remessas de {p} não estão carregadas: o painel está mostrando {q}.',
+      drillOpenPeriod: 'Abrir {p} no painel', drillAllShifts: 'Todos', drillNoShift: 'Sem turno', drillShiftLabel: 'Turno',
+      drillNoRows: 'Nenhuma remessa com esses valores na lista baixada do JMS.', drillSource: 'Fonte: JMS (lista baixada)',
+      drillHistNote: 'Histórico: a lista de pedidos é só do dia mais recente do período ({d}); os números do período somam todos os dias.',
+      drillLines: '{n} linha(s)', drillDayTitle: 'Remessas de {d}',
+      drillOfficialNote: 'O número da coluna é o oficial do JMS; a lista mostra as remessas baixadas do JMS (pode ter diferença enquanto o download não termina).',
+      drillSheetItem: 'Item', drillSheetPanel: 'Painel', drillSheetSearch: 'Busca', drillSheetRows: 'Remessas', drillSheetSummary: 'Valores',
+      drillSheetWhat: 'Informação', drillSheetValue: 'Valor', drillReady: 'Tabela baixada: {n} linha(s)',
       jmsTableTitle: 'Linha do JMS usada no painel', jmsUsed: 'usada nos cartões', jmsUsedList: 'usada na lista de pedidos', jmsLatest: 'mais recente do dia',
       jmsTableSubLive: 'Tempo real: só a linha com o Horário da última operação mais próximo de agora. Cartões, gráficos, filtros e a tabela de pedidos são dela.',
       jmsTableSubHist: 'Histórico de {d}: só a linha com o Horário da última operação mais recente do dia. Cartões, gráficos e filtros são dela.',
@@ -406,6 +420,19 @@
       histDayPanel: '当日 JMS 各行合计（历史）', histTableSub: '每天 JMS 各行之和，最后一行为期间合计（与 JMS 页面一致）',
       histTotalRow: '合计', jmsTableTitleHist: '期间 JMS 表格（历史）', jmsColHalfway: '在途票数',
       jmsTableSubRange: '{a} 至 {b} 的历史：JMS 的 {n} 行（每天、每种操作类型）及合计行，与 JMS 页面一致。高亮为运单明细使用的行（{d}）。',
+      drillHint: '点击查看运单', drillOf: '{n} / {m} {u}', drillListQty: '明细数', drillInShift: '{s} 班次',
+      drillShiftShare: '班次占比', drillOfItem: '共 {n}', drillShown: '图表数值', drillShownCard: '卡片数值',
+      drillShownOfficial: 'JMS 官方', drillShare: '占比', drillOfTotal: '共 {n}', drillAmountOf: '{n} 条有金额',
+      drillDay: '日期', drillPeriod: '期间', drillFilters: '看板筛选', drillExcel: '下载 Excel', drillCsv: 'CSV', drillClose: '关闭',
+      drillSummaryTitle: '未加载明细', drillSummaryMode: '期间较长：看板只加载了合计，没有运单。请选择较短的期间查看明细。',
+      drillOutsideTitle: '运单不在当前期间', drillOutside: '{p} 的运单未加载：看板当前显示 {q}。',
+      drillOpenPeriod: '在看板中打开 {p}', drillAllShifts: '全部', drillNoShift: '无班次', drillShiftLabel: '班次',
+      drillNoRows: '已下载的 JMS 明细中没有符合的运单。', drillSource: '来源：JMS（已下载明细）',
+      drillHistNote: '历史：运单明细只有期间最近一天（{d}）；期间数字为所有天数之和。',
+      drillLines: '{n} 行', drillDayTitle: '{d} 的运单',
+      drillOfficialNote: '柱子数字为 JMS 官方数字；明细为从 JMS 下载的运单（下载完成前可能有差异）。',
+      drillSheetItem: '项目', drillSheetPanel: '看板', drillSheetSearch: '搜索', drillSheetRows: '运单', drillSheetSummary: '数值',
+      drillSheetWhat: '信息', drillSheetValue: '数值', drillReady: '已下载表格：{n} 行',
       jmsTableTitle: '看板使用的 JMS 行', jmsUsed: '卡片使用', jmsUsedList: '运单明细使用', jmsLatest: '当日最新',
       jmsTableSubLive: '实时：只取最新操作时间最接近现在的一行。卡片、图表、筛选和运单表都来自这一行。',
       jmsTableSubHist: '{d} 的历史：只取当天最新操作时间最近的一行。卡片、图表和筛选都来自这一行。',
@@ -486,7 +513,7 @@
     expeditionTime: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>', errors: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5m0 3v.5"/>',
     history: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 5v4h4"/><path d="M12 8v4l3 2"/>', trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
-    check: '<path d="M5 12l5 5L20 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', up: '<path d="M12 19V5m-6 6l6-6 6 6"/>', down: '<path d="M12 5v14m-6-6l6 6 6-6"/>',
+    check: '<path d="M5 12l5 5L20 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', download: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/>', up: '<path d="M12 19V5m-6 6l6-6 6 6"/>', down: '<path d="M12 5v14m-6-6l6 6 6-6"/>',
     table: '<path d="M4 5h16v14H4zM4 10h16M10 5v14"/>', chart: '<path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3"/>',
     warn: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v4m0 3v.5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.5"/>',
     // V4.25: Expedição A/B/C (grupos de docas) e os dois segmentos da Falta de Bipagem no Recebimento.
@@ -948,6 +975,8 @@
       b.addEventListener('click', function () { state.results.periodicity = b.getAttribute('data-period'); renderResults(); });
     });
     $('#tableFind').addEventListener('input', debounce(function (e) { state.table.query = e.target.value.trim(); state.table.page = 1; renderDetailTable(); }, 160));
+    // V4.38: clique (ou Enter) em coluna, cartão, etiqueta ou linha de tabela → janela com as remessas.
+    bindDrillEvents();
     document.addEventListener('mousedown', function (e) {
       Object.keys(state.dropdowns).forEach(function (k) { var d = state.dropdowns[k]; if (d.isOpen && !d.el.contains(e.target)) d.close(); });
       if (!e.target.closest('#reportMenu')) toggleMenu(false);
@@ -1768,7 +1797,7 @@
     // número continuar ocupando o lado esquerdo como no print.
     var len = String(o.value).replace(/<small[^>]*>[\s\S]*?<\/small>/g, '').replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, 'x').length;
     var fs = len > 5 ? Math.max(0.55, 5 / len) : 1;
-    return '<article class="kpi kpi-hero hx"><div class="kpi-body"><i class="hx-deco" aria-hidden="true"></i>' +
+    return '<article class="kpi kpi-hero hx' + (o.drill ? ' drillable' : '') + '"' + (o.drill || '') + '><div class="kpi-body"><i class="hx-deco" aria-hidden="true"></i>' +
       '<div class="hx-head"><span class="hx-ico">' + icon(o.icon) + '</span><span class="hx-sep"></span><span class="hx-title">' + esc(o.title) + '</span></div>' +
       '<div class="hx-main"><div class="hx-left"><div class="kpi-value"' + (fs < 1 ? ' style="--fs:' + fs.toFixed(3) + '"' : '') + '>' + o.value + '</div>' + (o.pills ? '<div class="hx-pills">' + o.pills + '</div>' : '') + '</div>' +
       (rows ? '<div class="hx-right">' + rows + '</div>' : '') + '</div>' +
@@ -1826,7 +1855,12 @@
       : day ? tx(c, 'rateOfDay', {date: fmtDate(state.to, true)}) : tx(c, 'rateOfPeriod') + ' · ' + fmtRange(state.from, state.to);
     // ppm (Avaria): a unidade menor, ao lado do número.
     var heroVal = c.goal && c.goal.unit === 'ppm' && isNum(k.rate) ? esc(fmtNum(k.rate, c.goal.digits || 2)) + '<small class="hx-unit">ppm</small>' : fmtRate(k.rate, c.goal);
-    var hero = heroCardHtml({icon: 'gauge', value: heroVal, rows: rows,
+    // V4.38: o cartão da taxa e o das ocorrências abrem as remessas do período (com os filtros do painel).
+    var rateTxt = c.goal && c.goal.unit === 'ppm' && isNum(k.rate) ? fmtNum(k.rate, c.goal.digits || 2) + ' ppm' : fmtRate(k.rate, c.goal);
+    var dHero = {kicker: L(c.name), title: tx(c, k.filtered ? 'errorsFiltered' : day ? 'errorsDay' : 'errorsPeriod') + ' · ' + (day ? fmtDate(state.to, true) : fmtRange(state.from, state.to)),
+      where: {}, shown: k.filtered ? null : k.currentErrors, shownFmt: fmtQty, shownLabel: t('drillShownOfficial'),
+      extra: [[t('rate'), rateTxt, status === 'good' ? '✓ ' + t('inGoal') : status === 'bad' ? '✗ ' + t('outGoal') : '']]};
+    var hero = heroCardHtml({icon: 'gauge', value: heroVal, rows: rows, drill: drillAttr('kpi:hero', dHero),
       title: heroLabel + (state.rateView && state.rateView.kind ? ' · ' + vlabel(c.orderKinds.field, state.rateView.label) : ''),
       pills: '<span class="status-pill ' + status + '">' + pill + '</span>' +
         (hasGoal(c.goal) || !isNum(k.rate) ? '<span class="hero-goal">' + esc(goalLabel(c.goal)) + '</span>' : '')});
@@ -1842,10 +1876,12 @@
       gap.days.forEach(function (x) { ga += x.saved; gb += x.expected; gq = gq || x.queued; gs = gs || x.status !== 'CHECK_COUNTS'; });
       errSubHtml += '<div class="kpi-gap">' + icon('warn') + '<span>' + esc(t(gq ? 'gapQueued' : gs ? 'gapSoon' : 'gapJms', {a: fmtInt(ga), b: fmtInt(gb)})) + '</span></div>';
     }
-    var errors = kpiCard('errors', errLabel, fmtQty(k.currentErrors), errSubHtml);
+    var errors = kpiCard('errors', errLabel, fmtQty(k.currentErrors), errSubHtml, null, drillAttr('kpi:errors', dHero));
     var prevSub = esc((day ? fmtDate(k.prevTo, true) : fmtRange(k.prevFrom, k.prevTo)) + (k.filtered ? ' · ' + t('filteredOfficialPrev') : '') +
       (!day && k.prevDaysWithRate < k.days ? ' · ' + t('daysWithRate', {a: k.prevDaysWithRate, b: k.days}) : ''));
-    var prev = kpiCard('history', day ? tx(c, 'prevErrorsDay') : tx(c, 'prevErrorsPeriod'), fmtQty(k.previousErrors), prevSub);
+    var prev = kpiCard('history', day ? tx(c, 'prevErrorsDay') : tx(c, 'prevErrorsPeriod'), fmtQty(k.previousErrors), prevSub, null,
+      drillAttr('kpi:prev', {kicker: L(c.name), title: (day ? tx(c, 'prevErrorsDay') : tx(c, 'prevErrorsPeriod')) + ' · ' + fmtRange(k.prevFrom, k.prevTo),
+        outside: {from: k.prevFrom, to: k.prevTo}, shown: k.previousErrors, shownFmt: fmtQty, shownLabel: t('drillShownOfficial'), where: {}}));
     var varVal = isNum(k.variation) ? deltaHtml(k.variation, 2) : '—';
     var varSub = isNum(k.variationPp) ? esc(fmtSigned(k.variationPp, c.goal.digits || 2, ' ' + (c.goal.unit === 'ppm' ? 'ppm' : t('pp'))) + ' ' + (day ? t('vsPrevDay') : t('vsPrevPeriod'))) : esc(day ? t('vsPrevDay') : t('vsPrevPeriod'));
     var variation = kpiCard('trend', t('variation'), varVal, varSub, status === 'none' ? '' : status);
@@ -1854,7 +1890,11 @@
       var label = '<i style="background:' + SHIFT_COLORS[s.shift] + '"></i>' + s.shift + ' · ' + {T1: '06h–14h', T2: '14h–22h', T3: '22h–06h'}[s.shift];
       var sub = s.qty === null ? esc(t('noDataHint')) : '<b>' + fmtPct(s.pct, 1) + '</b> ' + esc(t('participation')) +
         (isNum(s.part) ? '<br>' + esc(t(c.goal && c.goal.direction === 'min' ? 'shiftLatePartLbl' : 'shiftPartLbl')) + ': <b class="part">' + fmtRate(s.part, c.goal) + '</b>' : '');
-      return '<article class="kpi shift-kpi' + (sv && !s.selected ? ' faded' : '') + (s.selected ? ' selected' : '') + '"><div class="kpi-label">' + label + '</div><div class="kpi-value">' + fmtInt(s.qty) + '</div>' +
+      var sTot = Core.distinctCount(state.filtered);
+      var sd = drillAttr('kpi:shift:' + s.shift, {kicker: L(c.name), title: t('drillShiftLabel') + ' ' + s.shift + ' · ' + SHIFT_HOURS[s.shift], where: {shift: s.shift},
+        shown: s.qty, shownLabel: t('drillShownCard'), total: sTot,
+        extra: isNum(s.part) ? [[t(c.goal && c.goal.direction === 'min' ? 'shiftLatePartLbl' : 'shiftPartLbl'), fmtRate(s.part, c.goal)]] : null});
+      return '<article class="kpi shift-kpi' + (sv && !s.selected ? ' faded' : '') + (s.selected ? ' selected' : '') + (sd ? ' drillable' : '') + '"' + sd + '><div class="kpi-label">' + label + '</div><div class="kpi-value">' + fmtInt(s.qty) + '</div>' +
         '<div class="kpi-sub">' + sub + '</div><div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(s.pct) ? s.pct : 0) + '" style="background:' + SHIFT_COLORS[s.shift] + '"></i></div></div></article>';
     }).join('');
     var tops = k.tops.map(function (tp, i, arr) {
@@ -1862,7 +1902,10 @@
       // V4.9: título próprio do cartão (Config.gs → topCardLabels; ex.: "Dia com mais erros de triagem").
       var title = c.topCardLabels && c.topCardLabels[tp.key] ? L(c.topCardLabels[tp.key]) : t('topOffender', {dim: dim});
       var sub = tp.label ? fmtInt(tp.qty) + ' ' + esc(t('shipments')) + ' · <b>' + fmtPct(tp.pct, 1) + '</b> ' + esc(t('participation')) : esc(t('noDataHint'));
-      return '<article class="kpi"><div class="kpi-label">' + icon(tp.key) + esc(title) + '</div>' +
+      var tw = {}; tw[tp.key] = tp.label;
+      var td = tp.label ? drillAttr('kpi:top:' + tp.key, {kicker: L(c.name) + ' · ' + title, title: L(dimLabel(tp.key)) + ': ' + vlabel(tp.key, tp.label), where: tw,
+        shown: tp.qty, shownLabel: t('drillShownCard'), total: Core.distinctCount(state.filtered)}) : '';
+      return '<article class="kpi' + (td ? ' drillable' : '') + '"' + td + '><div class="kpi-label">' + icon(tp.key) + esc(title) + '</div>' +
         '<div class="kpi-value text" title="' + esc(vlabel(tp.key, tp.label)) + '">' + (tp.label ? esc(vlabel(tp.key, tp.label)) : '—') + '</div><div class="kpi-sub">' + sub + '</div>' +
         '<div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(tp.pct) ? tp.pct : 0) + '" style="background:' + RED + '"></i></div></div></article>';
     }).join('');
@@ -2223,7 +2266,8 @@
           var sv = fk.length && sm2.detailSum ? listSum(m.detail, sm2.detailSum) : metricSum(sm2.key, state.from, state.to);
           subLine = '<div class="kpi-sub mc-subm">' + esc(L(sm2.label)) + ': <b>' + fmtInt(sv) + '</b></div>';
         }
-        cards += '<article class="kpi metric-kpi' + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + '"><div class="kpi-label">' + icon(m.bad ? 'errors' : 'check') +
+        var md = metricCardDrill(c, m, v, false);
+        cards += '<article class="kpi metric-kpi' + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + (md ? ' drillable' : '') + '"' + md + '><div class="kpi-label">' + icon(m.bad ? 'errors' : 'check') +
           '<span class="mc-name">' + esc(name) + '</span></div>' +
           '<div class="kpi-value">' + fmtInt(v) + '</div>' + subLine +
           '<div class="kpi-sub">' + (live ? '' : esc(day ? t('mcPrevShort', {n: fmtInt(pv)}) : t('mcPrevPeriodShort', {n: fmtInt(pv)})) + ' ' + dlt(v, pv, m.bad)) +
@@ -2235,6 +2279,17 @@
     fillGridGaps(grid);
     requestAnimationFrame(function () { $$('.bar i', grid).forEach(function (i) { i.style.width = Math.max(0, Math.min(100, Number(i.getAttribute('data-w')))) + '%'; }); });
     drawSpark(c);
+  }
+  /**
+   * V4.38: cartão de um número do resumo → a lista dele: m.detail (a lista do número) ou a coluna do gráfico do resumo com o
+   * mesmo número (Sem Movimentação: "mais de N dias" = Aging N); taxa = a lista do numerador.
+   */
+  function metricCardDrill(c, m, shown, hist) {
+    var key = m.pct ? m.rateOf && m.rateOf.num : m.key, w = m.detail && !m.pct ? {column: m.detail} : key ? metricDrillWhere(c, key) : null;
+    if (!w) return '';
+    var ht = histTotal();
+    return drillAttr('kpi:m:' + m.key, {kicker: L(c.name), title: L(m.label), where: w, shown: m.pct ? null : isNum(shown) ? shown : null, shownLabel: t('drillShownOfficial'),
+      note: hist || ht ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null});
   }
   /**
    * V4.37.3: cartão de uma coluna da tabela do JMS no Histórico de vários dias — a soma das linhas do período (linha Total);
@@ -2250,7 +2305,8 @@
       v = ht.sums[m.key]; w = isNum(v) && tot ? v / tot * 100 : null;
       note = isNum(w) ? t('mcOfTotal', {p: fmtPct(w, 1), of: L(p.metrics[0].label)}) : '';
     }
-    return '<article class="kpi metric-kpi' + (m.pct ? ' pct-kpi' : '') + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + '"><div class="kpi-label">' +
+    var hd = metricCardDrill(cfg(), m, null, true);
+    return '<article class="kpi metric-kpi' + (m.pct ? ' pct-kpi' : '') + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + (hd ? ' drillable' : '') + '"' + hd + '><div class="kpi-label">' +
       icon(m.bad ? 'errors' : m.pct ? 'gauge' : 'check') + '<span class="mc-name">' + esc(L(m.label)) + '</span></div>' +
       '<div class="kpi-value">' + (m.pct ? fmtPct(v, 2) : fmtInt(v)) + '</div>' +
       '<div class="kpi-sub">' + esc(t('histPeriodSum', {a: fmtDate(ht.from), b: fmtDate(ht.to, true)})) + (note ? '<br>' + esc(note) : '') +
@@ -2269,7 +2325,8 @@
     var mk = keys ? keys[0] : pc.key, sk = keys ? keys[1] : pc.sub, name = L(day ? pc.label : pc.labelPeriod);
     var v = metricSum(mk, k.prevFrom, k.prevTo), sv = sk ? metricSum(sk, k.prevFrom, k.prevTo) : null;
     var when = day ? fmtDate(k.prevTo, true) : fmtRange(k.prevFrom, k.prevTo), other = Object.keys(f).filter(function (x) { return !keys || x !== mb.field; });
-    return '<article class="kpi metric-kpi prev-kpi"><div class="kpi-label">' + icon('history') + '<span class="mc-name">' +
+    var pqd = drillAttr('kpi:prevq', {kicker: L(c.name), title: name + ' · ' + when, outside: {from: k.prevFrom, to: k.prevTo}, where: {}, shown: v, shownLabel: t('drillShownOfficial')});
+    return '<article class="kpi metric-kpi prev-kpi' + (pqd ? ' drillable' : '') + '"' + pqd + '><div class="kpi-label">' + icon('history') + '<span class="mc-name">' +
       esc(name + ' · ' + when + (keys ? ' · ' + vlabel(mb.field, fsel[0]) : '')) + '</span></div><div class="kpi-value">' + fmtInt(v) + '</div>' +
       (sk ? '<div class="kpi-sub mc-subm">' + esc(L(pc.subLabel)) + ': <b>' + fmtInt(sv) + '</b></div>' : '') +
       (other.length ? '<div class="kpi-sub"><span class="mc-note">' + esc(t('mcOfficial', {n: fmtInt(v)})) + '</span></div>' : '') + '</article>';
@@ -2295,7 +2352,8 @@
       var na = metricSum(m.rateOf.num, state.from, state.to), nb = metricSum(m.rateOf.den, state.from, state.to);
       if (isNum(na) && isNum(nb)) extra = '<br><span class="mc-note">' + esc(t('pctOf', {a: fmtInt(na), b: fmtInt(nb)})) + '</span>';
     }
-    return '<article class="kpi metric-kpi pct-kpi' + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + '"><div class="kpi-label">' + icon(m.bad ? 'errors' : 'gauge') +
+    var pd = metricCardDrill(cfg(), m, null, false);
+    return '<article class="kpi metric-kpi pct-kpi' + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + (pd ? ' drillable' : '') + '"' + pd + '><div class="kpi-label">' + icon(m.bad ? 'errors' : 'gauge') +
       '<span class="mc-name">' + esc(name) + '</span></div><div class="kpi-value">' + fmtPct(v, 2) + '</div>' +
       '<div class="kpi-sub">' + (isLive() ? '' : esc(day ? t('mcPrevShort', {n: fmtPct(pv, 2)}) : t('mcPrevPeriodShort', {n: fmtPct(pv, 2)})) + ' ' + ppDelta(v, pv, m.bad)) + extra + '</div>' +
       '<div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(v) ? v : 0) + '" style="background:' + (m.bad ? RED : GOOD) + '"></i></div></div></article>';
@@ -2327,7 +2385,8 @@
       var sub = !tot ? '<span class="ds-hint">' + esc(t('dcNoDetail', {h: detailHint(d.column)})) + '</span>'
         : esc(day ? t('mcPrevShort', {n: fmtInt(pv)}) : t('mcPrevPeriodShort', {n: fmtInt(pv)})) + ' ' + dlt(v, pv, false) +
           '<br>' + esc(t('mcOfTotal', {p: fmtPct(share, 1), of: L(hm.label)})) + (d.sub ? '<br><span class="mc-note">' + esc(L(d.sub)) + '</span>' : '');
-      return '<article class="kpi metric-kpi detail-kpi"><div class="kpi-label">' + icon(d.icon || 'qty') + '<span class="mc-name">' +
+      var dcd = tot ? drillAttr('kpi:dc:' + d.key, {kicker: L(c.name), title: L(d.label), where: Object.assign({column: d.column}, d.where || {}), shown: v, shownLabel: t('drillShownCard'), total: tot}) : '';
+      return '<article class="kpi metric-kpi detail-kpi' + (dcd ? ' drillable' : '') + '"' + dcd + '><div class="kpi-label">' + icon(d.icon || 'qty') + '<span class="mc-name">' +
         esc(Object.keys(f).length ? t('mcFiltered', {label: L(d.label)}) : L(d.label)) + '</span></div>' +
         '<div class="kpi-value">' + (tot ? fmtInt(v) : '—') + '</div><div class="kpi-sub">' + sub + '</div>' +
         '<div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(share) ? share : 0) + '" style="background:' + INK + '"></i></div></div></article>';
@@ -2427,8 +2486,11 @@
       }
     }
     var ic = def.icon || (def.column === 'Chegou' ? 'check' : 'arrival_flow');
-    if (cls === 'kpi-hero') return heroCardHtml({icon: ic, title: label, value: fmtInt(big), rows: rows, sparkId: sparkId, spark: !live});
-    return '<article class="kpi ' + cls + ' hero-qty"><div class="kpi-body"><div class="kpi-label">' + icon(ic) + esc(label) + '</div>' +
+    // V4.38: o cartão abre a lista do número (Sem Movimentação: os pedidos da linha do JMS usada; Histórico: do dia mais recente).
+    var qd = drillAttr('kpi:' + cls + ':' + def.key, {kicker: L(cfg().name), title: label, where: def.column ? {column: col} : {},
+      shown: ht ? dayCur : cur, shownLabel: t('drillShownOfficial'), note: ht ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null});
+    if (cls === 'kpi-hero') return heroCardHtml({icon: ic, title: label, value: fmtInt(big), rows: rows, sparkId: sparkId, spark: !live, drill: qd});
+    return '<article class="kpi ' + cls + ' hero-qty' + (qd ? ' drillable' : '') + '"' + qd + '><div class="kpi-body"><div class="kpi-label">' + icon(ic) + esc(label) + '</div>' +
       '<div class="kpi-value">' + fmtInt(big) + '</div>' + lines +
       (live ? '' : '<div class="spark" title="' + esc(t('spark')) + '"><canvas id="' + sparkId + '" aria-label="' + esc(t('spark')) + '"></canvas></div>') + '</div></article>';
   }
@@ -2478,7 +2540,11 @@
       var sub = g ? fmtInt(g.value) + ' ' + esc(tx(c, 'shipments')) + ' · <b>' + fmtPct(pct, 1) + '</b> ' + esc(t('participation')) +
         '<br><span class="mc-note">' + esc(official ? t('tcOfficial') : partial ? t('tcPartial') : tx(c, 'distinctShipments')) + '</span>'
         : '<span class="ds-hint">' + esc(detailHint(col)) + '</span>';
-      return '<article class="kpi top-kpi"><div class="kpi-label">' + icon(dim) + esc(label) + '</div>' +
+      var mw = col ? {column: col} : {};
+      if (g) mw[dim] = g.label;
+      var mtd = g ? drillAttr('kpi:mtop:' + dim, {kicker: L(c.name) + ' · ' + label, title: L(dimLabel(dim)) + ': ' + vlabel(dim, g.label), where: mw, shown: g.value,
+        shownLabel: t(official ? 'drillShownOfficial' : 'drillShownCard'), total: total, note: histTotal() ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null}) : '';
+      return '<article class="kpi top-kpi' + (mtd ? ' drillable' : '') + '"' + mtd + '><div class="kpi-label">' + icon(dim) + esc(label) + '</div>' +
         '<div class="kpi-value text" title="' + esc(g ? vlabel(dim, g.label) : '') + '">' + (g ? esc(vlabel(dim, g.label)) : '—') + '</div><div class="kpi-sub">' + sub + '</div>' +
         '<div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(pct) ? pct : 0) + '" style="background:' + RED + '"></i></div></div></article>';
     }).join('');
@@ -2527,7 +2593,9 @@
           return '<span>' + esc(L(x.sp.label)) + ': <b>' + fmtInt(n) + '</b>' + (isNum(n) && v ? ' · ' + fmtPct(n / v * 100, 1) : '') + '</span>';
         }).join('') + '</span>' : '');
       var on = sel && sel.indexOf(s) >= 0;
-      return '<article class="kpi shift-kpi' + (sel && !on ? ' faded' : '') + (on ? ' selected' : '') + '"><div class="kpi-label">' + label + '</div>' +
+      var scd = tot ? drillAttr('kpi:sc:' + s, {kicker: L(c.name), title: t('drillShiftLabel') + ' ' + s + ' · ' + SHIFT_HOURS[s], where: {column: col, shift: s}, shown: v,
+        shownLabel: t('drillShownCard'), total: tot, note: histTotal() ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null}) : '';
+      return '<article class="kpi shift-kpi' + (sel && !on ? ' faded' : '') + (on ? ' selected' : '') + (scd ? ' drillable' : '') + '"' + scd + '><div class="kpi-label">' + label + '</div>' +
         '<div class="kpi-value">' + (tot ? fmtInt(v) : '—') + '<small class="sc-unit"> ' + esc(sc.unit ? L(sc.unit) : t('scReceived')) + '</small></div><div class="kpi-sub">' + subHtml + '</div>' +
         '<div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(pct) ? pct : 0) + '" style="background:' + SHIFT_COLORS[s] + '"></i></div></div></article>';
     }).join('');
@@ -2578,7 +2646,7 @@
       note = t('histDaySum');
     }
     var days = Core.dateRange(from, to);
-    return {key: def.key, metric: mk, type: def.type || 'bar', bad: !!def.bad, title: title, sub: def.sub, note: note, filtered: filtered, digits: def.digits || 0,
+    return {key: def.key, metric: mk, detail: def.detail || null, type: def.type || 'bar', bad: !!def.bad, title: title, sub: def.sub, note: note, filtered: filtered, digits: def.digits || 0,
       days: days, values: days.map(function (d) { return byDate[d] === undefined ? null : byDate[d]; })};
   }
   function requestDailySeries(fkey, col, from, to, fo) {
@@ -2623,13 +2691,14 @@
     var mx = null, mn = null;
     vals.forEach(function (v, i) { if (!isNum(v)) return; if (mx === null || v > vals[mx]) mx = i; if (mn === null || v < vals[mn]) mn = i; });
     var avg = have.reduce(function (a, v) { return a + v; }, 0) / have.length, prevV = last > 0 ? vals[last - 1] : null;
-    stats.innerHTML = rpStat('total', biLabel({pt: t('mDay'), zh: ''}), esc(fmtInt(vals[last])), esc(fmtDate(days[last], true)) + (isNum(prevV) ? ' ' + qtyDelta(vals[last], prevV, spec.bad) : '')) +
-      rpStat('max', biLabel({pt: t('mMax'), zh: ''}), '<span class="accent">' + esc(fmtInt(vals[mx])) + '</span>', esc(fmtDate(days[mx], true)), 'named') +
-      rpStat('min', biLabel({pt: t('mMin'), zh: ''}), '<span class="accent">' + esc(fmtInt(vals[mn])) + '</span>', esc(fmtDate(days[mn], true)) + ' · ' + esc(t('mAvg')) + ': ' + esc(fmtInt(avg)), 'named');
+    var mda = function (i) { return drillAttr('m:' + key + ':' + i, metricDayDrill(spec, i)); };
+    stats.innerHTML = rpStat('total', biLabel({pt: t('mDay'), zh: ''}), esc(fmtInt(vals[last])), esc(fmtDate(days[last], true)) + (isNum(prevV) ? ' ' + qtyDelta(vals[last], prevV, spec.bad) : ''), null, null, mda(last)) +
+      rpStat('max', biLabel({pt: t('mMax'), zh: ''}), '<span class="accent">' + esc(fmtInt(vals[mx])) + '</span>', esc(fmtDate(days[mx], true)), 'named', null, mda(mx)) +
+      rpStat('min', biLabel({pt: t('mMin'), zh: ''}), '<span class="accent">' + esc(fmtInt(vals[mn])) + '</span>', esc(fmtDate(days[mn], true)) + ' · ' + esc(t('mAvg')) + ': ' + esc(fmtInt(avg)), 'named', null, mda(mn));
     if (view === 'table' || !window.Chart) {
       destroyChart(key);
-      var rowsH = days.map(function (d, i) { return [d, vals[i], i ? vals[i - 1] : null]; }).reverse().filter(function (x) { return isNum(x[1]); }).map(function (x) {
-        return '<tr' + (x[0] === state.to ? ' class="sel"' : '') + '><td>' + esc(fmtDate(x[0], true)) + '</td><td class="num">' + fmtInt(x[1]) + '</td><td class="num">' + qtyDelta(x[1], x[2], spec.bad) + '</td></tr>';
+      var rowsH = days.map(function (d, i) { return [d, vals[i], i ? vals[i - 1] : null, i]; }).reverse().filter(function (x) { return isNum(x[1]); }).map(function (x) {
+        return '<tr' + (x[0] === state.to ? ' class="sel"' : '') + mda(x[3]) + '><td>' + esc(fmtDate(x[0], true)) + '</td><td class="num">' + fmtInt(x[1]) + '</td><td class="num">' + qtyDelta(x[1], x[2], spec.bad) + '</td></tr>';
       }).join('');
       body.innerHTML = '<div class="chart-table"><table class="data-table"><thead><tr><th>' + esc(t('date')) + '</th><th class="num">' + esc(t('qty')) +
         '</th><th class="num">' + esc(t('vsPrevDay')) + '</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>';
@@ -2665,9 +2734,19 @@
           y: {beginAtZero: !asLine, grace: '18%', grid: {color: GRID}, border: {display: false},
             ticks: {color: MUTED, precision: 0, maxTicksLimit: 7, callback: function (v) { return compactInt(v); }}}}}
     };
+    drillable(config);
     var ch = state.charts[key];
     if (ch && ch.$sig === config.$sig && ch.canvas === canvas) { ch.data = config.data; ch.options = config.options; ch.update(); }
     else { destroyChart(key); ch = new Chart(canvas, config); ch.$sig = config.$sig; state.charts[key] = ch; }
+    ch.$drill = function (i) { return metricDayDrill(spec, i); };
+  }
+  /** V4.38: dia de um gráfico diário do resumo → as remessas da lista daquele dia (a lista do número, quando há uma). */
+  function metricDayDrill(spec, i) {
+    var c = cfg(), day = spec.days[i], v = spec.values[i];
+    if (!day || !isNum(v)) return null;
+    var hm = c.heroMetric || {}, col = spec.detail || (spec.metric === hm.key ? hm.column : null);
+    return dayDrill(c, day, L(c.name) + ' · ' + L(spec.title), {where: col ? {column: col} : null, shown: v, shownLabel: t('drillShownOfficial'),
+      note: isHist() && day !== state.to ? null : histTotal() ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null});
   }
 
   // ------------------------------------------------------------------ V4.22 (Produção do Sorter): tabela cruzada
@@ -2820,7 +2899,10 @@
         value = n ? fmtMoney(sum) : '—';
         sub = n ? esc(t('amountSumSub', {n: fmtInt(n), avg: fmtMoney(sum / n)})) : esc(t('noDataHint'));
       }
-      return '<article class="kpi value-kpi"><div class="kpi-label">' + icon(d.agg === 'max' ? 'moneyTop' : (d.icon || 'money')) + esc(L(d.label)) + '</div>' +
+      // V4.38: abre as remessas com valor, da maior para a menor (a primeira é a do cartão "maior valor").
+      var vd = n ? drillAttr('kpi:value:' + (d.agg || 'sum'), {kicker: L(c.name), title: L(d.label), where: {}, sortKey: d.field, sortDir: 'desc',
+        shown: null, extra: isNum(off) ? [[t('officialJms'), fmtMoney(off)]] : null}) : '';
+      return '<article class="kpi value-kpi' + (vd ? ' drillable' : '') + '"' + vd + '><div class="kpi-label">' + icon(d.agg === 'max' ? 'moneyTop' : (d.icon || 'money')) + esc(L(d.label)) + '</div>' +
         '<div class="kpi-value money" title="' + esc(value) + '">' + esc(value) + '</div><div class="kpi-sub">' + sub + '</div>' +
         (d.agg === 'max' ? '<div class="kpi-foot"><div class="bar"><i data-w="' + (isNum(pct) ? pct : 0) + '" style="background:' + RED + '"></i></div></div>' : '') + '</article>';
     }).join('');
@@ -2861,8 +2943,8 @@
   }
   window.addEventListener('resize', debounce(function () { fillGridGaps($('#kpiGrid')); }, 150));
 
-  function kpiCard(ic, label, valueHtml, subHtml, cls) {
-    return '<article class="kpi' + (cls ? ' ' + cls : '') + '"><div class="kpi-label">' + icon(ic) + esc(label) + '</div>' +
+  function kpiCard(ic, label, valueHtml, subHtml, cls, attrs) {
+    return '<article class="kpi' + (cls ? ' ' + cls : '') + (attrs ? ' drillable' : '') + '"' + (attrs || '') + '><div class="kpi-label">' + icon(ic) + esc(label) + '</div>' +
       '<div class="kpi-value">' + valueHtml + '</div><div class="kpi-sub">' + subHtml + '</div></article>';
   }
   function deltaHtml(v, digits) {
@@ -3018,6 +3100,7 @@
       if (def.metric) return metricSpec(def);
       def = Core.chartDefFor(def, filtersObj());
       var spec = Core.buildChart(def, sm ? Core.summaryChartRows(def, sm.byDim, fo) : rows, {intervalMode: state.intervalMode});
+      spec.$def = def; // V4.38: as remessas de cada coluna (o mesmo recorte do gráfico)
       if (def.sub) spec.sub = def.sub;
       if (def.trips) spec.trips = true;
       if (def.summaryShift) shiftPieFromSummary(def, spec);
@@ -3163,6 +3246,7 @@
     if (view === 'table' || !window.Chart) {
       destroyChart(key);
       body.innerHTML = (!window.Chart ? '<p class="muted small">' + esc(t('noChartLib')) + '</p>' : '') + '<div class="chart-table">' + chartTable(spec, c) + '</div>';
+      $$('tr[data-i]', body).forEach(function (tr) { var ti = Number(tr.getAttribute('data-i')); wireDrill(tr, 'chart:' + key + ':' + ti, chartDrillSpec(spec, c, ti)); });
       return;
     }
     var isPie = spec.type === 'doughnut' || spec.type === 'pie';
@@ -3179,10 +3263,14 @@
     canvas.setAttribute('aria-label', L(spec.title));
     var nBars = spec.grouped ? spec.panel.items.length : (spec.labels || []).length, minW = Math.max(480, nBars * 64);
     if (!isPie && key !== 'evolution') host.style.minWidth = minW + 'px';
-    if (isPie) $('.pie-legend', body).innerHTML = pieLegend(spec);
+    if (isPie) {
+      $('.pie-legend', body).innerHTML = pieLegend(spec);
+      $$('.pl-row', body).forEach(function (row, pi) { wireDrill(row, 'chart:' + key + ':' + pi, chartDrillSpec(spec, c, pi)); });
+    }
     var config = key === 'evolution' ? evolutionConfig(spec, c, view === 'bars') : isPie ? pieConfig(spec)
       : spec.grouped ? rankConfig({key: key, colors: 'rank', accent: 'pct', bands: 'bottom'}, spec.panel)
       : columnChartConfig(spec, Math.max(body.clientWidth, minW));
+    drillable(config);
     var ch = state.charts[key];
     if (ch && ch.config.type === config.type && ch.$sig === config.$sig && ch.canvas === canvas) {
       ch.data.labels = config.data.labels;
@@ -3195,6 +3283,8 @@
       ch.$sig = config.$sig;
       state.charts[key] = ch;
     }
+    // V4.38: clique numa coluna, fatia, ponto ou etiqueta → as remessas dela.
+    ch.$drill = function (i) { return chartDrillSpec(spec, c, i); };
     // Colunas: a cor de cada coluna é a da meta (verde na meta, vermelha fora); sem meta, vermelha (a taxa).
     var evoBars = view === 'bars', withGoalCols = evoBars && hasGoal(c.goal);
     if (key === 'evolution') legend.innerHTML = '<div class="legend">' + (withGoalCols ? '' : '<span><i class="' + (evoBars ? '' : 'line') + '" style="background:' + RED + '"></i>' + esc(t('rate')) + '</span>') +
@@ -3215,27 +3305,27 @@
       h += '<th>' + esc(t('date')) + '</th><th class="num">' + esc(t('rate')) + '</th><th class="num">' + esc(tx(c, 'errors')) + '</th><th>' + esc(t('status')) + '</th>';
       spec.points.slice().reverse().forEach(function (p) {
         if (p.rate === null) return;
-        b += '<tr><td>' + esc(fmtDate(p.date, true)) + '</td><td class="num">' + fmtRate(p.rate, c.goal) + '</td><td class="num">' + fmtQty(p.errors) + '</td><td>' +
+        b += '<tr data-i="' + spec.points.indexOf(p) + '"><td>' + esc(fmtDate(p.date, true)) + '</td><td class="num">' + fmtRate(p.rate, c.goal) + '</td><td class="num">' + fmtQty(p.errors) + '</td><td>' +
           (p.met === null || p.met === undefined ? esc(t('noGoal')) : p.met ? '<span style="color:var(--good);font-weight:700">✓ ' + esc(t('inGoal')) + '</span>' : '<span style="color:var(--bad);font-weight:700">✗ ' + esc(t('outGoal')) + '</span>') + '</td></tr>';
       });
     } else if (spec.valueAgg) {
       var vns = spec.datasets[0].n || [];
       h += '<th>' + esc(L(dimLabel(spec.dim || spec.key))) + '</th><th class="num">' + esc(t(spec.valueAgg === 'median' ? 'usColMedian' : 'usColTime')) + '</th><th class="num">' + esc(t('usColIds')) + '</th>';
       spec.labels.forEach(function (l, i) {
-        b += '<tr><td>' + esc(vlabel(spec.dim || spec.key, l)) + '</td><td class="num">' + esc(fmtDur(spec.datasets[0].data[i])) + '</td><td class="num">' + fmtInt(vns[i]) + '</td></tr>';
+        b += '<tr data-i="' + i + '"><td>' + esc(vlabel(spec.dim || spec.key, l)) + '</td><td class="num">' + esc(fmtDur(spec.datasets[0].data[i])) + '</td><td class="num">' + fmtInt(vns[i]) + '</td></tr>';
       });
     } else if (spec.grouped) {
       var gdim = spec.dim || 'segment';
       h += '<th>' + esc(L(dimLabel('shift'))) + '</th><th>' + esc(L(dimLabel(gdim))) + '</th><th class="num">' + esc(t('qty')) + '</th><th class="num">' + esc(t('share')) + '</th>';
-      spec.panel.items.forEach(function (it) {
-        b += '<tr><td>' + esc(it.shift) + '</td><td>' + esc(vlabel(gdim, it.value)) + '</td><td class="num">' + fmtInt(it.count) + '</td><td class="num">' + fmtPct(it.pct, 2) + '</td></tr>';
+      spec.panel.items.forEach(function (it, ii) {
+        b += '<tr data-i="' + ii + '"><td>' + esc(it.shift) + '</td><td>' + esc(vlabel(gdim, it.value)) + '</td><td class="num">' + fmtInt(it.count) + '</td><td class="num">' + fmtPct(it.pct, 2) + '</td></tr>';
       });
     } else {
       h += '<th>' + esc(L(dimLabel(spec.dim || spec.key))) + '</th><th class="num">' + esc(t('qty')) + '</th><th class="num">' + esc(t('share')) + '</th>';
       var max = Math.max.apply(null, spec.datasets[0].data.concat([1]));
       spec.labels.forEach(function (l, i) {
         var v = spec.datasets[0].data[i];
-        b += '<tr><td>' + esc(vlabel(spec.dim || spec.key, l)) + '</td><td class="num"><span class="mini-bar" style="width:' + Math.round(v / max * 60) + 'px"></span>' + fmtInt(v) +
+        b += '<tr data-i="' + i + '"><td>' + esc(vlabel(spec.dim || spec.key, l)) + '</td><td class="num"><span class="mini-bar" style="width:' + Math.round(v / max * 60) + 'px"></span>' + fmtInt(v) +
           '</td><td class="num">' + fmtPct(spec.total ? v / spec.total * 100 : null, 1) + '</td></tr>';
       });
     }
@@ -3418,7 +3508,7 @@
   /** Cartões embaixo de cada gráfico: Total geral · Maior · Menor (ou "Top N somados"), como no modelo. */
   function chartStats(spec, c) {
     if (spec.key === 'evolution') return evolutionStats(spec, c);
-    if (spec.grouped) return rpStats({kind: 'byShift'}, spec.panel);
+    if (spec.grouped) return rpStats({kind: 'byShift', key: 'chart:' + spec.key}, spec.panel, L(c.name) + ' · ' + L(spec.title));
     if (spec.valueAgg) return valueChartStats(spec);
     var isPie = spec.type === 'doughnut' || spec.type === 'pie';
     var data = spec.datasets[0].data;
@@ -3435,12 +3525,16 @@
     var fq = spec.fromMetrics ? fmtQty : fmtInt;
     var both = function (n) { return '<em>' + esc(fq(n)) + '</em> <span class="rp-sep">|</span> ' + esc(fmtPct(pct(n), 2)); };
     var name = function (i) { return '<span class="accent">' + esc(vlabel(spec.dim || spec.key, spec.labels[i])) + '</span>'; };
-    var out = [rpStat('total', biLabel(RP_TEXT.total), esc(fq(total)), esc(fmtPct(100, 2)))];
-    out.push(rpStat('max', biLabel(cs.max || {pt: 'Maior ' + lcFirst(dl.pt), zh: '最多' + (dl.zh || '')}), name(maxI), both(data[maxI]), 'named'));
+    // V4.38: cada cartão abre as remessas dele (Total geral = todas as do gráfico).
+    var da = function (i) { return drillAttr('chart:' + spec.key + ':' + i, chartDrillSpec(spec, c, i)); };
+    var out = [rpStat('total', biLabel(RP_TEXT.total), esc(fq(total)), esc(fmtPct(100, 2)), null, null, drillAttr('chart:' + spec.key + ':all', chartAllSpec(spec, c)))];
+    out.push(rpStat('max', biLabel(cs.max || {pt: 'Maior ' + lcFirst(dl.pt), zh: '最多' + (dl.zh || '')}), name(maxI), both(data[maxI]), 'named', null, da(maxI)));
     if (spec.others > 0) {
-      var shown = data.reduce(function (a, v) { return a + v; }, 0);
-      out.push(rpStat('top', biLabel(RP_TEXT.topN, {n: data.length}), esc(fmtInt(shown)), '<em>' + esc(fmtPct(pct(shown), 2)) + '</em> ' + esc(t('ofTotalShort'))));
-    } else out.push(rpStat('min', biLabel(cs.min || {pt: 'Menor ' + lcFirst(dl.pt), zh: '最少' + (dl.zh || '')}), name(minI), both(data[minI]), 'named'));
+      var shown = data.reduce(function (a, v) { return a + v; }, 0), tw = {};
+      tw[spec.dim || spec.key] = spec.labels.slice();
+      out.push(rpStat('top', biLabel(RP_TEXT.topN, {n: data.length}), esc(fmtInt(shown)), '<em>' + esc(fmtPct(pct(shown), 2)) + '</em> ' + esc(t('ofTotalShort')), null, null,
+        drillAttr('chart:' + spec.key + ':top', Object.assign(chartAllSpec(spec, c), {where: tw, title: fill(L(RP_TEXT.topN), {n: data.length}) + ' · ' + L(spec.title), shown: shown, total: total}))));
+    } else out.push(rpStat('min', biLabel(cs.min || {pt: 'Menor ' + lcFirst(dl.pt), zh: '最少' + (dl.zh || '')}), name(minI), both(data[minI]), 'named', null, da(minI)));
     return out.join('');
   }
   /** Cartões embaixo de um gráfico de tempo (agg) — itens com tempo, maior e menor tempo. */
@@ -3452,9 +3546,10 @@
     var minI = idx.reduce(function (m, i) { return data[i] < data[m] ? i : m; }, idx[0]);
     var name = function (i) { return '<span class="accent">' + esc(vlabel(spec.dim || spec.key, spec.labels[i])) + '</span>'; };
     var sub = function (i) { return '<em>' + esc(fmtDur(data[i])) + '</em> <span class="rp-sep">|</span> ' + esc(t('usTipIds', {n: fmtInt(ns[i])})); };
-    return rpStat('total', biLabel({pt: 'Itens com tempo', zh: '有时长的项'}), esc(fmtInt(spec.total)), esc(t('usTimedHint'))) +
-      rpStat('max', biLabel({pt: 'Maior tempo', zh: '最长'}), name(maxI), sub(maxI), 'named') +
-      (idx.length > 1 ? rpStat('min', biLabel({pt: 'Menor tempo', zh: '最短'}), name(minI), sub(minI), 'named') : '');
+    var c = cfg(), da = function (i) { return drillAttr('chart:' + spec.key + ':' + i, chartDrillSpec(spec, c, i)); };
+    return rpStat('total', biLabel({pt: 'Itens com tempo', zh: '有时长的项'}), esc(fmtInt(spec.total)), esc(t('usTimedHint')), null, null, drillAttr('chart:' + spec.key + ':all', chartAllSpec(spec, c))) +
+      rpStat('max', biLabel({pt: 'Maior tempo', zh: '最长'}), name(maxI), sub(maxI), 'named', null, da(maxI)) +
+      (idx.length > 1 ? rpStat('min', biLabel({pt: 'Menor tempo', zh: '最短'}), name(minI), sub(minI), 'named', null, da(minI)) : '');
   }
   /** Cartões da evolução: dias na meta, maior e menor taxa de TODOS os dias mostrados no gráfico. */
   function evolutionStats(spec, c) {
@@ -3466,8 +3561,10 @@
     var range = fmtDate(pts[0].date, true) + ' – ' + fmtDate(pts[pts.length - 1].date, true);
     return rpStat('goal', biLabel(RP_TEXT.daysInGoal), withGoal ? esc(met + ' / ' + pts.length) : '—',
         withGoal ? '<em>' + esc(fmtPct(met / pts.length * 100, 0)) + '</em> · ' + esc(range) : esc(t('noGoal')) + ' · ' + esc(range)) +
-      rpStat('max', biLabel(RP_TEXT.maxRate), '<span class="accent">' + esc(fmtRate(hi.rate, c.goal)) + '</span>', esc(fmtDate(hi.date, true)), 'named') +
-      rpStat('min', biLabel(RP_TEXT.minRate), '<span class="accent">' + esc(fmtRate(lo.rate, c.goal)) + '</span>', esc(fmtDate(lo.date, true)), 'named');
+      rpStat('max', biLabel(RP_TEXT.maxRate), '<span class="accent">' + esc(fmtRate(hi.rate, c.goal)) + '</span>', esc(fmtDate(hi.date, true)), 'named', null,
+        drillAttr('chart:evolution:' + spec.points.indexOf(hi), chartDrillSpec(spec, c, spec.points.indexOf(hi)))) +
+      rpStat('min', biLabel(RP_TEXT.minRate), '<span class="accent">' + esc(fmtRate(lo.rate, c.goal)) + '</span>', esc(fmtDate(lo.date, true)), 'named', null,
+        drillAttr('chart:evolution:' + spec.points.indexOf(lo), chartDrillSpec(spec, c, spec.points.indexOf(lo))));
   }
 
   // ------------------------------------------------------------------ tabela resumo (Envio Errado: segmentos ofensores)
@@ -3521,8 +3618,8 @@
     return esc(a) + (b && b !== a ? '<small>' + esc(b) + '</small>' : '');
   }
   function rpItemLabel(p, it) { return vlabel(p.dim, it.value) + (p.extra && it.extra ? ' - ' + vlabel(p.extra, it.extra) : ''); }
-  function rpStat(ic, labelHtml, valueHtml, subHtml, cls, side) {
-    return '<div class="rp-stat' + (cls ? ' ' + cls : '') + '"><span class="rp-ico">' + rpIcon(ic) + '</span><div class="rp-copy"><span class="rp-label">' + labelHtml + '</span>' +
+  function rpStat(ic, labelHtml, valueHtml, subHtml, cls, side, attrs) {
+    return '<div class="rp-stat' + (cls ? ' ' + cls : '') + (attrs ? ' drillable' : '') + '"' + (attrs || '') + '><span class="rp-ico">' + rpIcon(ic) + '</span><div class="rp-copy"><span class="rp-label">' + labelHtml + '</span>' +
       '<b class="rp-value">' + valueHtml + '</b>' + (subHtml ? '<span class="rp-sub">' + subHtml + '</span>' : '') + '</div>' + (side || '') + '</div>';
   }
   function rpDonut(pct) {
@@ -3531,28 +3628,35 @@
       '<circle cx="22" cy="22" r="' + r + '" class="rp-arc" stroke-dasharray="' + len.toFixed(2) + ' ' + c.toFixed(2) + '" transform="rotate(-90 22 22)"/></svg>' +
       '<span>' + esc(fmtPct(pct, 2)) + '</span></span>';
   }
-  function rpStats(def, p) {
+  function rpStats(def, p, kicker) {
     var both = function (n, pct) { return '<em>' + esc(fmtInt(n)) + '</em> <span class="rp-sep">|</span> ' + esc(fmtPct(pct, 2)); };
-    var out = [];
+    var out = [], id = def.key ? String(def.key).indexOf(':') > 0 ? def.key : 'rp:' + def.key : 'rp', kk = kicker || (def.title ? L(cfg().name) + ' · ' + L(def.title) : L(cfg().name));
+    // V4.38: cada cartão abre as remessas dele (total, turno, grupo, maior e menor).
+    var dAll = function (w, title, n) { return drillAttr(id + ':' + title, {kicker: kk, title: title, where: w, shown: n, shownLabel: t('drillShown'), total: p.total}); };
+    var dIt = function (it) { return drillAttr(id + ':it:' + p.items.indexOf(it), panelItemSpec(p, it, kk)); };
+    var totalTitle = def.title ? L(def.title) : L(RP_TEXT.total);
     if (def.kind === 'byShift' && !def.stats) {
-      out.push(rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(p.total)), esc(fmtPct(100, 2)), 'solid'));
+      out.push(rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(p.total)), esc(fmtPct(100, 2)), 'solid', null, dAll({shift: ['T1', 'T2', 'T3']}, totalTitle, p.total)));
       p.groups.slice().sort(function (a, b) { return b.count - a.count; }).forEach(function (g) {
-        out.push(rpStat('shift', biLabel(RP_TEXT.shiftTotal, {s: g.shift}), esc(fmtInt(g.count)), '<em>' + esc(fmtPct(g.pct, 2)) + '</em>', 'shift', rpDonut(g.pct)));
+        out.push(rpStat('shift', biLabel(RP_TEXT.shiftTotal, {s: g.shift}), esc(fmtInt(g.count)), '<em>' + esc(fmtPct(g.pct, 2)) + '</em>', 'shift', rpDonut(g.pct),
+          dAll({shift: g.shift}, fill(L(RP_TEXT.shiftTotal), {s: g.shift}), g.count)));
       });
       return out.join('');
     }
     if (def.kind === 'byGroup' && !def.stats) {
-      out.push(rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(p.total)), esc(fmtPct(100, 2)), 'solid'));
+      out.push(rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(p.total)), esc(fmtPct(100, 2)), 'solid', null, dAll({}, totalTitle, p.total)));
       p.groups.forEach(function (g) {
-        out.push(rpStat('place', esc(vlabel(p.groupBy, g.group)), esc(fmtInt(g.count)), '<em>' + esc(fmtPct(g.pct, 2)) + '</em>', 'shift', rpDonut(g.pct)));
+        var gw = {}; gw[p.groupBy] = g.group;
+        out.push(rpStat('place', esc(vlabel(p.groupBy, g.group)), esc(fmtInt(g.count)), '<em>' + esc(fmtPct(g.pct, 2)) + '</em>', 'shift', rpDonut(g.pct),
+          dAll(gw, L(dimLabel(p.groupBy)) + ': ' + vlabel(p.groupBy, g.group), g.count)));
       });
       return out.join('');
     }
     var st = def.stats || {max: RP_TEXT.max, min: RP_TEXT.min};
     var name = function (it) { return esc(rpItemLabel(p, it)) + (it.shift ? ' <span class="rp-shift">(' + esc(it.shift) + ')</span>' : ''); };
-    out.push(rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(p.total)), esc(fmtPct(100, 2))));
-    out.push(rpStat('max', biLabel(st.max), '<span class="accent">' + name(p.max) + '</span>', both(p.max.count, p.max.pct), 'named'));
-    out.push(rpStat('min', biLabel(st.min), '<span class="accent">' + name(p.min) + '</span>', both(p.min.count, p.min.pct), 'named'));
+    out.push(rpStat('total', biLabel(RP_TEXT.total), esc(fmtInt(p.total)), esc(fmtPct(100, 2)), null, null, dAll({}, totalTitle, p.total)));
+    out.push(rpStat('max', biLabel(st.max), '<span class="accent">' + name(p.max) + '</span>', both(p.max.count, p.max.pct), 'named', null, dIt(p.max)));
+    out.push(rpStat('min', biLabel(st.min), '<span class="accent">' + name(p.min) + '</span>', both(p.min.count, p.min.pct), 'named', null, dIt(p.min)));
     return out.join('');
   }
   function roundRectPath(ctx, x, y, w, h, r) {
@@ -3708,7 +3812,7 @@
     canvas.setAttribute('aria-label', L(def.title) + ': ' + p.items.slice(0, 20).map(function (it) {
       return (p.kind === 'byGroup' ? vlabel(p.groupBy, it.group) + ' › ' : '') + rpItemLabel(p, it) + (it.shift ? ' ' + it.shift : '') + ' ' + fmtInt(it.count) + ' (' + fmtPct(it.pct, 2) + ')';
     }).join('; '));
-    var config = rankConfig(def, p), ch = state.charts[key];
+    var config = drillable(rankConfig(def, p)), ch = state.charts[key];
     if (ch && ch.$sig === config.$sig && ch.canvas === canvas) {
       ch.data.labels = config.data.labels;
       ch.data.datasets = config.data.datasets;
@@ -3720,6 +3824,8 @@
       ch.$sig = config.$sig;
       state.charts[key] = ch;
     }
+    var rk = L(cfg().name) + ' · ' + L(def.title);
+    ch.$drill = function (i) { return panelItemSpec(p, p.items[i], rk); };
   }
 
   // ------------------------------------------------------------------ Recebimento: subcolunas com os dias anteriores
@@ -4043,6 +4149,444 @@
         $('#detailCard').scrollIntoView({block: 'start', behavior: 'smooth'});
       });
     });
+  }
+
+  // ------------------------------------------------------------------ V4.38: remessas de um número (clique em colunas, cartões e etiquetas)
+  /**
+   * Pedidos: "quando clicar nas colunas, nos cartões ou balões deve abrir uma aba que mostra as remessas que fazem parte desses
+   * dados" (vídeo do Controle de Pátio), "padrão de designer do dash principal", "baixar essa tabela quando aberta", "os valores
+   * envolvidos quando seleciono a opção" e "selecionar o turno envolvido". Uma janela por cima do painel: os valores do item
+   * clicado, os turnos (Todos / T1 / T2 / T3), busca, Excel e CSV e a tabela no padrão da Tabela de remessas.
+   *
+   * d = {kicker, title, where (Core.drillRows), base (linhas; padrão: as do painel com os filtros), shown (número do item),
+   *      shownFmt, shownLabel, total (para a participação), totalLabel, extra: [[rótulo, valor]], note, sortKey, sortDir,
+   *      outside: {from, to} (período fora do carregado: botão para abrir no painel), hist (lista só do dia mais recente)}
+   */
+  var DRILL_PAGE = 100;
+  /** Painel com lista de remessas (a Eficiência e a Produção do Sorter não têm remessas: sem janela). */
+  function drillOn(c) { return !!(c && !c.efficiency && !c.hideDetailTable && ((c.table && c.table.length) || (c.tables && c.tables.length))); }
+  function drillAttr(id, d) {
+    if (!d || !drillOn(cfg())) return '';
+    (state.drillReg || (state.drillReg = {}))[id] = d;
+    return ' data-drill="' + esc(id) + '" role="button" tabindex="0" aria-haspopup="dialog" aria-label="' + esc(t('drillHint') + ': ' + (d.title || '')) + '"';
+  }
+  /** Liga um elemento já desenhado (linha de tabela, legenda) a um item. */
+  function wireDrill(el, id, d) {
+    if (!el || !d || !drillOn(cfg())) return;
+    (state.drillReg || (state.drillReg = {}))[id] = d;
+    el.setAttribute('data-drill', id); el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.setAttribute('aria-haspopup', 'dialog');
+  }
+  function drillFromEvent(e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-drill]') : null;
+    if (!el || e.target.closest('a, input, select, textarea, .seg, .chart-tools, .drill')) return null;
+    var b = e.target.closest('button');
+    if (b && b !== el && el.contains(b)) return null;
+    return (state.drillReg || {})[el.getAttribute('data-drill')] || null;
+  }
+  function bindDrillEvents() {
+    document.addEventListener('click', function (e) { var d = drillFromEvent(e); if (d) openDrill(d); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.drill) { closeDrill(); return; }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.hasAttribute && e.target.hasAttribute('data-drill')) {
+        var d = (state.drillReg || {})[e.target.getAttribute('data-drill')];
+        if (d) { e.preventDefault(); openDrill(d); }
+      }
+    });
+  }
+  /** Colunas da tabela: as da Tabela de remessas (ou a tabela da lista clicada, quando o painel tem uma por lista). */
+  function drillCols(c, d) {
+    var col = d.where && d.where.column, tb = col ? (c.tables || []).filter(function (x) { return x.column === col; })[0] : null;
+    var cols = (c.table && c.table.length ? c.table : null) || (tb && tb.cols) || ((c.tables || [])[0] || {}).cols || [];
+    return cols.filter(function (x) { return x[0] !== 'column' || (c.tables || []).length > 1; });
+  }
+  function openDrill(d) {
+    if (!d || !state.data || state.view !== 'dashboard' || !drillOn(cfg())) return;
+    var c = cfg(), sm = !!state.data.summary;
+    var rows = d.outside || sm ? [] : Core.drillRows(d.base || state.filtered, d.where || {});
+    var fixedShift = d.where && d.where.shift !== undefined;
+    state.drill = {d: d, c: c, all: rows, shift: 'all', q: '', sortKey: d.sortKey || null, sortDir: d.sortDir || 'desc', page: 1,
+      cols: drillCols(c, d), sm: sm, shifts: !fixedShift && rows.some(function (r) { return /^T[123]$/.test(String(r.shift || '')); })};
+    var box = $('#drillOverlay');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'drillOverlay'; box.className = 'drill-backdrop';
+      box.setAttribute('role', 'presentation');
+      box.addEventListener('mousedown', function (e) { if (e.target === box) closeDrill(); });
+      document.body.appendChild(box);
+    }
+    box.hidden = false;
+    document.body.classList.add('drill-open');
+    renderDrill(true);
+  }
+  function closeDrill() {
+    var box = $('#drillOverlay');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    document.body.classList.remove('drill-open');
+    var back = state.drill && state.drill.back;
+    state.drill = null;
+    if (back && back.focus) try { back.focus(); } catch (e) { /* elemento redesenhado */ }
+  }
+  /** Linhas do turno escolhido (antes da busca): os valores e o download seguem o turno. */
+  function drillShiftRows() {
+    var s = state.drill;
+    if (s.shift === 'all') return s.all;
+    return s.all.filter(function (r) { var v = String(r.shift || ''); return s.shift === 'NA' ? !/^T[123]$/.test(v) : v === s.shift; });
+  }
+  function drillVisible() {
+    var s = state.drill, rows = drillShiftRows(), q = s.q.toLocaleLowerCase(locale()), cols = s.cols;
+    if (q) rows = rows.filter(function (r) { return cols.some(function (col) { return cellText(col[0], r[col[0]]).toLocaleLowerCase(locale()).indexOf(q) >= 0; }); });
+    var key = s.sortKey, dir = s.sortDir === 'asc' ? 1 : -1, out = rows.slice();
+    if (key) {
+      out.sort(function (a, b) {
+        var x = a[key], y = b[key];
+        if (key === 'amount') { x = parseAmount(x); y = parseAmount(y); return ((x === null ? -Infinity : x) - (y === null ? -Infinity : y) || 0) * dir; }
+        if (isNum(x) && isNum(y) && key !== 'shipment' && key !== 'waybill') return (Number(x) - Number(y)) * dir;
+        return cmpText(x || '', y || '') * dir;
+      });
+    } else if (s.c.grouped) {
+      out.sort(function (a, b) { return (Number(b.qty) || 0) - (Number(a.qty) || 0) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0); });
+    } else {
+      out.sort(function (a, b) {
+        if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+        var x = String(a.shipment || a.waybill || ''), y = String(b.shipment || b.waybill || '');
+        return x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
+      });
+    }
+    return out;
+  }
+  /** Os valores do item clicado (pedido "os valores envolvidos quando seleciono a opção"), com o turno escolhido. */
+  function drillValues(rows) {
+    var s = state.drill, d = s.d, c = s.c, n = Core.distinctCount(rows), all = Core.distinctCount(s.all), unit = tx(c, 'shipments');
+    var out = [], shiftOn = s.shift !== 'all';
+    var chip = function (label, value, sub, cls) { out.push({label: label, value: value, sub: sub || '', cls: cls || ''}); };
+    if (s.sm || d.outside) {
+      if (isNum(d.shown)) chip(d.shownLabel || t('drillShown'), (d.shownFmt || fmtInt)(d.shown), '', 'main');
+    } else {
+      chip(shiftOn ? t('drillInShift', {s: s.shift === 'NA' ? t('drillNoShift') : s.shift}) : t('drillListQty'), fmtInt(n), unit, 'main');
+      if (shiftOn && all) chip(t('drillShiftShare'), fmtPct(n / all * 100, 1), t('drillOfItem', {n: fmtInt(all)}));
+      if (isNum(d.shown) && !shiftOn) chip(d.shownLabel || t('drillShown'), (d.shownFmt || fmtInt)(d.shown), d.shownSub || '');
+      if (isNum(d.total) && d.total > 0) chip(t('drillShare'), fmtPct(n / d.total * 100, 1), t('drillOfTotal', {n: fmtInt(d.total)}) + (d.totalLabel ? ' · ' + d.totalLabel : ''));
+      // Valor (Extravio / Avaria): a soma do campo dos cartões de valor nas remessas da janela.
+      var vf = ((c.valueCards || [])[0] || {}).field;
+      if (vf) {
+        var sum = 0, has = 0;
+        rows.forEach(function (r) { var v = parseAmount(r[vf]); if (v !== null) { sum += v; has++; } });
+        if (has) chip(L(dimLabel(vf)), fmtMoney(sum), t('drillAmountOf', {n: fmtInt(has)}));
+      }
+    }
+    (d.extra || []).forEach(function (x) { chip(x[0], x[1], x[2] || ''); });
+    chip(d.when ? t('drillDay') : t('drillPeriod'), d.when || fmtRange(state.from, state.to), '');
+    return out;
+  }
+  function renderDrill(first) {
+    var s = state.drill, box = $('#drillOverlay');
+    if (!s || !box) return;
+    var d = s.d, c = s.c, unit = tx(c, 'shipments');
+    if (first) {
+      var f = filtersObj(), fk = Object.keys(f);
+      var filters = fk.length ? '<p class="drill-filters">' + icon('info') + '<span>' + esc(t('drillFilters')) + ': ' + esc(fk.map(function (k) {
+        return L(dimLabel(k)) + ' = ' + f[k].map(function (v) { return vlabel(k, v); }).join(', ');
+      }).join(' · ')) + '</span></p>' : '';
+      box.innerHTML = '<section class="drill card" role="dialog" aria-modal="true" aria-labelledby="drillTitle">' +
+        '<header class="drill-head"><div class="drill-titles"><span class="kicker">' + esc(d.kicker || L(c.name)) + '</span>' +
+        '<h2 id="drillTitle">' + esc(d.title || '') + '</h2><p class="drill-sub" id="drillSub"></p></div>' +
+        '<div class="drill-actions">' +
+        (s.sm || d.outside ? '' : '<button type="button" class="btn btn-red" data-act="xlsx">' + icon('download') + esc(t('drillExcel')) + '</button>' +
+          '<button type="button" class="btn btn-light" data-act="csv">' + esc(t('drillCsv')) + '</button>') +
+        '<button type="button" class="btn btn-light drill-close" data-act="close" aria-label="' + esc(t('drillClose')) + '">' + icon('x') + esc(t('drillClose')) + '</button></div></header>' +
+        '<div class="drill-values" id="drillValues"></div>' + filters +
+        (d.note ? '<p class="drill-note">' + icon('info') + '<span>' + esc(d.note) + '</span></p>' : '') +
+        (s.sm ? '<div class="drill-empty">' + icon('warn') + '<div><b>' + esc(t('drillSummaryTitle')) + '</b><span>' + esc(t('drillSummaryMode')) + '</span></div></div>'
+          : d.outside ? '<div class="drill-empty">' + icon('calendar') + '<div><b>' + esc(t('drillOutsideTitle')) + '</b><span>' +
+            esc(t('drillOutside', {p: fmtRange(d.outside.from, d.outside.to), q: fmtRange(state.from, state.to)})) + '</span>' +
+            (d.hist ? '' : '<button type="button" class="btn btn-dark" data-act="period">' + icon('calendar') + esc(t('drillOpenPeriod', {p: fmtRange(d.outside.from, d.outside.to)})) + '</button>') + '</div></div>'
+          : '<div class="drill-tools"><div class="drill-shifts" id="drillShifts"></div>' +
+            '<label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/></svg>' +
+            '<input type="text" id="drillFind" autocomplete="off" placeholder="' + esc(tx(c, 'tableFind')) + '"></label></div>' +
+            '<div class="table-scroll drill-scroll"><table class="data-table" id="drillTable"><thead></thead><tbody></tbody></table></div>' +
+            '<div class="table-foot"><span class="note" id="drillNote"></span><div class="pager" id="drillPager"></div></div>') +
+        '</section>';
+      s.back = document.activeElement;
+      $$('[data-act]', box).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var a = b.getAttribute('data-act');
+          if (a === 'close') closeDrill();
+          else if (a === 'csv') drillDownload('csv');
+          else if (a === 'xlsx') drillDownload('xlsx');
+          else if (a === 'period') { var o = d.outside; closeDrill(); state.from = o.from; state.to = o.to; loadDashboard({}); }
+        });
+      });
+      var fi = $('#drillFind');
+      if (fi) fi.addEventListener('input', debounce(function (e) { s.q = e.target.value.trim(); s.page = 1; renderDrill(false); }, 160));
+      var cb = $('.drill-close', box); if (cb) cb.focus();
+    }
+    var shown = s.sm || d.outside ? [] : drillShiftRows();
+    $('#drillValues').innerHTML = drillValues(shown).map(function (x) {
+      return '<div class="dv' + (x.cls ? ' ' + x.cls : '') + '"><span class="dv-label">' + esc(x.label) + '</span><b class="dv-value">' + esc(x.value) + '</b>' +
+        (x.sub ? '<span class="dv-sub">' + esc(x.sub) + '</span>' : '') + '</div>';
+    }).join('');
+    if (s.sm || d.outside) { $('#drillSub').textContent = ''; return; }
+    // Turnos (pedido "selecionar o turno envolvido"): Todos, T1, T2, T3 e Sem turno, com a quantidade de cada um.
+    var sb = $('#drillShifts');
+    if (s.shifts) {
+      var cnt = {}, tot = 0;
+      s.all.forEach(function (r) { var v = String(r.shift || ''), k = /^T[123]$/.test(v) ? v : 'NA', w = Core.weight(r); cnt[k] = (cnt[k] || 0) + w; tot += w; });
+      var opts = [['all', t('drillAllShifts'), tot]].concat(['T1', 'T2', 'T3'].map(function (x) { return [x, x, cnt[x] || 0, SHIFT_HOURS[x]]; }))
+        .concat(cnt.NA ? [['NA', t('drillNoShift'), cnt.NA]] : []);
+      sb.innerHTML = '<span class="drill-shift-label">' + esc(t('drillShiftLabel')) + '</span><div class="seg" role="tablist">' + opts.map(function (o) {
+        return '<button type="button" role="tab" data-s="' + o[0] + '" aria-selected="' + (s.shift === o[0]) + '"' + (o[2] || o[0] === 'all' ? '' : ' disabled') + '>' +
+          (SHIFT_COLORS[o[0]] ? '<i class="dot" style="background:' + SHIFT_COLORS[o[0]] + '"></i>' : '') + esc(o[1]) + (o[3] ? '<span class="sh-h"> · ' + esc(o[3]) + '</span>' : '') + ' <em>' + fmtInt(o[2]) + '</em></button>';
+      }).join('') + '</div>';
+      $$('button[data-s]', sb).forEach(function (b) {
+        b.addEventListener('click', function () { s.shift = b.getAttribute('data-s'); s.page = 1; renderDrill(false); });
+      });
+    } else sb.innerHTML = '';
+    var rows = drillVisible(), cols = s.cols, pages = Math.max(1, Math.ceil(rows.length / DRILL_PAGE));
+    if (s.page > pages) s.page = pages;
+    var slice = rows.slice((s.page - 1) * DRILL_PAGE, s.page * DRILL_PAGE), q = s.q;
+    var table = $('#drillTable');
+    $('thead', table).innerHTML = '<tr>' + cols.map(function (col) {
+      var mark = s.sortKey === col[0] ? (s.sortDir === 'asc' ? '▲' : '▼') : '↕';
+      var main = state.lang === 'zh' ? col[2] : col[1], other = state.lang === 'zh' ? col[1] : col[2];
+      return '<th scope="col" data-k="' + col[0] + '" tabindex="0"' + (s.sortKey === col[0] ? ' aria-sort="' + (s.sortDir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
+        esc(main) + '<span class="sort">' + mark + '</span><small>' + esc(other) + '</small></th>';
+    }).join('') + '</tr>';
+    $('tbody', table).innerHTML = slice.map(function (r) {
+      return '<tr>' + cols.map(function (col) { var v = cellText(col[0], r[col[0]]); return '<td title="' + esc(v) + '">' + highlight(v || '—', q) + '</td>'; }).join('') + '</tr>';
+    }).join('') || '<tr class="empty-row"><td colspan="' + Math.max(1, cols.length) + '">' + esc(t(s.all.length ? 'noRows' : 'drillNoRows')) + '</td></tr>';
+    $$('thead th', table).forEach(function (th) {
+      var sortBy = function () {
+        var k = th.getAttribute('data-k');
+        if (s.sortKey === k) s.sortDir = s.sortDir === 'asc' ? 'desc' : 'asc'; else { s.sortKey = k; s.sortDir = 'asc'; }
+        s.page = 1; renderDrill(false);
+      };
+      th.addEventListener('click', sortBy);
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(); } });
+    });
+    var nAll = Core.distinctCount(drillShiftRows()), nVis = Core.distinctCount(rows);
+    $('#drillSub').textContent = t('drillOf', {n: fmtInt(nVis), m: fmtInt(nAll), u: unit}) + ' · ' + (d.when || fmtRange(state.from, state.to)) + ' · ' + t('drillSource');
+    $('#drillNote').textContent = d.hist ? t('drillHistNote', {d: fmtDate(state.to, true)}) : detailIsPartial() ? t('tablePartial') : t('drillLines', {n: fmtInt(rows.length)});
+    var pager = $('#drillPager'), p = s.page;
+    if (pages <= 1) pager.innerHTML = '';
+    else {
+      var nums = [], last = 0, html = '<button type="button" data-p="' + (p - 1) + '"' + (p === 1 ? ' disabled' : '') + ' aria-label="‹">‹</button>';
+      for (var i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - p) <= 1) nums.push(i);
+      nums.forEach(function (n) { if (n - last > 1) html += '<span>…</span>'; html += '<button type="button" data-p="' + n + '"' + (n === p ? ' class="active" aria-current="page"' : '') + '>' + n + '</button>'; last = n; });
+      pager.innerHTML = html + '<button type="button" data-p="' + (p + 1) + '"' + (p === pages ? ' disabled' : '') + ' aria-label="›">›</button>';
+      $$('button', pager).forEach(function (b) {
+        b.addEventListener('click', function () { s.page = Math.max(1, Math.min(pages, Number(b.getAttribute('data-p')))); renderDrill(false); $('.drill-scroll').scrollTop = 0; });
+      });
+    }
+  }
+  /** Nome do arquivo: painel, item, turno e período. */
+  function drillFileName(ext) {
+    var s = state.drill, slug = String(s.d.title || 'remessas').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50);
+    return 'JT_' + dataKey() + '_' + (slug || 'remessas') + (s.shift !== 'all' ? '_' + s.shift : '') + '_' + state.from + (state.to !== state.from ? '_a_' + state.to : '') + '.' + ext;
+  }
+  /** Baixa a tabela aberta (turno e busca escolhidos), todas as páginas: Excel (.xlsx, com uma aba de valores) ou CSV. */
+  function drillDownload(fmt) {
+    var s = state.drill;
+    if (!s) return;
+    var rows = drillVisible(), cols = s.cols;
+    var head = cols.map(function (col) { return col[1] + ' / ' + col[2]; });
+    var raw = function (r, col) {
+      var k = col[0], v = r[k];
+      if ((k === 'qty' || k === 'pieces' || k === 'items' || k === 'respShare') && isNum(v)) return Number(v);
+      if (k === 'amount' && isNum(parseAmount(v))) return parseAmount(v);
+      return k === 'shipment' || k === 'waybill' || /^trip/.test(k) ? String(v === null || v === undefined ? '' : v) : cellText(k, v);
+    };
+    if (fmt === 'csv') {
+      var q = function (v) { v = String(v === null || v === undefined ? '' : v); return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var lines = [head.map(q).join(';')];
+      rows.forEach(function (r) { lines.push(cols.map(function (col) { var v = raw(r, col); return q(col[0] === 'shipment' || col[0] === 'waybill' || /^trip/.test(col[0]) ? '\t' + v : v); }).join(';')); });
+      downloadBlob(new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'}), drillFileName('csv'));
+    } else {
+      var vals = drillValues(drillShiftRows()).map(function (x) { return [x.label, x.value + (x.sub ? ' ' + x.sub : '')]; });
+      var info = [[t('drillSheetItem'), s.d.title || ''], [t('drillSheetPanel'), s.d.kicker || L(s.c.name)]]
+        .concat(s.shift !== 'all' ? [[t('drillShiftLabel'), s.shift === 'NA' ? t('drillNoShift') : s.shift]] : [])
+        .concat(s.q ? [[t('drillSheetSearch'), s.q]] : []).concat(vals);
+      var f = filtersObj();
+      Object.keys(f).forEach(function (k) { info.push([t('drillFilters') + ' · ' + L(dimLabel(k)), f[k].map(function (v) { return vlabel(k, v); }).join(', ')]); });
+      downloadBlob(xlsxBlob([{name: t('drillSheetRows'), head: head, rows: rows.map(function (r) { return cols.map(function (col) { return raw(r, col); }); }), widths: cols.map(function (col) { return /shipment|waybill|trip/.test(col[0]) ? 22 : /Time|date/.test(col[0]) ? 19 : 18; })},
+        {name: t('drillSheetSummary'), head: [t('drillSheetWhat'), t('drillSheetValue')], rows: info, widths: [34, 60]}]), drillFileName('xlsx'));
+    }
+    toast(t('drillReady', {n: fmtInt(rows.length)}), 'success');
+  }
+
+  // ------------------------------------------------------------------ V4.38: Excel (.xlsx) feito no navegador (sem servidor)
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_TABLE[n] = c >>> 0; }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  /** ZIP sem compressão (o .xlsx é um ZIP de XMLs). files = [{name, text}]. */
+  function zipStore(files, mime) {
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, 0, true); lh.setUint16(12, 0x5A21, true); lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true);
+      lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(lh, name, data);
+      var ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, 0, true); ch.setUint16(14, 0x5A21, true); ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, name.length, true); ch.setUint16(30, 0, true); ch.setUint16(32, 0, true); ch.setUint16(34, 0, true); ch.setUint16(36, 0, true);
+      ch.setUint32(38, 0, true); ch.setUint32(42, offset, true);
+      central.push(ch, name);
+      offset += 30 + name.length + data.length;
+    });
+    var size = central.reduce(function (a, p) { return a + p.byteLength; }, 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true); end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+    return new Blob(parts.concat(central, [end]), {type: mime || 'application/zip'});
+  }
+  function xmlText(v) {
+    return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function xlsxCol(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  /** Planilha .xlsx com uma aba por item de sheets = [{name, head, rows, widths}]; cabeçalho em vermelho, travado no topo. */
+  function xlsxBlob(sheets) {
+    var NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    var XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    var cell = function (ref, v, st) {
+      if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + (st ? ' s="' + st + '"' : '') + '><v>' + v + '</v></c>';
+      return '<c r="' + ref + '" t="inlineStr"' + (st ? ' s="' + st + '"' : '') + '><is><t xml:space="preserve">' + xmlText(v) + '</t></is></c>';
+    };
+    var files = [], names = {};
+    var sheetName = function (n, i) {
+      var x = String(n || ('Aba ' + (i + 1))).replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Aba ' + (i + 1);
+      while (names[x]) x = x.slice(0, 28) + ' ' + (i + 1);
+      names[x] = 1; return x;
+    };
+    var list = sheets.map(function (sh, i) {
+      var rowsXml = '<row r="1">' + sh.head.map(function (h, j) { return cell(xlsxCol(j) + '1', h, 1); }).join('') + '</row>';
+      sh.rows.forEach(function (r, ri) { rowsXml += '<row r="' + (ri + 2) + '">' + r.map(function (v, j) { return cell(xlsxCol(j) + (ri + 2), v); }).join('') + '</row>'; });
+      files.push({name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: XML + '<worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"' + (i ? '' : ' tabSelected="1"') + '>' +
+        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<cols>' + sh.head.map(function (h, j) { return '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + ((sh.widths && sh.widths[j]) || 18) + '" customWidth="1"/>'; }).join('') + '</cols>' +
+        '<sheetData>' + rowsXml + '</sheetData></worksheet>'});
+      return sheetName(sh.name, i);
+    });
+    files.unshift(
+      {name: '[Content_Types].xml', text: XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        list.map(function (n, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'},
+      {name: '_rels/.rels', text: XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="' + RNS + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+      {name: 'xl/workbook.xml', text: XML + '<workbook xmlns="' + NS + '" xmlns:r="' + RNS + '"><sheets>' +
+        list.map(function (n, i) { return '<sheet name="' + xmlText(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>'},
+      {name: 'xl/_rels/workbook.xml.rels', text: XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        list.map(function (n, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + RNS + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+        '<Relationship Id="rId' + (list.length + 1) + '" Type="' + RNS + '/styles" Target="styles.xml"/></Relationships>'},
+      {name: 'xl/styles.xml', text: XML + '<styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
+        '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFE60012"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'});
+    return zipStore(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  // ------------------------------------------------------------------ V4.38: o que cada coluna, fatia, ponto e cartão abre
+  /** Dia do gráfico (Evolução diária, gráficos diários): as remessas do dia; dia fora do período aberto → botão para abrir. */
+  function dayDrill(c, date, kicker, o) {
+    o = o || {};
+    var inside = date >= state.from && date <= state.to;
+    var d = {kicker: kicker, title: o.title || t('drillDayTitle', {d: fmtDate(date, true)}), when: fmtDate(date, true), where: Object.assign({date: date}, o.where || {}),
+      shown: o.shown, shownFmt: o.shownFmt, shownLabel: o.shownLabel, extra: o.extra, note: o.note};
+    if (!inside) { d.outside = {from: date, to: date}; d.hist = isHist(); }
+    return d;
+  }
+  /** Coluna / fatia / linha i de um gráfico do painel. */
+  function chartDrillSpec(spec, c, i) {
+    if (!spec || i === null || i === undefined) return null;
+    var kicker = L(c.name) + ' · ' + L(spec.title);
+    if (spec.key === 'evolution') {
+      var p = spec.points[i];
+      if (!p || (p.rate === null && !isNum(p.errors))) return null;
+      return dayDrill(c, p.date, kicker, {shown: p.errors, shownFmt: fmtQty, shownLabel: t('drillShownOfficial'),
+        extra: isNum(p.rate) ? [[t('rate'), c.goal && c.goal.unit === 'ppm' ? fmtNum(p.rate, 2) + ' ppm' : fmtRate(p.rate, c.goal),
+          p.met === true ? '✓ ' + t('inGoal') : p.met === false ? '✗ ' + t('outGoal') : '']] : null});
+    }
+    if (spec.grouped) {
+      var it = spec.panel && spec.panel.items[i], gd = spec.dim || 'segment';
+      if (!it) return null;
+      var gw = {shift: it.shift}; gw[gd] = it.value;
+      return {kicker: kicker, title: L(dimLabel(gd)) + ': ' + vlabel(gd, it.value) + ' · ' + it.shift, where: gw, shown: it.count, shownLabel: t('drillShown'),
+        total: spec.panel.total};
+    }
+    var lab = (spec.labels || [])[i];
+    if (lab === undefined) return null;
+    var dim = spec.dim || spec.key, where = {}, isPie = spec.type === 'doughnut' || spec.type === 'pie';
+    where[dim] = lab;
+    if (spec.$def && spec.$def.valueField && spec.valueAgg) where.$num = spec.$def.valueField;
+    var data = (spec.datasets && spec.datasets[0] && spec.datasets[0].data) || [], v = data[i];
+    var official = spec.fromMetrics || spec.fromRoutes || spec.fromSummary;
+    return {kicker: kicker, title: L(dimLabel(dim)) + ': ' + vlabel(dim, lab), where: where, base: spec.$def ? Core.chartRows(spec.$def, state.filtered) : state.filtered,
+      shown: spec.valueAgg ? null : v, shownFmt: spec.fromMetrics ? fmtQty : fmtInt, shownLabel: t(official ? 'drillShownOfficial' : 'drillShown'),
+      extra: spec.valueAgg && isNum(v) ? [[t(spec.valueAgg === 'median' ? 'usColMedian' : 'usColTime'), fmtDur(v)]] : null,
+      total: spec.valueAgg ? null : isPie ? data.reduce(function (a, x) { return a + (Number(x) || 0); }, 0) : spec.total,
+      note: official ? t('drillOfficialNote') : null};
+  }
+  /** "Total geral" embaixo de um gráfico: todas as remessas que o gráfico conta. */
+  function chartAllSpec(spec, c) {
+    var where = {};
+    if (spec.$def && spec.$def.valueField && spec.valueAgg) where.$num = spec.$def.valueField;
+    return {kicker: L(c.name) + ' · ' + L(spec.title), title: L(spec.title), where: where,
+      base: spec.$def ? Core.chartRows(spec.$def, state.filtered) : state.filtered, shown: spec.valueAgg ? null : spec.total, shownLabel: t('drillShown')};
+  }
+  /** Item de um painel "Top N" (rankPanel): valor, turno e grupo dele. */
+  function panelItemSpec(p, it, kicker) {
+    if (!it) return null;
+    var w = {}; w[p.dim] = it.value;
+    if (it.shift) w.shift = it.shift;
+    if (p.kind === 'byGroup' && it.group !== undefined) w[p.groupBy] = it.group;
+    return {kicker: kicker, title: (p.kind === 'byGroup' ? vlabel(p.groupBy, it.group) + ' › ' : '') + rpItemLabel(p, it) + (it.shift ? ' · ' + it.shift : ''),
+      where: w, shown: it.count, shownLabel: t('drillShown'), total: p.total};
+  }
+  /** V4.38: clique na coluna, fatia, ponto ou etiqueta (e no nome embaixo da coluna) → índice do item; null = fora. */
+  function chartHit(chart, evt) {
+    var type = chart.config.type, pie = type === 'doughnut' || type === 'pie';
+    var els = chart.getElementsAtEventForMode(evt, pie ? 'nearest' : 'index', {intersect: pie, axis: 'x'}, false);
+    if (els && els.length) return els[0].index;
+    var a = chart.chartArea, x = chart.scales && chart.scales.x, n = (chart.data.labels || []).length;
+    if (!pie && a && x && evt.x >= a.left && evt.x <= a.right && evt.y > a.bottom && evt.y <= chart.height) {
+      var v = x.getValueForPixel(evt.x), i = Math.round(Number(v));
+      if (isFinite(i) && i >= 0 && i < n) return i;
+    }
+    return null;
+  }
+  /** Gráfico que abre as remessas: o índice clicado vai para chart.$drill (definido a cada desenho). */
+  function drillable(config) {
+    config.options = config.options || {};
+    config.options.onClick = function (evt, els, chart) {
+      var i = chart.$drill ? chartHit(chart, evt) : null, d = i === null ? null : chart.$drill(i);
+      if (d) openDrill(d);
+    };
+    config.options.onHover = function (evt, els, chart) { chart.canvas.style.cursor = chart.$drill && drillOn(cfg()) && chartHit(chart, evt) !== null ? 'pointer' : ''; };
+    return config;
+  }
+  /** Os gráficos e números do resumo que têm a lista (Sem Movimentação: Aging 1, 2… = colunas "mais de N dias"). */
+  function metricDrillWhere(c, key) {
+    var out = null;
+    (c.charts || []).forEach(function (def) {
+      (def.summaryBars || []).forEach(function (b) {
+        if (!out && b.metric === key) { out = Object.assign({}, def.where || {}); out[def.dim || def.key] = b.value; }
+      });
+    });
+    return out;
   }
 
   // ------------------------------------------------------------------ ações: atualizar, relatórios, CSV

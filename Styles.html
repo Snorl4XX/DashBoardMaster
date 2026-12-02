@@ -678,6 +678,50 @@ select:focus,input[type=date]:focus,.find input:focus{border-color:var(--red);bo
 .mp-table.long thead th{position:sticky;top:0;z-index:1}
 .mp-table.long thead tr:nth-child(2) th{top:33px}
 .mp-table.long tfoot td{position:sticky;bottom:0;z-index:1}
+/* V4.38: janela das remessas de um número (clique em colunas, cartões e etiquetas) — mesmo padrão dos cartões e da Tabela de remessas */
+.drillable{cursor:pointer;transition:box-shadow .16s,border-color .16s,transform .12s}
+.kpi.drillable:hover,.rp-stat.drillable:hover{border-color:var(--red-200);box-shadow:0 0 0 3px var(--red-50),var(--shadow)}
+.kpi.drillable:focus-visible,.rp-stat.drillable:focus-visible,[data-drill]:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.kpi-hero.drillable:hover{box-shadow:0 0 0 3px var(--red-100),var(--shadow-lg)}
+tr[data-drill]{cursor:pointer}
+.pl-row[data-drill]{cursor:pointer;border-radius:10px}
+.pl-row[data-drill]:hover{background:var(--red-50)}
+body.drill-open{overflow:hidden}
+.drill-backdrop{position:fixed;inset:0;z-index:1200;background:rgba(15,17,22,.55);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:20px;animation:pop .16s ease}
+.drill-backdrop[hidden]{display:none}
+.drill{width:min(1240px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;border-top:3px solid var(--red);padding:20px 22px 16px}
+.drill-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.drill-titles{min-width:0;flex:1 1 360px}
+.drill-titles h2{margin:2px 0 0;font-size:19px;letter-spacing:-.3px;overflow-wrap:anywhere}
+.drill-sub{margin:4px 0 0;font-size:12.5px;color:var(--muted);font-weight:600}
+.drill-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.drill-actions svg{width:16px;height:16px}
+.drill-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.dv{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.dv.main{background:var(--red);border-color:var(--red);color:#fff}
+.dv-label{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;font-weight:800;color:var(--muted)}
+.dv.main .dv-label,.dv.main .dv-sub{color:rgba(255,255,255,.85)}
+.dv-value{display:block;font-size:20px;font-weight:800;letter-spacing:-.3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-sub{display:block;font-size:11.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drill-filters,.drill-note{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:12px;color:var(--ink-2)}
+.drill-filters svg,.drill-note svg{width:15px;height:15px;flex:none;color:var(--red);margin-top:1px}
+.drill-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.drill-shifts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.drill-shift-label{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;font-weight:800;color:var(--muted)}
+.drill-shifts .seg{flex-wrap:wrap}
+.drill-shifts .seg button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* avisos (Excel baixado) por cima da janela */
+body.drill-open .toasts{z-index:1300}
+.drill-shifts .seg button em{font-style:normal;font-weight:800;opacity:.75}
+.drill-shifts .seg button[disabled]{opacity:.4;pointer-events:none}
+.drill-shifts .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.drill-scroll{flex:1 1 auto;min-height:160px;max-height:none}
+.drill-empty{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:18px;border:1px dashed var(--line);border-radius:12px;background:var(--soft)}
+.drill-empty svg{width:22px;height:22px;color:var(--red);flex:none}
+.drill-empty b{display:block;font-size:14px}
+.drill-empty span{display:block;font-size:12.5px;color:var(--muted);margin:3px 0 10px}
+@media (max-width:760px){.drill-backdrop{padding:6px}.drill{max-height:98vh;padding:14px}.drill-values{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .drill-tools .find,.drill-tools .find input{width:100%}.drill-shifts .sh-h{display:none}.drill-actions{width:100%}.drill-actions .btn{flex:1;justify-content:center}}
 .jms-used{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--red);color:#fff;font-size:10.5px;font-weight:800;vertical-align:1px}
 .field-source{flex:0 1 190px}
 @media (max-width:820px){.mp-grid{grid-template-columns:1fr}}

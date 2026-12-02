@@ -498,6 +498,26 @@ function JTCoreFactory_() {
     }
     return rows;
   }
+  /**
+   * V4.38 (pedido "quando clicar nas colunas, nos cartões ou balões, abrir as remessas que fazem parte desses dados"): as linhas
+   * de `rows` com os valores de `where` ({campo: valor ou [valores]}), comparados como os gráficos contam (vazio = "N/A");
+   * column = a lista (colMatch, com os conjuntos de listas); $num = campo que precisa ter número (gráficos de tempo).
+   */
+  function drillRows(rows, where) {
+    var w = where || {}, num = w.$num || null, sets = {};
+    var keys = Object.keys(w).filter(function (k) { return k.charAt(0) !== '$' && w[k] !== undefined && w[k] !== null; });
+    keys.forEach(function (k) { sets[k] = (Array.isArray(w[k]) ? w[k] : [w[k]]).map(function (v) { return k === 'column' ? v : norm(v); }); });
+    var out = (rows || []).filter(function (r) {
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (k === 'column' ? !colMatch(sets[k], r.column) : sets[k].indexOf(norm(r[k])) < 0) return false;
+      }
+      return !num || numOrNull(r[num]) !== null;
+    });
+    return rows && rows.__unique ? markUnique(out, true) : out;
+  }
+  /** V4.38: quantidade em cada valor de `key` nas linhas (peso = qty das linhas agrupadas), na ordem da maior. */
+  function drillBreakdown(rows, key) { return countBy(rows, key); }
   /** V4.37.3 (Sem Movimentação · Histórico): colunas da linha Total da tabela do JMS, somadas linha a linha. */
   var HIST_SUM_KEYS = ['total', 'halfwayCount', 'day1', 'day2', 'day3', 'day4', 'day5', 'day6', 'day7', 'day10', 'day14', 'day30'];
   /**
@@ -1404,7 +1424,7 @@ function JTCoreFactory_() {
     SHIFTS: SHIFTS, NO_TRIP_ID: NO_TRIP_ID, noValue: noValue, timePart: timePart, hourOf: hourOf, shiftOf: shiftOf, intervalOf: intervalOf,
     intervalLabel: intervalLabel, firstSegment: firstSegment, segmentHead: segmentHead, segmentHead2: segmentHead2, secondSegment: secondSegment, segmentPair: segmentPair, segmentCode: segmentCode, isIso: isIso, addDays: addDays,
     dockDestination: dockDestination, stopDestination: function (v, docks, date) { return docks ? stopDestination(v, dockIndex(dockVersion(docks, date))) : ''; },
-    dockVersion: dockVersion, applyAliases: applyAliases, applyDocks: applyDocks, segmentBase: segmentBase, applySegmentBase: applySegmentBase, applyExpeditions: applyExpeditions, expeditionOf: expeditionOf, applySegLines: applySegLines, segLineOf: segLineOf, applyV425: applyV425, applyOrderKinds: applyOrderKinds, histDayRows: histDayRows, histPeriodTotal: histPeriodTotal, HIST_SUM_KEYS: HIST_SUM_KEYS, dayPart: dayPart, applyDayOf: applyDayOf, pivot: pivot, rankPanel: rankPanel,
+    dockVersion: dockVersion, applyAliases: applyAliases, applyDocks: applyDocks, segmentBase: segmentBase, applySegmentBase: applySegmentBase, applyExpeditions: applyExpeditions, expeditionOf: expeditionOf, applySegLines: applySegLines, segLineOf: segLineOf, applyV425: applyV425, applyOrderKinds: applyOrderKinds, histDayRows: histDayRows, histPeriodTotal: histPeriodTotal, drillRows: drillRows, drillBreakdown: drillBreakdown, HIST_SUM_KEYS: HIST_SUM_KEYS, dayPart: dayPart, applyDayOf: applyDayOf, pivot: pivot, rankPanel: rankPanel,
     dateRange: dateRange, daysBetween: daysBetween, isoWeek: isoWeek, bucketKey: bucketKey,
     goalMet: goalMet, periodRate: periodRate, rateScale: rateScale, sumErrors: sumErrors, ratesBetween: ratesBetween,
     hasFilters: hasFilters, applyFilters: applyFilters, siteKey: siteKey, inSiteList: inSiteList, countBy: countBy, distinctCount: distinctCount,
