@@ -4,6 +4,31 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.37.3 — Sem Movimentação · Histórico: o Total do período (semana, mês), como no JMS
+
+Pedido: "Corrija o problema do dashboard principal. Ele não está mostrando o total de um intervalo de dias, por exemplo do mês e
+semanal" (vídeo do Histórico do JMS com a linha **Total** no fim da tabela).
+
+- **Histórico com mais de um dia** (Fonte de dados = Histórico, Data de início antes da Data final): o painel passa a mostrar a
+  **linha Total do JMS** — a soma de **todas** as linhas do período (cada dia e cada tipo de bipe), coluna a coluna:
+  - **Cartão vermelho:** o Total de pedidos sem movimentação do período, com quantas linhas e dias somou, a **Qtd pedidos em trânsito**
+    do período e, embaixo, a linha mais recente do último dia (a que a lista de pedidos usa).
+  - **Cartões "Sem mov. há mais de N dias":** a soma do período. **Taxas 14+ e 30+ dias:** soma de +14 (ou +30) ÷ soma do total, a
+    mesma conta da linha Total do JMS.
+  - **Gráfico diário e Dados gerais:** cada dia é a soma das linhas do JMS do dia (os dias somam o Total), com a linha **Total** no fim
+    da tabela.
+  - **Tabela do JMS no período:** todas as linhas (dia × tipo de bipe), com a coluna Qtd pedidos em trânsito e a linha **Total** no fim,
+    como na tela do JMS. Tabelas longas rolam com o cabeçalho e o Total fixos.
+  - **Aging (dias sem movimentação):** sem filtro, as colunas do Total do período.
+- **Continua do último dia com linha:** a lista de pedidos, os filtros, os turnos e os gráficos da lista (o JMS baixa a lista de um dia).
+- **Um dia só** continua como antes: a linha com o horário mais recente do dia.
+- **Atalhos novos no Histórico:** **Mês atual** e **Mês anterior** (o mês inteiro), além de Hoje, Dia anterior, 7 dias e 30 dias.
+  Período de 31 dias: a consulta vai sem o dia anterior, para não passar do limite de 31 dias.
+- A **Qtd pedidos em trânsito** (`halfwayCount`) passa a ser guardada em cada linha. Dias consultados antes desta versão mostram "—"
+  até o período ser consultado de novo (o Histórico sempre consulta o JMS ao aplicar as datas).
+- Para os números baterem com o JMS, a tela do JMS tem de estar com a mesma **Unidade de Análise** do painel (Sorting Center SP GRU);
+  com Regional, o JMS soma as bases da regional.
+
 ## V4.37.2 — Extravio: o filtro "Pedidos principais/filhos" segue os números do JMS
 
 Pedido: "O filtro tem que seguir os valores do JMS quando tiver alteração."

@@ -1951,6 +1951,21 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   check(c05.empty === true && c06.totalCount === 1423 && c06.raw.refType === 3 && c06.raw.refTime === 20261005075920 && c06.raw.day14 === 2 &&
     c06.raw.day1 === 483 && c06.raw.allTotal === 6036 + 6223 + 1057 + 1423 && c06.rate === 0.14 && c06.raw.types.length === 4 && c06.raw.problem === 6036,
     'Histórico da captura: linha do horário mais recente do dia (Chegadas ao centro 07:59:20 → 1.423; 14+ = 2 → 0,14%)', c06);
+  // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
+  const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');
+  check(capTot.sums.total === 14739 && capTot.sums.day14 === 331 && capTot.sums.day1 === 418 + 2298 + 572 + 483 && capTot.sums.halfwayCount === null &&
+    capTot.rows === 4 && Math.abs(capTot.sums.rate14 - 331 / 14739 * 100) < 1e-9,
+    'Linha Total da captura: 6.036 + 6.223 + 1.057 + 1.423 = 14.739; 14+ = 331 (2,25%)', capTot.sums);
+  // Linhas sem tipo: uma de tipo novo entra; a linha de total que o JMS mande junto (Total/合计 ou igual à soma) fica de fora.
+  const hpS = C.histPeriodTotal([
+    {date: '2026-11-01', types: [{typeIdx: 1, op: 'A', total: 10, day14: 1, halfwayCount: 4}, {typeIdx: 3, op: 'B', total: 5, day14: 0},
+      {typeIdx: null, op: '新类型', total: 2, day14: 2}, {typeIdx: null, op: '合计', total: 17, day14: 3}]},
+    {date: '2026-11-02', types: [{typeIdx: 2, op: 'C', total: 3, day14: 3}, {typeIdx: null, op: '', total: 3, day14: 3}]},
+    {date: '2026-10-31', types: [{typeIdx: 1, op: 'A', total: 99}]}, {date: '2026-11-03', types: []}], '2026-11-01', '2026-11-30');
+  check(hpS.sums.total === 20 && hpS.rows === 4 && hpS.days === 2 && hpS.sums.day14 === 6 && hpS.sums.rate14 === 30 && hpS.sums.halfwayCount === 4 &&
+    hpS.byDate['2026-11-01'].total === 17 && hpS.byDate['2026-11-02'].total === 3 && hpS.sums.day30 === null && hpS.sums.rate30 === null &&
+    C.histPeriodTotal([], '2026-11-01', '2026-11-30') === null && C.histPeriodTotal(null, '2026-11-01', '2026-11-30') === null,
+    'Linha Total: tipo novo conta; linha de total do JMS (Total/合计 ou igual à soma) não conta duas vezes', hpS.sums);
 
   // Fluxo pelo painel: período T-2..T (uma consulta) + dia anterior; mostra T; lista do Histórico de T conferida.
   const hDays = {[T3]: makeDay(T3, 71), [T2]: makeDay(T2, 72), [Y]: makeDay(Y, 73), [T]: makeDay(T, 74)};
@@ -1981,6 +1996,26 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     rowsH.every(r => r.column === ctx.getIndicatorConfig_('no_move_hist').detail.types[hm.refType - 1].column),
     'Histórico: lista do dia mostrado com os parâmetros do Histórico e o total exato da linha; período e linhas do JMS no painel',
     {lH, qH, total: hm.total, meta: dH.meta.rangeFrom});
+  // V4.37.3 (pedido "não está mostrando o total de um intervalo de dias, por exemplo do mês e semanal"): a linha Total do JMS
+  // no período = soma de TODAS as linhas (cada dia e tipo de bipe), com a Qtd pedidos em trânsito e as taxas do período.
+  {
+    const hOf = d => hDays[d].nm.filter((r, i) => i % 10 !== 3), pd = [T2, Y, T];
+    const expTot = pd.reduce((a, d) => a + hOf(d).length, 0);
+    const expRows = pd.reduce((a, d) => a + new Set(hOf(d).map(r => r.operateType.split('/')[0])).size, 0);
+    const exp14 = pd.reduce((a, d) => a + hOf(d).filter(r => r._age >= 14 && r._age < 30).length, 0);
+    const exp30 = pd.reduce((a, d) => a + hOf(d).filter(r => r._age >= 30).length, 0);
+    const pt = C.histPeriodTotal(dH.rates, T2, T), s = pt && pt.sums;
+    check(!!pt && s.total === expTot && pt.rows === expRows && pt.days === 3 && s.halfwayCount === expTot * 7 && s.day14 === exp14 && s.day30 === exp30 &&
+      Math.abs(s.rate14 - exp14 / expTot * 100) < 1e-9 && Math.abs(s.rate30 - exp30 / expTot * 100) < 1e-9 &&
+      pd.every(d => pt.byDate[d].total === hOf(d).length) && pd.reduce((a, d) => a + pt.byDate[d].total, 0) === s.total && s.total > hm.total &&
+      dH.rates.filter(r => r.types).every(r => r.types.every(x => x.halfwayCount === x.total * 7)),
+      'Histórico de vários dias: linha Total do JMS = soma de todas as linhas do período (total, em trânsito, +N dias e taxas)',
+      {total: s && s.total, expTot, rows: pt && pt.rows, expRows, day14: s && s.day14, exp14});
+    // Só o período escolhido (o dia anterior consultado junto fica de fora) e um dia só = as linhas do dia.
+    const pt1 = C.histPeriodTotal(dH.rates, T, T);
+    check(pt1.sums.total === hOf(T).length && !C.histPeriodTotal(dH.rates, T3, T3) && C.histPeriodTotal(dH.rates, T3, T).sums.total === expTot,
+      'Histórico: a linha Total conta só os dias do período escolhido', {one: pt1.sums.total});
+  }
   // Nada do Histórico na fila dos gatilhos, nos Resultados, no menu nem no catálogo de cima.
   const fq = cH.__state.fetches.length;
   cH.processSyncQueue();
@@ -2019,6 +2054,16 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const dE = cE.getDashboardData('no_move_hist', {from: T3, to: Y});
   check(rE.day === null && rE.empty === 3 && rE.listNeeded === false && /no máximo 31 dias/.test(String(over)) && dE.meta.from === Y && dE.dataset.n === 0,
     'Histórico: período sem linha no JMS (sem cartões) e limite de 31 dias', {rE, over});
+  // V4.37.3: período de 31 dias (Mês anterior inteiro) — consulta sem o dia anterior, para não passar do limite do JMS.
+  const c31 = freshCtx({[T]: makeDay(T, 78)}), f31 = c31.__state.fetches.length;
+  const r31 = c31.fetchNoMoveHistory(ctx.addDaysIso_(T, -30), T);
+  const p31 = c31.__state.fetches.slice(f31).filter(f => /trajectory_monitor_total/.test(f.url)).map(f => f.payload);
+  const f30 = c31.__state.fetches.length;
+  c31.fetchNoMoveHistory(ctx.addDaysIso_(T, -29), T);
+  const p30 = c31.__state.fetches.slice(f30).filter(f => /trajectory_monitor_total/.test(f.url)).map(f => f.payload);
+  check(r31.day === T && p31.length === 1 && p31[0].startDate === ctx.addDaysIso_(T, -30) + ' 00:00:00' && p31[0].endDate === T + ' 23:59:59' &&
+    p30.length === 1 && p30[0].startDate === ctx.addDaysIso_(T, -30) + ' 00:00:00',
+    'Histórico de 31 dias: a consulta não passa de 31 dias (30 dias: o dia anterior vem junto)', {a: p31[0] && p31[0].startDate, b: p30[0] && p30[0].startDate});
   // Período cujo último dia não tem linha: o painel mostra o dia mais recente COM linha.
   const cL = freshCtx({[T3]: makeDay(T3, 76), [T2]: makeDay(T2, 77)});
   const rL = cL.fetchNoMoveHistory(T3, T);

@@ -455,8 +455,10 @@ function fetchNoMoveHistory(from, to) {
   if (from > to) throw new Error('A data inicial não pode ser maior que a final.');
   const maxDays = (cfg.summary.history || {}).maxDays || 31;
   if (JTCore_.daysBetween(from, to) + 1 > maxDays) throw new Error('No Histórico, escolha no máximo ' + maxDays + ' dias.');
+  // O dia antes do período vem junto (dia anterior dos cartões), menos com o período no limite: o JMS recusaria a consulta.
+  const from0 = JTCore_.daysBetween(from, to) + 1 < maxDays ? addDaysIso_(from, -1) : from;
   let sums;
-  try { sums = fetchHistoryRange_(key, addDaysIso_(from, -1), to); }
+  try { sums = fetchHistoryRange_(key, from0, to); }
   catch (e) {
     const msg = String(e && e.message || e).slice(0, 900), kind = errorKind_(msg);
     logSync_('ERROR', key, to, 'Histórico ' + from + ' a ' + to + ': ' + msg);

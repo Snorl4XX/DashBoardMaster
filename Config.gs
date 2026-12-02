@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.37.2',
+  VERSION: '4.37.3',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -1502,8 +1502,10 @@ const ALL_INDICATORS_ = Object.freeze({
       siteField: 'dutyCode',
       // Uma linha por tipo de bipe: cada número do dia = soma das linhas; o total de cada tipo vai no número do tipo.
       // V3.29 (pedido): vale a linha do horário mais recente ("pega o horário mais próximo"), não a soma de todas.
-      byType: {field: 'operateType', timeField: 'operateTime', pickLatest: true,
-        sums: ['total', 'day1', 'day2', 'day3', 'day4', 'day5', 'day6', 'day7', 'day10', 'day14', 'day30']},
+      // V4.37.3: também a "Qtd pedidos em trânsito" (halfwayCount) de cada linha — coluna da tabela e da linha Total do JMS;
+      // optional = coluna que o JMS pode não mandar: sem o campo fica vazia ("—"), não zero.
+      byType: {field: 'operateType', timeField: 'operateTime', pickLatest: true, optional: ['halfwayCount'],
+        sums: ['total', 'halfwayCount', 'day1', 'day2', 'day3', 'day4', 'day5', 'day6', 'day7', 'day10', 'day14', 'day30']},
       rateKeys: [], errorKeys: ['total'], totalKeys: ['total'],
       metrics: ['total', 'send', 'problem', 'arrival', 'bag', 'stay', 'unbag', 'allTotal',
         'day1', 'day2', 'day3', 'day4', 'day5', 'day6', 'day7', 'day10', 'day14', 'day30', 'refTime', 'refType']

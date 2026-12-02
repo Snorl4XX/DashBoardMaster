@@ -498,6 +498,54 @@ function JTCoreFactory_() {
     }
     return rows;
   }
+  /** V4.37.3 (Sem Movimentação · Histórico): colunas da linha Total da tabela do JMS, somadas linha a linha. */
+  var HIST_SUM_KEYS = ['total', 'halfwayCount', 'day1', 'day2', 'day3', 'day4', 'day5', 'day6', 'day7', 'day10', 'day14', 'day30'];
+  /**
+   * Linhas do JMS de um dia que entram na linha Total: as de cada tipo de bipe e as de um tipo que o painel não conhece; fica
+   * de fora só uma linha de total que o JMS mande junto (sem tipo, com o nome Total/合计 ou o número igual à soma das outras).
+   */
+  function histDayRows(types) {
+    var list = types || [], typed = list.filter(function (x) { return Number(x.typeIdx) > 0; });
+    var tsum = typed.reduce(function (a, x) { return a + (Number(x.total) || 0); }, 0);
+    return list.filter(function (x) {
+      if (Number(x.typeIdx) > 0) return true;
+      if (/total|合计|总计/i.test(String(x.op || ''))) return false;
+      return !(typed.length && (Number(x.total) || 0) === tsum);
+    });
+  }
+  /**
+   * V4.37.3 (pedido "não está mostrando o total de um intervalo de dias, por exemplo do mês e semanal"): a linha "Total" da
+   * tabela do JMS no Histórico de um período — a soma de TODAS as linhas (cada dia e tipo de bipe), coluna a coluna; byDate =
+   * a soma das linhas de cada dia. Taxas como as do JMS: day14 ÷ total. `rates` = [{date, types}]; null sem linha no período.
+   */
+  function histPeriodTotal(rates, from, to) {
+    var sums = {rows: 0}, has = {}, byDate = {}, days = 0;
+    HIST_SUM_KEYS.forEach(function (k) { sums[k] = 0; });
+    (rates || []).forEach(function (r) {
+      if (!r || !r.types || r.date < from || r.date > to) return;
+      var list = histDayRows(r.types);
+      if (!list.length) return;
+      var d = {rows: list.length};
+      HIST_SUM_KEYS.forEach(function (k) { d[k] = 0; });
+      list.forEach(function (x) {
+        HIST_SUM_KEYS.forEach(function (k) {
+          var v = x[k];
+          if (v !== null && v !== undefined && v !== '' && isFinite(Number(v))) { d[k] += Number(v); has[k] = true; }
+        });
+      });
+      HIST_SUM_KEYS.forEach(function (k) { sums[k] += d[k]; });
+      sums.rows += list.length; byDate[r.date] = d; days++;
+    });
+    if (!days) return null;
+    var all = [sums].concat(Object.keys(byDate).map(function (d) { return byDate[d]; }));
+    // Coluna que nenhuma linha trouxe (ex.: Qtd pedidos em trânsito gravada antes da V4.37.3): null ("—"), não zero.
+    HIST_SUM_KEYS.forEach(function (k) { if (!has[k]) all.forEach(function (o) { o[k] = null; }); });
+    all.forEach(function (o) {
+      o.rate14 = o.day14 !== null && o.total ? o.day14 / o.total * 100 : null;
+      o.rate30 = o.day30 !== null && o.total ? o.day30 / o.total * 100 : null;
+    });
+    return {from: from, to: to, sums: sums, byDate: byDate, rows: sums.rows, days: days};
+  }
   /**
    * Avaria: "Pedido principal" / "Pedido secundário" de cada remessa. Com `tags` ({data: {kind, w: [remessas]}},
    * listas do JMS de uma opção), igual à tela; dia sem lista: remessa com sufixo "-001" = pedido filho.
@@ -1356,7 +1404,7 @@ function JTCoreFactory_() {
     SHIFTS: SHIFTS, NO_TRIP_ID: NO_TRIP_ID, noValue: noValue, timePart: timePart, hourOf: hourOf, shiftOf: shiftOf, intervalOf: intervalOf,
     intervalLabel: intervalLabel, firstSegment: firstSegment, segmentHead: segmentHead, segmentHead2: segmentHead2, secondSegment: secondSegment, segmentPair: segmentPair, segmentCode: segmentCode, isIso: isIso, addDays: addDays,
     dockDestination: dockDestination, stopDestination: function (v, docks, date) { return docks ? stopDestination(v, dockIndex(dockVersion(docks, date))) : ''; },
-    dockVersion: dockVersion, applyAliases: applyAliases, applyDocks: applyDocks, segmentBase: segmentBase, applySegmentBase: applySegmentBase, applyExpeditions: applyExpeditions, expeditionOf: expeditionOf, applySegLines: applySegLines, segLineOf: segLineOf, applyV425: applyV425, applyOrderKinds: applyOrderKinds, dayPart: dayPart, applyDayOf: applyDayOf, pivot: pivot, rankPanel: rankPanel,
+    dockVersion: dockVersion, applyAliases: applyAliases, applyDocks: applyDocks, segmentBase: segmentBase, applySegmentBase: applySegmentBase, applyExpeditions: applyExpeditions, expeditionOf: expeditionOf, applySegLines: applySegLines, segLineOf: segLineOf, applyV425: applyV425, applyOrderKinds: applyOrderKinds, histDayRows: histDayRows, histPeriodTotal: histPeriodTotal, HIST_SUM_KEYS: HIST_SUM_KEYS, dayPart: dayPart, applyDayOf: applyDayOf, pivot: pivot, rankPanel: rankPanel,
     dateRange: dateRange, daysBetween: daysBetween, isoWeek: isoWeek, bucketKey: bucketKey,
     goalMet: goalMet, periodRate: periodRate, rateScale: rateScale, sumErrors: sumErrors, ratesBetween: ratesBetween,
     hasFilters: hasFilters, applyFilters: applyFilters, siteKey: siteKey, inSiteList: inSiteList, countBy: countBy, distinctCount: distinctCount,

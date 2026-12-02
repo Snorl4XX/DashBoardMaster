@@ -764,7 +764,7 @@ function typedSummary_(cfg, indicatorKey, isoDate, records) {
   };
   const rows = records.map(r => {
     const rd = fieldReader_(r), opFull = String(rd([bt.field]).value || ''), op = opFull.split('/')[0].trim(), m = {};
-    (bt.sums || []).forEach(k => { const v = rd([k]).value; m[k] = v === null ? 0 : num_(v, 0); });
+    (bt.sums || []).forEach(k => { const v = rd([k]).value; m[k] = v === null ? ((bt.optional || []).indexOf(k) >= 0 ? null : 0) : num_(v, 0); });
     const td = typeOf(opFull);
     if (td) sums[td.type] += m.total || 0;
     allTotal += m.total || 0;

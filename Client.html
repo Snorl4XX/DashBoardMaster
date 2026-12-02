@@ -51,7 +51,7 @@
       indicators: 'Indicadores', analyses: 'Análises', resultsNavSub: 'Diário · semanal · mensal · trimestral',
       all: 'Todos', allIndicators: 'Todos os indicadores', allShifts: 'Todos os turnos', selectedN: '{n} selecionados',
       clear: 'Limpar', clearFilters: 'Limpar filtros', showMore: 'Mostrar mais {n}', noOptions: 'Sem valores no período', close: 'Fechar',
-      presetLastDay: 'Último dia', presetPrevDay: 'Dia anterior', preset7: '7 dias', preset30: '30 dias', presetMonth: 'Mês atual', preset90: '90 dias',
+      presetLastDay: 'Último dia', presetPrevDay: 'Dia anterior', preset7: '7 dias', preset30: '30 dias', presetMonth: 'Mês atual', presetPrevMonth: 'Mês anterior', preset90: '90 dias',
       preset180: '6 meses', preset365: '12 meses', presetAll: 'Tudo',
       rateOfDay: 'Taxa do dia {date}', rateOfPeriod: 'Taxa do período', prevDayRate: 'Dia anterior', prevPeriodRate: 'Período anterior',
       lastDay: 'Último dia', weighted: 'Σ erros ÷ Σ base oficial', meanNote: 'média das taxas diárias',
@@ -209,7 +209,15 @@
       histListError: 'Lista do Histórico não carregada: {e}', histMax: 'No Histórico, escolha no máximo {n} dias.',
       hmRefTimeHist: 'Linha do Histórico com o horário mais recente: {type} · {t}',
       histRangeNote: 'Período {a} a {b}: cartões, gráficos da lista e filtros do dia mais recente com linha no JMS ({d}).',
-      jmsTableTitle: 'Linha do JMS usada no painel', jmsUsed: 'usada nos cartões', jmsLatest: 'mais recente do dia',
+      // V4.37.3: Histórico de vários dias — a linha Total do JMS (soma de todas as linhas do período).
+      histTotalNote: 'Período {a} a {b}: o número grande e os cartões "Sem mov. há mais de N dias" somam todas as linhas do JMS do período (a linha Total da tela). Gráficos da lista, filtros e a tabela de pedidos são do dia mais recente com linha ({d}).',
+      histTotalRows: 'Linha Total do JMS: soma das {n} linhas de {d} dia(s) com linha no período', histHalfway: 'Qtd pedidos em trânsito',
+      histLatestDay: 'Linha mais recente do dia {d} (lista de pedidos)', histPeriodSum: 'Soma do período {a} – {b}',
+      histNoFilterSum: 'Soma das linhas do JMS: o JMS não separa este número pelos filtros da lista', histDaySum: 'soma das linhas do JMS de cada dia',
+      histDayPanel: 'Soma das linhas do JMS do dia (Histórico)', histTableSub: 'A soma das linhas do JMS de cada dia e, no fim, a linha Total do período (como na tela do JMS)',
+      histTotalRow: 'Total', jmsTableTitleHist: 'Tabela do JMS no período (Histórico)', jmsColHalfway: 'Qtd pedidos em trânsito',
+      jmsTableSubRange: 'Histórico de {a} a {b}: as {n} linhas do JMS (cada dia e tipo de bipe) e a linha Total, como na tela do JMS. Em destaque, a linha usada na lista de pedidos ({d}).',
+      jmsTableTitle: 'Linha do JMS usada no painel', jmsUsed: 'usada nos cartões', jmsUsedList: 'usada na lista de pedidos', jmsLatest: 'mais recente do dia',
       jmsTableSubLive: 'Tempo real: só a linha com o Horário da última operação mais próximo de agora. Cartões, gráficos, filtros e a tabela de pedidos são dela.',
       jmsTableSubHist: 'Histórico de {d}: só a linha com o Horário da última operação mais recente do dia. Cartões, gráficos e filtros são dela.',
       jmsColType: 'Tipo da última operação', jmsColTime: 'Horário da última operação', jmsColTotal: 'Total de pedidos sem movimentação',
@@ -234,7 +242,7 @@
       indicators: '指标', analyses: '分析', resultsNavSub: '日 · 周 · 月 · 季度',
       all: '全部', allIndicators: '全部指标', allShifts: '全部班次', selectedN: '已选 {n} 项',
       clear: '清除', clearFilters: '清除筛选', showMore: '显示更多 {n} 项', noOptions: '该期间无数据', close: '关闭',
-      presetLastDay: '最近一天', presetPrevDay: '前一天', preset7: '近7天', preset30: '近30天', presetMonth: '本月', preset90: '近90天',
+      presetLastDay: '最近一天', presetPrevDay: '前一天', preset7: '近7天', preset30: '近30天', presetMonth: '本月', presetPrevMonth: '上月', preset90: '近90天',
       preset180: '近6个月', preset365: '近12个月', presetAll: '全部',
       rateOfDay: '{date} 指标率', rateOfPeriod: '期间指标率', prevDayRate: '前一日', prevPeriodRate: '上一期间',
       lastDay: '最近一天', weighted: '异常合计 ÷ 官方基数合计', meanNote: '每日指标率平均值',
@@ -391,7 +399,14 @@
       histListError: '历史明细未加载：{e}', histMax: '历史最多选择 {n} 天。',
       hmRefTimeHist: '历史中最新操作时间最近的行：{type} · {t}',
       histRangeNote: '期间 {a} 至 {b}：卡片、明细图表和筛选为 JMS 有数据的最近一天（{d}）。',
-      jmsTableTitle: '看板使用的 JMS 行', jmsUsed: '卡片使用', jmsLatest: '当日最新',
+      histTotalNote: '期间 {a} 至 {b}：大数字和“断更N天以上”卡片为期间内 JMS 所有行的合计（页面的合计行）。明细图表、筛选和运单表为有数据的最近一天（{d}）。',
+      histTotalRows: 'JMS 合计行：期间内 {d} 天共 {n} 行之和', histHalfway: '在途票数',
+      histLatestDay: '{d} 当天最新的一行（运单明细）', histPeriodSum: '期间合计 {a} – {b}',
+      histNoFilterSum: 'JMS 各行之和：JMS 未按明细筛选拆分该数字', histDaySum: '每天 JMS 各行之和',
+      histDayPanel: '当日 JMS 各行合计（历史）', histTableSub: '每天 JMS 各行之和，最后一行为期间合计（与 JMS 页面一致）',
+      histTotalRow: '合计', jmsTableTitleHist: '期间 JMS 表格（历史）', jmsColHalfway: '在途票数',
+      jmsTableSubRange: '{a} 至 {b} 的历史：JMS 的 {n} 行（每天、每种操作类型）及合计行，与 JMS 页面一致。高亮为运单明细使用的行（{d}）。',
+      jmsTableTitle: '看板使用的 JMS 行', jmsUsed: '卡片使用', jmsUsedList: '运单明细使用', jmsLatest: '当日最新',
       jmsTableSubLive: '实时：只取最新操作时间最接近现在的一行。卡片、图表、筛选和运单表都来自这一行。',
       jmsTableSubHist: '{d} 的历史：只取当天最新操作时间最近的一行。卡片、图表和筛选都来自这一行。',
       jmsColType: '最新操作类型', jmsColTime: '最新操作时间', jmsColTotal: '断更件总数',
@@ -1064,8 +1079,8 @@
     return state.view === 'results'
       ? [['preset30', 30], ['preset90', 90], ['preset180', 182], ['preset365', 365], ['presetAll', 'all']]
       // Sem Movimentação (foto do momento): um dia por vez — hoje ou o dia anterior.
-      // V3.32: Histórico — períodos de até 31 dias, terminando hoje.
-      : isHist() ? [['presetToday', 'today'], ['presetPrevDay', 'prev'], ['preset7', 7], ['preset30', 30]]
+      // V3.32: Histórico — períodos de até 31 dias, terminando hoje. V4.37.3: também o mês atual e o mês anterior inteiro.
+      : isHist() ? [['presetToday', 'today'], ['presetPrevDay', 'prev'], ['preset7', 7], ['preset30', 30], ['presetMonth', 'month'], ['presetPrevMonth', 'prevMonth']]
       : cfg() && cfg().snapshot ? [['presetToday', 'today'], ['presetPrevDay', 'prev']]
       : [['presetToday', 'today'], ['presetLastDay', 1], ['preset7', 7], ['preset30', 30], ['presetMonth', 'month'], ['presetAll', 'all']];
   }
@@ -1075,6 +1090,7 @@
     if (p === 'today') { var td = (state.boot && state.boot.today) || anchor; return {from: td, to: td}; }
     if (p === 'prev') { var pd = Core.addDays((state.boot && state.boot.today) || anchor, -1); return {from: pd, to: pd}; }
     if (p === 'month') return {from: anchor.slice(0, 8) + '01', to: anchor};
+    if (p === 'prevMonth') { var pm = Core.addDays(anchor.slice(0, 8) + '01', -1); return {from: pm.slice(0, 8) + '01', to: pm}; }
     if (p === 'all') return {from: hs ? maxIso(hs, Core.addDays(anchor, -365)) : Core.addDays(anchor, -365), to: anchor};
     return {from: Core.addDays(anchor, -(p - 1)), to: anchor};
   }
@@ -2171,10 +2187,13 @@
     // Um cartão por subcoluna (menos as dos cartões grandes e as com card: false).
     var sel = f.shift && f.shift.length ? f.shift : null, cards = '';
     var inBig = function (key) { return key === hm.key || (bm && (key === bm.key || key === bm.sub)); };
+    var ht = histTotal();
     (c.metricPanels || []).forEach(function (p) {
       var totalKey = p.metrics[0].key, total = metricSum(totalKey, state.from, state.to);
       p.metrics.forEach(function (m) {
         if (inBig(m.key) || m.card === false) return;
+        // V4.37.3: Histórico de vários dias — cada coluna da linha Total do JMS no período.
+        if (ht) { cards += histMetricCard(m, p, ht, f); return; }
         if (m.pct) { cards += pctCard(m, k, f); return; }
         var off = metricSum(m.key, state.from, state.to), offPrev = metricSum(m.key, k.prevFrom, k.prevTo);
         var fk = m.detail ? filtersFor(f, m.detail) : [], v = off, pv = offPrev, name = L(m.label), extra = '';
@@ -2216,6 +2235,27 @@
     fillGridGaps(grid);
     requestAnimationFrame(function () { $$('.bar i', grid).forEach(function (i) { i.style.width = Math.max(0, Math.min(100, Number(i.getAttribute('data-w')))) + '%'; }); });
     drawSpark(c);
+  }
+  /**
+   * V4.37.3: cartão de uma coluna da tabela do JMS no Histórico de vários dias — a soma das linhas do período (linha Total);
+   * taxa = soma de dayN ÷ soma do total, como a linha Total do JMS. Sem dia anterior: o período anterior não foi consultado.
+   */
+  function histMetricCard(m, p, ht, f) {
+    var tot = ht.sums[p.metrics[0].key], v, w, note;
+    if (m.pct) {
+      var a = m.rateOf ? ht.sums[m.rateOf.num] : null, b = m.rateOf ? ht.sums[m.rateOf.den] : null;
+      v = isNum(a) && b ? a / b * 100 : null; w = v;
+      note = isNum(a) && isNum(b) ? t('pctOf', {a: fmtInt(a), b: fmtInt(b)}) : '';
+    } else {
+      v = ht.sums[m.key]; w = isNum(v) && tot ? v / tot * 100 : null;
+      note = isNum(w) ? t('mcOfTotal', {p: fmtPct(w, 1), of: L(p.metrics[0].label)}) : '';
+    }
+    return '<article class="kpi metric-kpi' + (m.pct ? ' pct-kpi' : '') + (m.bad ? ' bad-metric' : '') + (m.good ? ' good-metric' : '') + '"><div class="kpi-label">' +
+      icon(m.bad ? 'errors' : m.pct ? 'gauge' : 'check') + '<span class="mc-name">' + esc(L(m.label)) + '</span></div>' +
+      '<div class="kpi-value">' + (m.pct ? fmtPct(v, 2) : fmtInt(v)) + '</div>' +
+      '<div class="kpi-sub">' + esc(t('histPeriodSum', {a: fmtDate(ht.from), b: fmtDate(ht.to, true)})) + (note ? '<br>' + esc(note) : '') +
+      (Object.keys(f).length ? '<br><span class="mc-note">' + esc(t('histNoFilterSum')) + '</span>' : '') + '</div>' +
+      (isNum(w) ? '<div class="kpi-foot"><div class="bar"><i data-w="' + w + '" style="background:' + (m.bad ? RED : GOOD) + '"></i></div></div>' : '') + '</article>';
   }
   /**
    * V4.18 (Criação de Lotes, pedido "Mostrar a quantidade gerada no dia anterior"): cartão do dia (ou período) anterior com o
@@ -2303,6 +2343,11 @@
     var sub = def.sub ? metricSum(def.sub, state.from, state.to) : null, prevSub = def.sub ? metricSum(def.sub, k.prevFrom, k.prevTo) : null;
     var prevWord = day ? t('hmPrev') : t('hmPrevPeriod'), prevWhen = day ? fmtDate(k.prevTo, true) : fmtRange(k.prevFrom, k.prevTo);
     var label = day ? L(def.label) + ' · ' + (isLive() ? t('srcLive') : fmtDate(state.to, true)) : L(def.labelPeriod) + ' · ' + fmtRange(state.from, state.to);
+    // V4.37.3: Histórico de vários dias, sem filtro da lista — o cartão vermelho é a linha Total do JMS no período (a soma de
+    // todas as linhas de cada dia e tipo de bipe); a linha mais recente do dia (a da lista de pedidos) fica embaixo.
+    var ht = cls === 'kpi-hero' && !filtersFor(f, def.column).length ? histTotal() : null, dayCur = cur;
+    if (ht && !isNum(ht.sums[def.key])) ht = null;
+    if (ht) { cur = ht.sums[def.key]; label = L(def.labelPeriod) + ' · ' + fmtRange(ht.from, ht.to); }
     // V4.31: o cartão vermelho (kpi-hero) usa o formato do cartão da taxa do dia (print): cada informação numa linha
     // com ícone, à direita. `lines` continua para o cartão branco (kpi-big).
     var big = cur, lines = '', rows = [];
@@ -2332,9 +2377,19 @@
       add('layers', esc(L(def.subLabel)) + ': <b class="hx-em">' + fmtInt(sub) + '</b>' + subPct(' · ', ''),
         '<div class="hero-metric"><span>' + esc(L(def.subLabel)) + '</span><b>' + fmtInt(sub) + '</b>' + subPct('<em>', '</em>') + '</div>');
     }
+    if (ht) {
+      var hrw = esc(t('histTotalRows', {n: fmtInt(ht.rows), d: ht.days}));
+      add('layers', hrw, '<div class="kpi-sub">' + hrw + '</div>');
+      if (isNum(ht.sums.halfwayCount)) {
+        var hwy = esc(t('histHalfway')) + ': <b class="hx-em">' + fmtInt(ht.sums.halfwayCount) + '</b>';
+        add('expedition', hwy, '<div class="kpi-sub">' + hwy + '</div>');
+      }
+      var hld = esc(t('histLatestDay', {d: fmtDate(state.to, true)})) + ': <b>' + fmtInt(dayCur) + '</b>';
+      add('calendar', hld, '<div class="kpi-sub">' + hld + '</div>');
+    }
     // V3.34: Tempo real (Sem Movimentação) — só a linha de agora: sem dia anterior e sem a minicurva de vários dias.
     var live = isLive();
-    if (!live) {
+    if (!live && !ht) {
       var ph = esc(prevWord) + ' (' + esc(prevWhen) + '): <b class="hx-em">' + fmtInt(prev) + '</b> ' + dlt(cur, prev, false) +
         (def.sub ? ' · ' + esc(L(def.subLabel)) + ': <b>' + fmtInt(prevSub) + '</b> ' + dlt(sub, prevSub, true) : '') +
         (comparable ? '' : '<br>' + esc(t('daysWithData', {a: metricDayCount(def.key, k.prevFrom, k.prevTo), b: k.days})));
@@ -2358,12 +2413,12 @@
       var nRows = rt && rt.types ? rt.types.length : 0;
       if (rs.length === 14) {
         var rf = esc(t(hist ? 'hmRefTimeHist' : 'hmRefTime', {type: rtype, t: rs.slice(6, 8) + '/' + rs.slice(4, 6) + '/' + rs.slice(0, 4) + ' ' +
-          rs.slice(8, 10) + ':' + rs.slice(10, 12) + ':' + rs.slice(12, 14)})) + (nRows > 1 ? ' ' + esc(t('hmRefOf', {n: nRows})) : '');
+          rs.slice(8, 10) + ':' + rs.slice(10, 12) + ':' + rs.slice(12, 14)})) + (nRows > 1 && !ht ? ' ' + esc(t('hmRefOf', {n: nRows})) : '');
         add('idealTime', rf, '<div class="kpi-sub hm-sync">' + rf + '</div>', 'hx-small');
       }
       if (!hist && !isNum(cur) && state.to === ((state.boot && state.boot.today) || state.to)) add('info', esc(t('hmSnapWait')), '<div class="kpi-sub">' + esc(t('hmSnapWait')) + '</div>', 'hx-small');
       if (hist && state.hist.from && state.hist.from !== state.hist.to) {
-        var hn = esc(t('histRangeNote', {a: fmtDate(state.hist.from, true), b: fmtDate(state.hist.to, true), d: fmtDate(state.to, true)}));
+        var hn = esc(t(ht ? 'histTotalNote' : 'histRangeNote', {a: fmtDate(state.hist.from, true), b: fmtDate(state.hist.to, true), d: fmtDate(state.to, true)}));
         add('info', hn, '<div class="kpi-sub hm-sync">' + hn + '</div>', 'hx-small');
       }
       if (hist && !rt) {
@@ -2514,6 +2569,13 @@
       title = dd.title;
       if (state.dailyF && state.dailyF.key === fkey && state.dailyF.values) { byDate = state.dailyF.values; filtered = true; }
       else { requestDailySeries(fkey, dd.detail, from, to, fo); note = t(state.dailyF && state.dailyF.error ? 'dailyFError' : 'dailyFLoading'); }
+    }
+    // V4.37.3: Histórico de vários dias — cada dia é a soma das linhas do JMS do dia (os dias somam a linha Total do período).
+    var ht = dd || HIST_SUM_KEYS.indexOf(mk) < 0 ? null : histTotal();
+    if (ht) {
+      byDate = {};
+      Object.keys(ht.byDate).forEach(function (d) { if (isNum(ht.byDate[d][mk])) byDate[d] = ht.byDate[d][mk]; });
+      note = t('histDaySum');
     }
     var days = Core.dateRange(from, to);
     return {key: def.key, metric: mk, type: def.type || 'bar', bad: !!def.bad, title: title, sub: def.sub, note: note, filtered: filtered, digits: def.digits || 0,
@@ -2833,7 +2895,10 @@
     // V4.33 (Eficiência): a minilinha é a eficiência de cada dia (volumes por colaborador).
     if (c.efficiency) { drawQtySpark(canvas, 'efficiency', from, to, '#fff', 'spark', 1); return; }
     if (c.heroMetric && c.metricCards) {
-      drawQtySpark(canvas, c.heroMetric.key, from, to, '#fff', 'spark');
+      // V4.37.3: Histórico de vários dias (sem filtro da lista) — a soma das linhas do JMS de cada dia do período.
+      var ht = filtersFor(filtersObj(), c.heroMetric.column).length ? null : histTotal();
+      if (ht) drawQtySpark(canvas, c.heroMetric.key, ht.from, ht.to, '#fff', 'spark', 0, ht.byDate);
+      else drawQtySpark(canvas, c.heroMetric.key, from, to, '#fff', 'spark');
       var c2 = $('#sparkCanvas2');
       if (c.bigMetric && c2) { destroyChart('spark2'); drawQtySpark(c2, c.bigMetric.key, from, to, RED, 'spark2'); }
       return;
@@ -2862,9 +2927,10 @@
   }
 
   /** Minilinha do cartão principal do Recebimento: a quantidade oficial dos 14 dias até a data escolhida. */
-  function drawQtySpark(canvas, key, from, to, color, slot, digits) {
+  function drawQtySpark(canvas, key, from, to, color, slot, digits, src) {
     var byDate = {};
-    activeRates().forEach(function (r) { if (r.metrics && isNum(r.metrics[key])) byDate[r.date] = Number(r.metrics[key]); });
+    if (src) Object.keys(src).forEach(function (d) { if (isNum(src[d][key])) byDate[d] = Number(src[d][key]); });
+    else activeRates().forEach(function (r) { if (r.metrics && isNum(r.metrics[key])) byDate[r.date] = Number(r.metrics[key]); });
     var days = Core.dateRange(from, to), vals = days.map(function (d) { return byDate[d] === undefined ? null : byDate[d]; });
     if (!vals.some(isNum)) return;
     var col = color || '#fff', white = col === '#fff', sp = sparkStyle(canvas);
@@ -2992,9 +3058,10 @@
     // V4.37.2: com UMA opção de "Pedidos principais/filhos", os números são os da linha do JMS dessa opção (activeRates).
     var okf = cfg() && cfg().orderKinds && state.rateView && state.rateView.kind ? cfg().orderKinds.field : null;
     if (Object.keys(f).some(function (x) { return x !== dim && x !== okf; })) return;
-    var sel = f[dim] && f[dim].length ? f[dim] : null, any = false;
+    var sel = f[dim] && f[dim].length ? f[dim] : null, any = false, ht = histTotal();
     var items = def.summaryBars.map(function (b) {
-      var v = metricSum(b.metric, state.from, state.to);
+      // V4.37.3: Histórico de vários dias — a coluna da linha Total do JMS no período.
+      var v = ht && HIST_SUM_KEYS.indexOf(b.metric) >= 0 ? ht.sums[b.metric] : metricSum(b.metric, state.from, state.to);
       if (isNum(v)) any = true;
       return {label: b.value, value: !sel || sel.indexOf(b.value) >= 0 ? Number(v) || 0 : 0};
     });
@@ -3670,6 +3737,18 @@
     var hf = state.hist.from && state.hist.from < state.hist.to ? state.hist.from : Core.addDays(state.hist.to, -6);
     return Core.dateRange(hf, state.hist.to);
   }
+  /** V4.37.3: colunas da linha Total da tabela do JMS (Histórico) — Core.histPeriodTotal. */
+  var HIST_SUM_KEYS = Core.HIST_SUM_KEYS;
+  function histDayRows(types) { return Core.histDayRows(types); }
+  /**
+   * V4.37.3 (pedido "não está mostrando o total de um intervalo de dias, por exemplo do mês e semanal"): Histórico com vários
+   * dias = a linha "Total" da tabela do JMS no período (Core.histPeriodTotal). null fora do Histórico de vários dias ou sem
+   * linha no período (um dia só continua com a linha mais recente do dia).
+   */
+  function histTotal() {
+    if (!isHist() || !state.data || !state.hist.from || !state.hist.to || state.hist.from >= state.hist.to) return null;
+    return Core.histPeriodTotal(state.data.rates, state.hist.from, state.hist.to);
+  }
   function metricDays() {
     var hd = histDays();
     if (hd) return hd;
@@ -3691,7 +3770,10 @@
       (state.data.rates || []).forEach(function (r) { if (r.metrics) bd[r.date] = r.metrics; });
       box.innerHTML = '';
       // V3.34: Sem Movimentação — Tempo real: só a linha do JMS usada (nada de vários dias); Histórico: os dias do período.
-      tbl.innerHTML = (isLive() ? '' : metricTableHtml(panels, null, bd, metricDays())) + jmsRowsHtml(c);
+      // V4.37.3: Histórico de vários dias — a soma das linhas do JMS de cada dia e, no fim, a linha Total do período.
+      var ht = histTotal();
+      tbl.innerHTML = (isLive() ? '' : ht ? metricTableHtml(panels, null, ht.byDate, metricDays(),
+        {group: t('histDayPanel'), sub: t('histTableSub'), foot: {label: t('histTotalRow'), values: ht.sums}}) : metricTableHtml(panels, null, bd, metricDays())) + jmsRowsHtml(c);
       return;
     }
     var cols = state.filters.column && state.filters.column.size ? state.filters.column : null;
@@ -3766,21 +3848,27 @@
     if (Math.abs(n) >= 1e4) return fmtNum(n / 1e3, 1) + (state.lang === 'zh' ? '千' : ' mil');
     return fmtInt(n);
   }
-  function metricTableHtml(panels, cols, byDate, days) {
+  /** opts (V4.37.3, Histórico de vários dias): group = título do grupo de colunas, sub = subtítulo, foot = linha Total no fim. */
+  function metricTableHtml(panels, cols, byDate, days, opts) {
+    opts = opts || {};
     var shown = panels.filter(function (pn) { return !cols || cols.has(pn.column); });
     if (!shown.length) return '';
     var head1 = '<tr><th rowspan="2">' + esc(t('date')) + '</th>' + shown.map(function (pn) {
-      return '<th class="grp" colspan="' + pn.metrics.length + '">' + esc(L(pn.title)) + '</th>';
+      return '<th class="grp" colspan="' + pn.metrics.length + '">' + esc(opts.group || L(pn.title)) + '</th>';
     }).join('') + '</tr>';
     var head2 = '<tr>' + shown.map(function (pn) { return pn.metrics.map(function (m) { return '<th>' + esc(L(m.label)) + '</th>'; }).join(''); }).join('') + '</tr>';
+    var cell = function (m, v) { return '<td>' + (isNum(v) ? (m.pct ? fmtPct(v, 2) : m.digits ? fmtNum(v, m.digits) : fmtInt(v)) : '—') + '</td>'; };
     var body = days.slice().reverse().map(function (d) {
       return '<tr' + (d === state.to ? ' class="sel"' : '') + '><td>' + esc(fmtDate(d, true)) + '</td>' + shown.map(function (pn) {
-        return pn.metrics.map(function (m) { var v = byDate[d] && byDate[d][m.key]; return '<td>' + (isNum(v) ? (m.pct ? fmtPct(v, 2) : m.digits ? fmtNum(v, m.digits) : fmtInt(v)) : '—') + '</td>'; }).join('');
+        return pn.metrics.map(function (m) { return cell(m, byDate[d] && byDate[d][m.key]); }).join('');
       }).join('') + '</tr>';
     }).join('');
+    var foot = opts.foot ? '<tfoot><tr><td>' + esc(opts.foot.label) + '</td>' + shown.map(function (pn) {
+      return pn.metrics.map(function (m) { return cell(m, opts.foot.values[m.key]); }).join('');
+    }).join('') + '</tr></tfoot>' : '';
     return '<section class="card mp-section"><div class="chart-head"><span class="chart-ico">' + icon('table') + '</span><div class="chart-titles"><h3>' +
-      esc(t('mpTable')) + '</h3><small>' + esc(t('mpTableSub')) + '</small></div></div>' +
-      '<div class="mp-table"><table><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div></section>';
+      esc(t('mpTable')) + '</h3><small>' + esc(opts.sub || t('mpTableSub')) + '</small></div></div>' +
+      '<div class="mp-table' + (days.length > 14 ? ' long' : '') + '"><table><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></section>';
   }
 
   /**
@@ -3789,35 +3877,59 @@
    */
   function jmsRowsHtml(c) {
     if (!c.refTypes || !state.data) return '';
-    // V3.34: UMA linha — a do Horário da última operação mais próximo de agora (a dos cartões, gráficos e filtros).
-    var rows = [];
-    (state.data.rates || []).forEach(function (r) {
-      if (!r.types || r.date !== state.to) return;
-      var ref = r.metrics ? Number(r.metrics.refType) : 0;
-      r.types.forEach(function (x) { if (Number(x.typeIdx) > 0 && Number(x.typeIdx) === ref) rows.push({date: r.date, x: x, used: true}); });
-    });
-    rows = rows.slice(0, 1);
+    var ht = histTotal(), rows = [];
+    if (ht) {
+      // V4.37.3: Histórico de vários dias — TODAS as linhas do JMS do período (cada dia e tipo de bipe), como na tela, com a
+      // linha Total no fim; em destaque, a linha do dia mais recente usada na lista de pedidos.
+      (state.data.rates || []).forEach(function (r) {
+        if (!r.types || r.date < ht.from || r.date > ht.to) return;
+        var ref = r.metrics ? Number(r.metrics.refType) : 0, marked = false;
+        histDayRows(r.types).forEach(function (x) {
+          var used = !marked && r.date === state.to && Number(x.typeIdx) > 0 && Number(x.typeIdx) === ref;
+          if (used) marked = true;
+          rows.push({date: r.date, x: x, used: used});
+        });
+      });
+      var ti = function (o) { return Number(o.x.typeIdx) > 0 ? Number(o.x.typeIdx) : 99; };
+      rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : ti(a) - ti(b); });
+    } else {
+      // V3.34: UMA linha — a do Horário da última operação mais próximo de agora (a dos cartões, gráficos e filtros).
+      (state.data.rates || []).forEach(function (r) {
+        if (!r.types || r.date !== state.to) return;
+        var ref = r.metrics ? Number(r.metrics.refType) : 0;
+        r.types.forEach(function (x) { if (Number(x.typeIdx) > 0 && Number(x.typeIdx) === ref) rows.push({date: r.date, x: x, used: true}); });
+      });
+      rows = rows.slice(0, 1);
+    }
     if (!rows.length) return '';
-    rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : String(b.x.time || '') < String(a.x.time || '') ? -1 : String(b.x.time || '') > String(a.x.time || '') ? 1 : 0; });
     var buckets = [1, 2, 3, 4, 5, 6, 7, 10, 14, 30];
+    // V4.37.3: coluna "Qtd pedidos em trânsito" quando o JMS a mandou (gravada a partir da V4.37.3).
+    var hw = rows.some(function (o) { return isNum(o.x.halfwayCount); });
     var fmtTime = function (v) {
       var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/.exec(String(v || ''));
       return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : String(v || '—');
     };
     var head = '<tr><th>' + esc(t('date')) + '</th><th>' + esc(t('jmsColType')) + '</th><th>' + esc(t('jmsColTime')) + '</th><th>' + esc(t('jmsColTotal')) + '</th>' +
+      (hw ? '<th>' + esc(t('jmsColHalfway')) + '</th>' : '') +
       buckets.map(function (n) { return '<th>' + esc(t('jmsColOver', {n: n})) + '</th>'; }).join('') +
       '<th>' + esc(t('jmsColRate', {n: 14})) + '</th><th>' + esc(t('jmsColRate', {n: 30})) + '</th></tr>';
-    var body = rows.map(function (o) {
-      var x = o.x, tot = Number(x.total) || 0, name = Number(x.typeIdx) > 0 && c.refTypes[x.typeIdx - 1] ? vlabel('scanType', c.refTypes[x.typeIdx - 1]) : String(x.op || '—');
-      var rate = function (k) { return tot ? fmtPct((Number(x[k]) || 0) / tot * 100, 2) : '—'; };
-      return '<tr' + (o.used ? ' class="sel"' : '') + '><td>' + esc(fmtDate(o.date, true)) + '</td><td>' + esc(name) +
-        '' + '</td><td>' + esc(fmtTime(x.time)) + '</td><td>' + fmtInt(tot) + '</td>' +
+    var nums = function (x) {
+      var tot = Number(x.total) || 0, rate = function (k) { return tot && isNum(x[k]) ? fmtPct(Number(x[k]) / tot * 100, 2) : '—'; };
+      return '<td>' + fmtInt(tot) + '</td>' + (hw ? '<td>' + (isNum(x.halfwayCount) ? fmtInt(x.halfwayCount) : '—') + '</td>' : '') +
         buckets.map(function (n) { var v = x['day' + n]; return '<td>' + (isNum(v) ? fmtInt(v) : '—') + '</td>'; }).join('') +
-        '<td>' + rate('day14') + '</td><td>' + rate('day30') + '</td></tr>';
+        '<td>' + rate('day14') + '</td><td>' + rate('day30') + '</td>';
+    };
+    var body = rows.map(function (o) {
+      var x = o.x, name = Number(x.typeIdx) > 0 && c.refTypes[x.typeIdx - 1] ? vlabel('scanType', c.refTypes[x.typeIdx - 1]) : String(x.op || '—');
+      return '<tr' + (o.used ? ' class="sel"' : '') + '><td>' + esc(fmtDate(o.date, true)) + '</td><td>' + esc(name) +
+        (o.used && ht ? '<span class="jms-used">' + esc(t('jmsUsedList')) + '</span>' : '') + '</td><td>' + esc(fmtTime(x.time)) + '</td>' + nums(x) + '</tr>';
     }).join('');
+    var foot = ht ? '<tfoot><tr><td>' + esc(t('histTotalRow')) + '</td><td></td><td></td>' + nums(ht.sums) + '</tr></tfoot>' : '';
+    var sub = ht ? t('jmsTableSubRange', {a: fmtDate(ht.from, true), b: fmtDate(ht.to, true), n: fmtInt(rows.length), d: fmtDate(state.to, true)})
+      : t(isHist() ? 'jmsTableSubHist' : 'jmsTableSubLive', {d: fmtDate(state.to, true)});
     return '<section class="card mp-section"><div class="chart-head"><span class="chart-ico">' + icon('table') + '</span><div class="chart-titles"><h3>' +
-      esc(t('jmsTableTitle')) + '</h3><small>' + esc(t(isHist() ? 'jmsTableSubHist' : 'jmsTableSubLive', {d: fmtDate(state.to, true)})) + '</small></div></div>' +
-      '<div class="mp-table jms"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div></section>';
+      esc(t(ht ? 'jmsTableTitleHist' : 'jmsTableTitle')) + '</h3><small>' + esc(sub) + '</small></div></div>' +
+      '<div class="mp-table jms' + (rows.length > 14 ? ' long' : '') + '"><table><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></section>';
   }
 
   // ------------------------------------------------------------------ tabela de remessas
