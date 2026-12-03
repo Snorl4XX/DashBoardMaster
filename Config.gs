@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.38.1',
+  VERSION: '4.38.2',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -1270,6 +1270,10 @@ const ALL_INDICATORS_ = Object.freeze({
         summaryBars: [{value: 'Extravio real', metric: 'realMissTotal'}, {value: 'Fora do prazo (SLA)', metric: 'exceedSlaMissTotal'}],
         stats: {max: {pt: 'Maior parcela', zh: '占比最大'}, min: {pt: 'Menor parcela', zh: '占比最小'}},
         title: {pt: 'Extravio real × fora do prazo (SLA)', zh: '实际遗失 × 超SLA时效'}},
+      // V4.38.2 (pedido "um gráfico de coluna que mostra as remessas mais caras"): uma coluna por remessa, com o valor extraviado dela
+      // (coluna "Valor da arbitragem" da lista do JMS), as 15 maiores; na largura toda. Clique na coluna = a remessa na janela.
+      {key: 'topAmount', dim: 'shipment', type: 'bar', agg: 'max', valueField: 'amount', fmt: 'money', digits: 2, top: 15, hideNA: true, wide: true,
+        icon: 'moneyTop', title: {pt: 'Remessas mais caras', zh: '金额最高的运单'}, sub: {pt: 'Valor da arbitragem de cada remessa (lista do JMS)', zh: '每票判责金额（JMS 明细）'}},
       {key: 'reason', type: 'bar', top: 10, title: {pt: 'Tipo primário', zh: '一级类型'}},
       {key: 'errorType', type: 'bar', top: 10, title: {pt: 'Tipo secundário', zh: '二级类型'}},
       {key: 'client', type: 'bar', horizontal: true, top: 10, title: {pt: 'Origens do pedido com mais extravios', zh: '遗失最多的订单来源'}},

@@ -1971,6 +1971,18 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     check(bd.map(x => x.label + ':' + x.value).join() === 'N/A:3,T1:1,T2:1', 'Turnos da janela: quantidade de cada turno (peso das linhas agrupadas)', bd);
     C.setColumnSets({});
   }
+  // V4.38.2: Extravio — gráfico "Remessas mais caras": uma coluna por remessa com o valor extraviado, da maior para a menor.
+  {
+    const defA = ctx.getIndicatorConfig_('loss').charts.filter(d => d.key === 'topAmount')[0];
+    const ar = [{shipment: 'R1', amount: '181.8'}, {shipment: 'R2', amount: '1.234,56'}, {shipment: 'R3', amount: 50}, {shipment: 'R4', amount: ''},
+      {shipment: '', amount: '999'}, {shipment: 'R5', amount: '0.05'}];
+    const spA = C.buildChart(defA, ar, {});
+    check(!!defA && spA.key === 'topAmount' && spA.dim === 'shipment' && spA.fmt === 'money' && spA.labels.join() === 'R2,R1,R3,R5' &&
+      spA.datasets[0].data.join() === '1234.56,181.8,50,0.05' && spA.valueSum === Math.round((1234.56 + 181.8 + 50 + 999 + 0.05) * 100) / 100 && spA.total === 5 &&
+      C.moneyOrNull('R$ 1.234,56') === 1234.56 && C.moneyOrNull('181.8') === 181.8 && C.moneyOrNull('') === null &&
+      C.drillRows(ar, {shipment: 'R2', $num: 'amount'}).length === 1 && C.drillRows(ar, {$num: 'amount'}).length === 5,
+      'Extravio: remessas mais caras (valor de cada remessa, vírgula ou ponto, sem remessa fica de fora)', {labels: spA.labels, data: spA.datasets[0].data, sum: spA.valueSum});
+  }
   // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
   const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');
   check(capTot.sums.total === 14739 && capTot.sums.day14 === 331 && capTot.sums.day1 === 418 + 2298 + 572 + 483 && capTot.sums.halfwayCount === null &&

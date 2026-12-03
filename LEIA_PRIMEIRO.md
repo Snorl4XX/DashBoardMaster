@@ -4,6 +4,19 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.2 — Extravio: gráfico "Remessas mais caras"
+
+Pedido: "No dashboard de Extravio vou querer um gráfico de coluna que mostra as remessas mais caras."
+
+- **Onde:** no Extravio, logo depois do gráfico "Extravio real × fora do prazo", na largura toda.
+- **O gráfico:** uma coluna por remessa, com o **valor da arbitragem** dela (a coluna de valor da lista do JMS, a mesma da tabela),
+  as **15 mais caras** da maior para a menor. Em cima de cada coluna, o valor e a parte do valor total da lista.
+- **Dica** (passar o mouse): remessa, valor com centavos, % do total, origem do pedido e tipo secundário.
+- **Cartões embaixo:** valor total da lista (e quantas remessas têm valor), a remessa mais cara e as 15 somadas (% do total).
+- **Visão Tabela:** remessa, valor e % do valor total.
+- **Filtros:** segue todos os filtros do painel (Pedidos principais/filhos, tipo, origem, turno…) e o período escolhido.
+- **Clique** numa coluna, no nome da remessa, num cartão ou numa linha da tabela abre a janela de remessas (com Excel e CSV).
+
 ## V4.38.1 — Meta até 1% e clique nas linhas das tabelas
 
 Pedido: "Quero que arrume a meta dos indicadores de falta de bipagem e envio errado: para ficar na meta eles devem estar abaixo ou

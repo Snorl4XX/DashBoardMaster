@@ -512,7 +512,7 @@ function JTCoreFactory_() {
         var k = keys[i];
         if (k === 'column' ? !colMatch(sets[k], r.column) : sets[k].indexOf(norm(r[k])) < 0) return false;
       }
-      return !num || numOrNull(r[num]) !== null;
+      return !num || numOrNull(r[num]) !== null || moneyOrNull(r[num]) !== null;
     });
     return rows && rows.__unique ? markUnique(out, true) : out;
   }
@@ -1153,12 +1153,21 @@ function JTCoreFactory_() {
     if (kind === 'avg') return vals.reduce(function (a, v) { return a + v; }, 0) / vals.length;
     return median(vals);
   }
+  /** Valor em reais vindo do JMS: número ("181.8") ou texto com vírgula ("1.234,56"); null sem valor. */
+  function moneyOrNull(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = String(v).replace(/[^\d,.\-]/g, '');
+    if (s.indexOf(',') >= 0) s = s.indexOf('.') >= 0 && s.lastIndexOf('.') > s.lastIndexOf(',') ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
+    return s !== '' && isFinite(Number(s)) ? Number(s) : null;
+  }
   function aggChart(def, rows, base) {
-    var groups = {}, withValue = 0;
+    // V4.38.2: fmt 'money' (Extravio: remessas mais caras) — valor em reais por item; valueSum = soma de todos os itens com valor.
+    var groups = {}, withValue = 0, money = def.fmt === 'money', sum = 0;
     rows.forEach(function (r) {
-      var v = numOrNull(r[def.valueField]);
+      var v = money ? moneyOrNull(r[def.valueField]) : numOrNull(r[def.valueField]);
       if (v === null) return;
-      withValue++;
+      withValue++; sum += v;
       var l = norm(r[def.key]);
       (groups[l] || (groups[l] = [])).push(v);
     });
@@ -1171,8 +1180,10 @@ function JTCoreFactory_() {
     var top = list.slice(0, def.top || 10);
     base.type = 'bar'; base.valueAgg = def.agg; base.unit = def.unit || ''; base.total = withValue;
     base.labels = top.map(function (g) { return g.label; });
-    base.datasets = [{label: 'value', data: top.map(function (g) { return Math.round(g.value * 10) / 10; }), n: top.map(function (g) { return g.n; })}];
+    var f = Math.pow(10, isNum(def.digits) ? Number(def.digits) : 1);
+    base.datasets = [{label: 'value', data: top.map(function (g) { return Math.round(g.value * f) / f; }), n: top.map(function (g) { return g.n; })}];
     base.others = list.length - top.length;
+    if (money) { base.fmt = 'money'; base.valueSum = Math.round(sum * 100) / 100; }
     return base;
   }
   function buildEvolution(rates, goal, from, to) {
@@ -1424,7 +1435,7 @@ function JTCoreFactory_() {
     SHIFTS: SHIFTS, NO_TRIP_ID: NO_TRIP_ID, noValue: noValue, timePart: timePart, hourOf: hourOf, shiftOf: shiftOf, intervalOf: intervalOf,
     intervalLabel: intervalLabel, firstSegment: firstSegment, segmentHead: segmentHead, segmentHead2: segmentHead2, secondSegment: secondSegment, segmentPair: segmentPair, segmentCode: segmentCode, isIso: isIso, addDays: addDays,
     dockDestination: dockDestination, stopDestination: function (v, docks, date) { return docks ? stopDestination(v, dockIndex(dockVersion(docks, date))) : ''; },
-    dockVersion: dockVersion, applyAliases: applyAliases, applyDocks: applyDocks, segmentBase: segmentBase, applySegmentBase: applySegmentBase, applyExpeditions: applyExpeditions, expeditionOf: expeditionOf, applySegLines: applySegLines, segLineOf: segLineOf, applyV425: applyV425, applyOrderKinds: applyOrderKinds, histDayRows: histDayRows, histPeriodTotal: histPeriodTotal, drillRows: drillRows, drillBreakdown: drillBreakdown, HIST_SUM_KEYS: HIST_SUM_KEYS, dayPart: dayPart, applyDayOf: applyDayOf, pivot: pivot, rankPanel: rankPanel,
+    dockVersion: dockVersion, applyAliases: applyAliases, applyDocks: applyDocks, segmentBase: segmentBase, applySegmentBase: applySegmentBase, applyExpeditions: applyExpeditions, expeditionOf: expeditionOf, applySegLines: applySegLines, segLineOf: segLineOf, applyV425: applyV425, applyOrderKinds: applyOrderKinds, histDayRows: histDayRows, histPeriodTotal: histPeriodTotal, drillRows: drillRows, drillBreakdown: drillBreakdown, moneyOrNull: moneyOrNull, HIST_SUM_KEYS: HIST_SUM_KEYS, dayPart: dayPart, applyDayOf: applyDayOf, pivot: pivot, rankPanel: rankPanel,
     dateRange: dateRange, daysBetween: daysBetween, isoWeek: isoWeek, bucketKey: bucketKey,
     goalMet: goalMet, periodRate: periodRate, rateScale: rateScale, sumErrors: sumErrors, ratesBetween: ratesBetween,
     hasFilters: hasFilters, applyFilters: applyFilters, siteKey: siteKey, inSiteList: inSiteList, countBy: countBy, distinctCount: distinctCount,

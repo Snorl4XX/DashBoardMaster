@@ -231,7 +231,8 @@
       drillOfficialNote: 'O número da coluna é o oficial do JMS; a lista mostra as remessas baixadas do JMS (pode ter diferença enquanto o download não termina).',
       drillSheetItem: 'Item', drillSheetPanel: 'Painel', drillSheetSearch: 'Busca', drillSheetRows: 'Remessas', drillSheetSummary: 'Valores',
       drillSheetWhat: 'Informação', drillSheetValue: 'Valor', drillReady: 'Tabela baixada: {n} linha(s)',
-      drillShownTable: 'Na tabela', drillJmsOther: 'A lista de pedidos baixada é a da linha em destaque; as outras linhas da tabela do JMS não têm a lista no painel.',
+      drillShownTable: 'Na tabela', moneyAxis: 'Valor (R$)', moneyColValue: 'Valor', moneyColShare: '% do valor total',
+      moneyTopSub: '{n} remessas com valor na lista · soma {s}', moneyWithValue: '{n} remessas com valor', moneyOfTotal: 'do valor total', drillJmsOther: 'A lista de pedidos baixada é a da linha em destaque; as outras linhas da tabela do JMS não têm a lista no painel.',
       jmsTableTitle: 'Linha do JMS usada no painel', jmsUsed: 'usada nos cartões', jmsUsedList: 'usada na lista de pedidos', jmsLatest: 'mais recente do dia',
       jmsTableSubLive: 'Tempo real: só a linha com o Horário da última operação mais próximo de agora. Cartões, gráficos, filtros e a tabela de pedidos são dela.',
       jmsTableSubHist: 'Histórico de {d}: só a linha com o Horário da última operação mais recente do dia. Cartões, gráficos e filtros são dela.',
@@ -434,7 +435,8 @@
       drillOfficialNote: '柱子数字为 JMS 官方数字；明细为从 JMS 下载的运单（下载完成前可能有差异）。',
       drillSheetItem: '项目', drillSheetPanel: '看板', drillSheetSearch: '搜索', drillSheetRows: '运单', drillSheetSummary: '数值',
       drillSheetWhat: '信息', drillSheetValue: '数值', drillReady: '已下载表格：{n} 行',
-      drillShownTable: '表格数值', drillJmsOther: '看板只下载了高亮行的明细；JMS 表格的其他行没有明细。',
+      drillShownTable: '表格数值', moneyAxis: '金额（R$）', moneyColValue: '金额', moneyColShare: '占总金额',
+      moneyTopSub: '明细中 {n} 票有金额 · 合计 {s}', moneyWithValue: '{n} 票有金额', moneyOfTotal: '占总金额', drillJmsOther: '看板只下载了高亮行的明细；JMS 表格的其他行没有明细。',
       jmsTableTitle: '看板使用的 JMS 行', jmsUsed: '卡片使用', jmsUsedList: '运单明细使用', jmsLatest: '当日最新',
       jmsTableSubLive: '实时：只取最新操作时间最接近现在的一行。卡片、图表、筛选和运单表都来自这一行。',
       jmsTableSubHist: '{d} 的历史：只取当天最新操作时间最近的一行。卡片、图表和筛选都来自这一行。',
@@ -3104,6 +3106,8 @@
       var spec = Core.buildChart(def, sm ? Core.summaryChartRows(def, sm.byDim, fo) : rows, {intervalMode: state.intervalMode});
       spec.$def = def; // V4.38: as remessas de cada coluna (o mesmo recorte do gráfico)
       if (def.sub) spec.sub = def.sub;
+      if (def.wide) spec.wide = true; // V4.38.2: gráfico na largura toda (Extravio: remessas mais caras)
+      if (def.icon) spec.icon = def.icon;
       if (def.trips) spec.trips = true;
       if (def.summaryShift) shiftPieFromSummary(def, spec);
       if (def.routeMetric) routeChartFromSummary(def, spec);
@@ -3167,14 +3171,14 @@
       grid.innerHTML = '';
       specs.forEach(function (s) {
         var card = document.createElement('article');
-        card.className = 'card chart-card' + (s.key === 'evolution' || (s.metric && s.type === 'line') ? ' full' : '');
+        card.className = 'card chart-card' + (s.key === 'evolution' || (s.metric && s.type === 'line') || s.wide ? ' full' : '');
         // Número ímpar de gráficos lado a lado: o último ocupa a linha inteira (sem buraco ao lado).
         if (!/ full/.test(card.className)) {
-          var halves = specs.filter(function (x) { return !(x.key === 'evolution' || (x.metric && x.type === 'line')); });
+          var halves = specs.filter(function (x) { return !(x.key === 'evolution' || (x.metric && x.type === 'line') || x.wide); });
           if (halves.length % 2 === 1 && halves[halves.length - 1] === s) card.className += ' odd-last';
         }
         card.setAttribute('data-key', s.key);
-        card.innerHTML = '<div class="chart-head"><span class="chart-ico">' + icon(s.metric ? (s.type === 'line' ? 'trend' : s.bad ? 'errors' : 'check') : s.grouped ? (s.dim || 'segment') : (s.dim || s.key)) + '</span>' +
+        card.innerHTML = '<div class="chart-head"><span class="chart-ico">' + icon(s.icon || (s.metric ? (s.type === 'line' ? 'trend' : s.bad ? 'errors' : 'check') : s.grouped ? (s.dim || 'segment') : (s.dim || s.key))) + '</span>' +
           '<div class="chart-titles"><h3></h3><small></small></div><div class="chart-tools"></div></div><div class="chart-body"></div><div class="chart-legend"></div>' +
           '<div class="rp-stats"></div>';
         grid.appendChild(card);
@@ -3202,7 +3206,7 @@
     if (key === 'evolution') sub = (spec.extended && state.evoMode !== 'history' ? t('evolution30', {date: fmtDate(state.to, true)}) + ' · ' : '') + t(hasGoal(c.goal) ? (state.chartViews[key] === 'bars' ? 'evolutionSubBars' : 'evolutionSub') : 'evolutionSubNoGoal');
     else if (spec.others > 0) sub = tx(c, spec.sumField ? 'sumRows' : 'distinctShipments') + ' · ' + t('topOf', {n: spec.labels.length, m: fmtInt(spec.labels.length + spec.others)});
     else sub = tx(c, spec.sumField ? 'sumRows' : 'distinctShipments') + (spec.total ? ' · ' + tx(c, spec.sumField ? 'sumCount' : 'tableCount', {n: fmtInt(spec.total)}) : '');
-    if (spec.valueAgg) sub = t(spec.valueAgg === 'median' ? 'usAggMedianSub' : 'usAggMaxSub', {n: fmtInt(spec.total)}) +
+    if (spec.valueAgg) sub = (spec.fmt === 'money' ? t('moneyTopSub', {n: fmtInt(spec.total), s: fmtMoney(spec.valueSum)}) : t(spec.valueAgg === 'median' ? 'usAggMedianSub' : 'usAggMaxSub', {n: fmtInt(spec.total)})) +
       (spec.others > 0 ? ' · ' + t('topOf', {n: spec.labels.length, m: fmtInt(spec.labels.length + spec.others)}) : '');
     if (spec.sub) sub = L(spec.sub) + ' · ' + sub;
     if (spec.fromSummary) sub = t('pieFromSummary') + (spec.total ? ' · ' + t('tableCount', {n: fmtInt(spec.total)}) : '');
@@ -3309,6 +3313,13 @@
         if (p.rate === null) return;
         b += '<tr data-i="' + spec.points.indexOf(p) + '"><td>' + esc(fmtDate(p.date, true)) + '</td><td class="num">' + fmtRate(p.rate, c.goal) + '</td><td class="num">' + fmtQty(p.errors) + '</td><td>' +
           (p.met === null || p.met === undefined ? esc(t('noGoal')) : p.met ? '<span style="color:var(--good);font-weight:700">✓ ' + esc(t('inGoal')) + '</span>' : '<span style="color:var(--bad);font-weight:700">✗ ' + esc(t('outGoal')) + '</span>') + '</td></tr>';
+      });
+    } else if (spec.fmt === 'money') {
+      var mvs = spec.valueSum || 0;
+      h += '<th>' + esc(L(dimLabel(spec.dim || spec.key))) + '</th><th class="num">' + esc(t('moneyColValue')) + '</th><th class="num">' + esc(t('moneyColShare')) + '</th>';
+      spec.labels.forEach(function (l, i) {
+        var mv = spec.datasets[0].data[i];
+        b += '<tr data-i="' + i + '"><td>' + esc(vlabel(spec.dim || spec.key, l)) + '</td><td class="num">' + esc(fmtMoney(mv)) + '</td><td class="num">' + fmtPct(mvs ? mv / mvs * 100 : null, 2) + '</td></tr>';
       });
     } else if (spec.valueAgg) {
       var vns = spec.datasets[0].n || [];
@@ -3440,6 +3451,17 @@
     return out.length === 1 ? out[0] : out;
   }
   /** Colunas do gráfico comum (1 série) no padrão: quantidade e (% do total de remessas) em cada coluna. */
+  /** "R$ 1.235" (sem centavos) para a etiqueta em cima da coluna; abaixo de R$ 100, com centavos. */
+  function fmtMoneyShort(v) { return !isNum(v) ? '' : Math.abs(v) < 100 ? fmtMoney(v) : 'R$ ' + fmtInt(Math.round(Number(v))); }
+  /** Dica de cada coluna de remessa: origem do pedido e tipo secundário da remessa (lista baixada). */
+  function moneyTipInfo(spec) {
+    var dim = spec.dim || spec.key, by = {}, rows = spec.$def ? Core.chartRows(spec.$def, state.filtered) : state.filtered;
+    rows.forEach(function (r) { var k = String(r[dim] === undefined || r[dim] === null ? '' : r[dim]); if (k && !by[k]) by[k] = r; });
+    return spec.labels.map(function (l) {
+      var r = by[l];
+      return r ? ['client', 'errorType'].filter(function (k) { return r[k]; }).map(function (k) { return vlabel(k, r[k]); }).join(' · ') : '';
+    });
+  }
   function columnChartConfig(spec, width) {
     var n = spec.labels.length, total = spec.total || 0;
     var maxChars = Math.max(6, Math.min(18, Math.floor(Math.max(40, (width - 70) / Math.max(1, n)) / 6.2)));
@@ -3452,6 +3474,12 @@
       return wrapLines(x, maxChars, 3);
     };
     // Gráfico de tempo (agg): coluna = tempo (mediana / maior) em minutos, não quantidade.
+    // V4.38.2: valor em reais (Extravio: remessas mais caras) — coluna = valor; em cima o valor e o % do valor total da lista.
+    if (spec.fmt === 'money') {
+      var vs = spec.valueSum || 0, info = moneyTipInfo(spec);
+      return columnsConfig({sig: 'cols-money', labels: names.map(lab), values: values, pcts: values.map(function (v) { return vs ? v / vs * 100 : 0; }),
+        titles: names, accent: 'count', fmt: fmtMoneyShort, tipFmt: fmtMoney, yTitle: t('moneyAxis'), tip: function (i) { return info[i] || ''; }});
+    }
     if (spec.valueAgg) {
       var ns = spec.datasets[0].n || [];
       return columnsConfig({sig: 'cols-val', labels: names.map(lab), values: values, pcts: null,
@@ -3541,6 +3569,7 @@
   }
   /** Cartões embaixo de um gráfico de tempo (agg) — itens com tempo, maior e menor tempo. */
   function valueChartStats(spec) {
+    if (spec.fmt === 'money') return moneyChartStats(spec);
     var data = spec.datasets[0].data, ns = spec.datasets[0].n || [];
     var idx = data.map(function (v, i) { return i; }).filter(function (i) { return spec.labels[i] !== 'N/A'; });
     if (!idx.length) return '';
@@ -3552,6 +3581,20 @@
     return rpStat('total', biLabel({pt: 'Itens com tempo', zh: '有时长的项'}), esc(fmtInt(spec.total)), esc(t('usTimedHint')), null, null, drillAttr('chart:' + spec.key + ':all', chartAllSpec(spec, c))) +
       rpStat('max', biLabel({pt: 'Maior tempo', zh: '最长'}), name(maxI), sub(maxI), 'named', null, da(maxI)) +
       (idx.length > 1 ? rpStat('min', biLabel({pt: 'Menor tempo', zh: '最短'}), name(minI), sub(minI), 'named', null, da(minI)) : '');
+  }
+  /** V4.38.2: cartões embaixo do gráfico de valores (Extravio): valor total da lista, remessa mais cara e as N maiores somadas. */
+  function moneyChartStats(spec) {
+    var c = cfg(), data = spec.datasets[0].data, vs = spec.valueSum || 0, dim = spec.dim || spec.key;
+    if (!data.length) return '';
+    var shown = data.reduce(function (a, v) { return a + v; }, 0), pc = function (v) { return fmtPct(vs ? v / vs * 100 : null, 2); };
+    var tw = {}; tw[dim] = spec.labels.slice();
+    var all = Object.assign(chartAllSpec(spec, c), {sortKey: spec.$def && spec.$def.valueField, sortDir: 'desc'});
+    return rpStat('total', biLabel({pt: 'Valor total da lista', zh: '明细总金额'}), esc(fmtMoney(vs)), esc(t('moneyWithValue', {n: fmtInt(spec.total)})), null, null,
+        drillAttr('chart:' + spec.key + ':all', all)) +
+      rpStat('max', biLabel({pt: 'Remessa mais cara', zh: '金额最高运单'}), '<span class="accent">' + esc(vlabel(dim, spec.labels[0])) + '</span>',
+        '<em>' + esc(fmtMoney(data[0])) + '</em> <span class="rp-sep">|</span> ' + esc(pc(data[0])), 'named', null, drillAttr('chart:' + spec.key + ':0', chartDrillSpec(spec, c, 0))) +
+      rpStat('top', biLabel(RP_TEXT.topN, {n: data.length}), esc(fmtMoney(shown)), '<em>' + esc(pc(shown)) + '</em> ' + esc(t('moneyOfTotal')), null, null,
+        drillAttr('chart:' + spec.key + ':top', Object.assign({}, all, {where: Object.assign({}, all.where, tw), title: fill(L(RP_TEXT.topN), {n: data.length}) + ' · ' + L(spec.title)})));
   }
   /** Cartões da evolução: dias na meta, maior e menor taxa de TODOS os dias mostrados no gráfico. */
   function evolutionStats(spec, c) {
@@ -3729,7 +3772,7 @@
           tooltip: {callbacks: {
             title: function (tt) { return o.titles[tt[0].dataIndex]; },
             label: function (ctx) {
-              if (o.fmt) return ' ' + o.fmt(ctx.raw) + (o.tip ? ' · ' + o.tip(ctx.dataIndex) : '');
+              if (o.fmt) return ' ' + (o.tipFmt || o.fmt)(ctx.raw) + (o.pcts ? ' · ' + fmtPct(o.pcts[ctx.dataIndex], 2) : '') + (o.tip && o.tip(ctx.dataIndex) ? ' · ' + o.tip(ctx.dataIndex) : '');
               return ' ' + (o.qty || fmtInt)(ctx.raw) + ' ' + t('shipments') + ' · ' + fmtPct(o.pcts[ctx.dataIndex], 2);
             }
           }},
@@ -4556,7 +4599,8 @@
     var official = spec.fromMetrics || spec.fromRoutes || spec.fromSummary;
     return {kicker: kicker, title: L(dimLabel(dim)) + ': ' + vlabel(dim, lab), where: where, base: spec.$def ? Core.chartRows(spec.$def, state.filtered) : state.filtered,
       shown: spec.valueAgg ? null : v, shownFmt: spec.fromMetrics ? fmtQty : fmtInt, shownLabel: t(official ? 'drillShownOfficial' : 'drillShown'),
-      extra: spec.valueAgg && isNum(v) ? [[t(spec.valueAgg === 'median' ? 'usColMedian' : 'usColTime'), fmtDur(v)]] : null,
+      extra: spec.valueAgg && isNum(v) ? [spec.fmt === 'money' ? [t('moneyColShare'), isNum(spec.valueSum) && spec.valueSum ? fmtPct(v / spec.valueSum * 100, 2) : '—', t('drillOfTotal', {n: fmtMoney(spec.valueSum)})]
+        : [t(spec.valueAgg === 'median' ? 'usColMedian' : 'usColTime'), fmtDur(v)]] : null,
       total: spec.valueAgg ? null : isPie ? data.reduce(function (a, x) { return a + (Number(x) || 0); }, 0) : spec.total,
       note: official ? t('drillOfficialNote') : null};
   }
