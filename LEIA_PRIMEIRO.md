@@ -4,6 +4,19 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.6 — Extravio sem espaço vazio: gráficos lado a lado
+
+Pedido: "Não deixe espaço vazio no Extravio, deixa um do lado do outro" (prints de "Origens do pedido com mais extravios" e
+"Extravio real × fora do prazo" sozinhos na linha).
+
+- **Causa:** o gráfico "Remessas mais caras" ocupava a largura toda e ficava no meio dos outros; a conta que estica o último
+  gráfico de número ímpar olhava o painel inteiro, então sobrava um cartão sozinho antes dele e outro depois.
+- **Extravio agora:** Evolução diária na largura toda e, embaixo, dois por linha: Extravio real × fora do prazo | Remessas mais
+  caras; Tipo primário | Tipo secundário; Origens do pedido | Datas de abertura do ticket.
+- **Remessas mais caras na metade da tela:** as **10** mais caras (cabem sem rolar), com o número da remessa em até 3 linhas.
+- **Todos os painéis:** a conta do gráfico que fica sozinho passou a ser feita em cada trecho entre os gráficos de largura toda,
+  então nenhum cartão fica com um buraco ao lado (quando o número é ímpar, só o último do trecho ocupa a linha inteira).
+
 ## V4.38.5 — A tela aberta se atualiza sozinha (e o gráfico "Remessas mais caras" aparece)
 
 Pedido: "O gráfico de remessas de alto valor não está aparecendo no Extravio" — "ele é para mostrar as remessas mais caras no
