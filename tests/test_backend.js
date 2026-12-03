@@ -1976,13 +1976,13 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   {
     const defA = ctx.getIndicatorConfig_('loss').charts.filter(d => d.key === 'topAmount')[0];
     const ar = [{shipment: 'R1', amount: '181.8'}, {shipment: 'R2', amount: '1.234,56'}, {shipment: 'R3', amount: 50}, {shipment: 'R4', amount: ''},
-      {shipment: '', amount: '999'}, {shipment: 'R5', amount: '0.05'}];
+      {shipment: '', amount: '999'}, {shipment: 'R5', amount: '0.05'}, {shipment: 'R6', amount: '0.00'}];
     const spA = C.buildChart(defA, ar, {});
     check(!!defA && spA.key === 'topAmount' && spA.dim === 'shipment' && spA.fmt === 'money' && spA.labels.join() === 'R2,R1,R3,R5' &&
       spA.datasets[0].data.join() === '1234.56,181.8,50,0.05' && spA.valueSum === Math.round((1234.56 + 181.8 + 50 + 999 + 0.05) * 100) / 100 && spA.total === 5 &&
       C.moneyOrNull('R$ 1.234,56') === 1234.56 && C.moneyOrNull('181.8') === 181.8 && C.moneyOrNull('') === null &&
-      C.drillRows(ar, {shipment: 'R2', $num: 'amount'}).length === 1 && C.drillRows(ar, {$num: 'amount'}).length === 5,
-      'Extravio: remessas mais caras (valor de cada remessa, vírgula ou ponto, sem remessa fica de fora)', {labels: spA.labels, data: spA.datasets[0].data, sum: spA.valueSum});
+      C.drillRows(ar, {shipment: 'R2', $money: 'amount'}).length === 1 && C.drillRows(ar, {$money: 'amount'}).length === 5 && C.drillRows(ar, {$num: 'amount'}).length === 6,
+      'Extravio: remessas mais caras (valor de cada remessa, vírgula ou ponto; sem remessa ou com valor zero fica de fora)', {labels: spA.labels, data: spA.datasets[0].data, sum: spA.valueSum});
   }
   // V4.38.3/V4.38.4 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): a lista do SC → SC traz os fora do
   // prazo E os sem rota (mais que o número de fora do prazo): a referência é o TOTAL do dia (enviadas). Limite fixo maior no Node.js;
@@ -2014,6 +2014,12 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     const pend = cN.pendingJobs_().filter(j => j.indicator === 'sc_sc' && j.type === 'DETAIL_INIT').map(j => j.date);
     check(mg === 1 && again === 0 && pend.indexOf(DL) >= 0 && pend.indexOf('2026-11-29') < 0,
       'Dia bloqueado pelo limite antigo volta para a fila na hora (só ele, uma vez)', {mg, again, pend});
+  }
+  // V4.38.5: a conferência de 2 em 2 min leva a versão do painel (a aba aberta antes de uma atualização recarrega sozinha) e o
+  // campo do valor dos gráficos de valores vai sempre para o navegador.
+  {
+    const us = ctx.getUpdateStamp(0), uf = ctx.clientFields_(ctx.getIndicatorConfig_('loss'));
+    check(us.version === vm.runInContext('APP_CONFIG.VERSION', ctx) && /^4\.38\./.test(us.version) && uf.indexOf('amount') >= 0, 'Versão na conferência de atualização; valor do Extravio no navegador', {v: us.version, uf});
   }
   // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
   const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');

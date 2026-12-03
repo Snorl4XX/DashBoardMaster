@@ -4,6 +4,20 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.5 — A tela aberta se atualiza sozinha (e o gráfico "Remessas mais caras" aparece)
+
+Pedido: "O gráfico de remessas de alto valor não está aparecendo no Extravio" — "ele é para mostrar as remessas mais caras no
+gráfico de coluna".
+
+- **Por que não aparecia:** a lista de gráficos de cada painel vem quando a página abre. Uma aba aberta antes da atualização (por
+  exemplo, a TV com o painel o dia todo) continuava com a tela antiga, sem o gráfico novo, mesmo com o servidor já atualizado.
+- **Agora:** a cada 2 minutos o painel confere a versão do servidor. Se mudou, a tela **recarrega sozinha** (uma vez) e volta para
+  o mesmo painel. Se mesmo assim continuar a versão antiga (cache do navegador ou a pasta do Netlify antiga), aparece o aviso
+  "Versão nova do painel" com o que fazer (Ctrl+F5; no Netlify, publicar a pasta nova).
+- **Conferir a versão:** ela aparece no menu lateral, embaixo do nome do painel (ex.: v4.38.5).
+- **O gráfico:** continua sendo uma coluna por remessa com o valor dela, as 15 mais caras da maior para a menor. Remessa com valor
+  zero não entra; sem nenhuma remessa com valor no período, o cartão diz isso em vez de ficar vazio.
+
 ## V4.38.4 — Expedição SC → SC: limite maior e o dia bloqueado volta na hora
 
 Pedido: "Ficou bugado, você não alterou nada! Corrija esse problema novamente, aumente o limite e coloque o gráfico."

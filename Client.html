@@ -231,6 +231,9 @@
       drillOfficialNote: 'O número da coluna é o oficial do JMS; a lista mostra as remessas baixadas do JMS (pode ter diferença enquanto o download não termina).',
       drillSheetItem: 'Item', drillSheetPanel: 'Painel', drillSheetSearch: 'Busca', drillSheetRows: 'Remessas', drillSheetSummary: 'Valores',
       drillSheetWhat: 'Informação', drillSheetValue: 'Valor', drillReady: 'Tabela baixada: {n} linha(s)',
+      newVersionReload: 'Painel atualizado para a versão {v}: recarregando a tela…', newVersionTitle: 'Versão nova do painel',
+      newVersionStale: 'O painel foi atualizado para a versão {v}, mas esta tela ainda é a da versão {o}. Recarregue com Ctrl+F5 (no Netlify, publique a pasta nova).',
+      moneyNone: 'Nenhuma remessa da lista do período tem o valor preenchido (Valor da arbitragem do JMS).',
       drillShownTable: 'Na tabela', moneyAxis: 'Valor (R$)', moneyColValue: 'Valor', moneyColShare: '% do valor total',
       moneyTopSub: '{n} remessas com valor na lista · soma {s}', moneyWithValue: '{n} remessas com valor', moneyOfTotal: 'do valor total', drillJmsOther: 'A lista de pedidos baixada é a da linha em destaque; as outras linhas da tabela do JMS não têm a lista no painel.',
       jmsTableTitle: 'Linha do JMS usada no painel', jmsUsed: 'usada nos cartões', jmsUsedList: 'usada na lista de pedidos', jmsLatest: 'mais recente do dia',
@@ -435,6 +438,9 @@
       drillOfficialNote: '柱子数字为 JMS 官方数字；明细为从 JMS 下载的运单（下载完成前可能有差异）。',
       drillSheetItem: '项目', drillSheetPanel: '看板', drillSheetSearch: '搜索', drillSheetRows: '运单', drillSheetSummary: '数值',
       drillSheetWhat: '信息', drillSheetValue: '数值', drillReady: '已下载表格：{n} 行',
+      newVersionReload: '看板已更新到 {v} 版：正在重新加载…', newVersionTitle: '看板新版本',
+      newVersionStale: '看板已更新到 {v} 版，但此页面仍是 {o} 版。请按 Ctrl+F5 刷新（Netlify 请发布新的文件夹）。',
+      moneyNone: '期间明细中没有填写金额的运单（JMS 判责金额）。',
       drillShownTable: '表格数值', moneyAxis: '金额（R$）', moneyColValue: '金额', moneyColShare: '占总金额',
       moneyTopSub: '明细中 {n} 票有金额 · 合计 {s}', moneyWithValue: '{n} 票有金额', moneyOfTotal: '占总金额', drillJmsOther: '看板只下载了高亮行的明细；JMS 表格的其他行没有明细。',
       jmsTableTitle: '看板使用的 JMS 行', jmsUsed: '卡片使用', jmsUsedList: '运单明细使用', jmsLatest: '当日最新',
@@ -839,10 +845,10 @@
       lc.classList.toggle('on', !!on);
     }
   }
-  function showAlert(message, kind, retry) {
+  function showAlert(message, kind, retry, title) {
     var box = $('#alertBox');
     box.className = 'alert' + (kind === 'warn' ? ' warn' : '');
-    box.innerHTML = icon(kind === 'warn' ? 'info' : 'warn') + '<div><b>' + esc(kind === 'warn' ? t('setupTitle') : t('errorTitle')) + '</b>' + esc(message) + '</div>';
+    box.innerHTML = icon(kind === 'warn' ? 'info' : 'warn') + '<div><b>' + esc(title || (kind === 'warn' ? t('setupTitle') : t('errorTitle'))) + '</b>' + esc(message) + '</div>';
     if (retry) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-light'; b.textContent = t('retry');
       b.addEventListener('click', retry); box.appendChild(b);
@@ -918,7 +924,10 @@
       renderSyncBanner(boot.pauses);
       Object.keys(boot.stamps || {}).forEach(function (k) { state.stampKnown = Math.max(state.stampKnown || 0, Number(boot.stamps[k].t) || 0); });
       state.lastReloadAt = Date.now();
-      state.indicator = BOOT.indicator && state.catalogMap[BOOT.indicator] ? BOOT.indicator : (state.catalog[0] ? state.catalog[0].key : 'wrong_send');
+      // V4.38.5: depois da recarga por versão nova, volta para o painel que estava aberto.
+      var rInd = store('jt_reload_ind');
+      if (rInd) store('jt_reload_ind', '');
+      state.indicator = BOOT.indicator && state.catalogMap[BOOT.indicator] ? BOOT.indicator : rInd && state.catalogMap[rInd] ? rInd : (state.catalog[0] ? state.catalog[0].key : 'wrong_send');
       var anchor = anchorDate(state.indicator);
       state.from = anchor; state.to = anchor;
       var rTo = latestOverall();
@@ -1024,6 +1033,9 @@
     var known = Math.max(state.stampKnown || 0, 0);
     call('getUpdateStamp', known).then(function (res) {
       if (!res) return;
+      // V4.38.5: o servidor foi atualizado e esta aba ainda é da versão anterior (ex.: TV com o painel aberto o dia todo): a tela
+      // antiga não tem os gráficos novos (Extravio: remessas mais caras). Recarrega a página, uma vez por versão.
+      if (res.version && state.boot.app && res.version !== state.boot.app.version) { versionReload(res.version); return; }
       var stamps = res.stamps || {};
       Object.keys(stamps).forEach(function (k) { state.stampKnown = Math.max(state.stampKnown || 0, Number(stamps[k].t) || 0); });
       if (res.latestByIndicator) { state.boot.latestByIndicator = res.latestByIndicator; buildNav(); }
@@ -1040,6 +1052,17 @@
         reloadSilently();
       }
     }).catch(function () { /* sem rede: tenta na próxima */ }).then(function () { state.checking = false; });
+  }
+  function versionReload(v) {
+    if (store('jt_reload_for') === v) {
+      // Já recarregou para esta versão e a tela continua antiga (cache do navegador ou pasta do Netlify antiga): só avisa.
+      if (!state.versionWarned) { state.versionWarned = true; showAlert(t('newVersionStale', {v: v, o: state.boot.app.version}), 'warn', null, t('newVersionTitle')); }
+      return;
+    }
+    store('jt_reload_for', v);
+    store('jt_reload_ind', state.view === 'dashboard' ? state.indicator || '' : '');
+    toast(t('newVersionReload', {v: v}));
+    setTimeout(function () { try { window.location.reload(); } catch (e) { /* sem permissão: o aviso aparece na próxima conferência */ } }, 1500);
   }
   function toggleMenu(force) {
     var pop = $('#reportPop'), open = force === undefined ? pop.hidden : force;
@@ -3245,7 +3268,7 @@
     if (!hasData) {
       destroyChart(key);
       body.innerHTML = '<div class="chart-wrap' + (key === 'evolution' ? ' large' : '') + '"><div class="chart-empty"><div><b>' + esc(t('noData')) + '</b>' +
-        esc(key === 'evolution' ? t('noRateHint') : c.efficiency && spec.where && spec.where.column === 'Presentes' ? efPresHint() :
+        esc(key === 'evolution' ? t('noRateHint') : spec.fmt === 'money' ? t('moneyNone') : c.efficiency && spec.where && spec.where.column === 'Presentes' ? efPresHint() :
           detailHint(spec.where && spec.where.column)) + '</div></div></div>';
       return;
     }
@@ -4594,7 +4617,7 @@
     if (lab === undefined) return null;
     var dim = spec.dim || spec.key, where = {}, isPie = spec.type === 'doughnut' || spec.type === 'pie';
     where[dim] = lab;
-    if (spec.$def && spec.$def.valueField && spec.valueAgg) where.$num = spec.$def.valueField;
+    if (spec.$def && spec.$def.valueField && spec.valueAgg) where[spec.fmt === 'money' ? '$money' : '$num'] = spec.$def.valueField;
     var data = (spec.datasets && spec.datasets[0] && spec.datasets[0].data) || [], v = data[i];
     var official = spec.fromMetrics || spec.fromRoutes || spec.fromSummary;
     return {kicker: kicker, title: L(dimLabel(dim)) + ': ' + vlabel(dim, lab), where: where, base: spec.$def ? Core.chartRows(spec.$def, state.filtered) : state.filtered,
@@ -4607,7 +4630,7 @@
   /** "Total geral" embaixo de um gráfico: todas as remessas que o gráfico conta. */
   function chartAllSpec(spec, c) {
     var where = {};
-    if (spec.$def && spec.$def.valueField && spec.valueAgg) where.$num = spec.$def.valueField;
+    if (spec.$def && spec.$def.valueField && spec.valueAgg) where[spec.fmt === 'money' ? '$money' : '$num'] = spec.$def.valueField;
     return {kicker: L(c.name) + ' · ' + L(spec.title), title: L(spec.title), where: where,
       base: spec.$def ? Core.chartRows(spec.$def, state.filtered) : state.filtered, shown: spec.valueAgg ? null : spec.total, shownLabel: t('drillShown')};
   }

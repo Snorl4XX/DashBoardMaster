@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.38.4',
+  VERSION: '4.38.5',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -2033,7 +2033,7 @@ function chartShiftDim_(c) { return c.key === 'segmentByShift' ? 'segment' : (c.
 function usedFields_(cfg) {
   const set = {date: 1, shipment: 1, shift: 1};
   (cfg.filters || []).forEach(k => set[k] = 1);
-  (cfg.charts || []).forEach(c => { if (c.metric) return; set[chartShiftDim_(c) || c.dim || c.key] = 1; if (c.where) Object.keys(c.where).forEach(k => { set[k] = 1; }); });
+  (cfg.charts || []).forEach(c => { if (c.metric) return; set[chartShiftDim_(c) || c.dim || c.key] = 1; if (c.valueField) set[c.valueField] = 1; if (c.where) Object.keys(c.where).forEach(k => { set[k] = 1; }); });
   if (cfg.grouped) set.qty = 1;
   // Listas da tela (columnSets): a coluna de cada linha decide em que lista ela conta (cartões de turno, número com filtro).
   if (cfg.columnSets) set.column = 1;

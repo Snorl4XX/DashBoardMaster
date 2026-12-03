@@ -63,10 +63,11 @@ function latestByIndicator_() {
  * Lê só as propriedades e o cache (nada da planilha, a não ser os números do menu quando algo mudou).
  */
 function getUpdateStamp(known) {
-  if (!getProp_('DB_SPREADSHEET_ID', '')) return safeReturn_({stamps: {}, sync: null, pauses: []});
+  // V4.38.5: a versão do painel vai junto — a aba aberta antes de uma atualização recarrega sozinha (gráficos e telas novas).
+  if (!getProp_('DB_SPREADSHEET_ID', '')) return safeReturn_({stamps: {}, sync: null, pauses: [], version: APP_CONFIG.VERSION});
   const stamps = dataStamps_(), k = Number(known) || 0;
   const newer = Object.keys(stamps).some(x => Number(stamps[x].t) > k);
-  return safeReturn_({stamps: stamps, sync: getSyncStatus(), pauses: publicPauses_(), now: Date.now(),
+  return safeReturn_({stamps: stamps, sync: getSyncStatus(), pauses: publicPauses_(), now: Date.now(), version: APP_CONFIG.VERSION,
     latestByIndicator: newer ? latestByIndicator_() : null, lastUpdated: newer ? getLatestSyncedAt_() : null});
 }
 

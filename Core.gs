@@ -501,10 +501,11 @@ function JTCoreFactory_() {
   /**
    * V4.38 (pedido "quando clicar nas colunas, nos cartões ou balões, abrir as remessas que fazem parte desses dados"): as linhas
    * de `rows` com os valores de `where` ({campo: valor ou [valores]}), comparados como os gráficos contam (vazio = "N/A");
-   * column = a lista (colMatch, com os conjuntos de listas); $num = campo que precisa ter número (gráficos de tempo).
+   * column = a lista (colMatch, com os conjuntos de listas); $num = campo que precisa ter número (gráficos de tempo);
+   * $money = campo com valor em reais maior que zero (V4.38.5: remessas mais caras).
    */
   function drillRows(rows, where) {
-    var w = where || {}, num = w.$num || null, sets = {};
+    var w = where || {}, num = w.$num || null, money = w.$money || null, sets = {};
     var keys = Object.keys(w).filter(function (k) { return k.charAt(0) !== '$' && w[k] !== undefined && w[k] !== null; });
     keys.forEach(function (k) { sets[k] = (Array.isArray(w[k]) ? w[k] : [w[k]]).map(function (v) { return k === 'column' ? v : norm(v); }); });
     var out = (rows || []).filter(function (r) {
@@ -512,6 +513,7 @@ function JTCoreFactory_() {
         var k = keys[i];
         if (k === 'column' ? !colMatch(sets[k], r.column) : sets[k].indexOf(norm(r[k])) < 0) return false;
       }
+      if (money) { var mv = moneyOrNull(r[money]); if (!(mv > 0)) return false; }
       return !num || numOrNull(r[num]) !== null || moneyOrNull(r[num]) !== null;
     });
     return rows && rows.__unique ? markUnique(out, true) : out;
@@ -1166,7 +1168,8 @@ function JTCoreFactory_() {
     var groups = {}, withValue = 0, money = def.fmt === 'money', sum = 0;
     rows.forEach(function (r) {
       var v = money ? moneyOrNull(r[def.valueField]) : numOrNull(r[def.valueField]);
-      if (v === null) return;
+      // Remessas mais caras: valor zero (ou negativo) não entra.
+      if (v === null || (money && !(v > 0))) return;
       withValue++; sum += v;
       var l = norm(r[def.key]);
       (groups[l] || (groups[l] = [])).push(v);
