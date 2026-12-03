@@ -166,7 +166,8 @@ ctx2.queueHistory('2026-09-19', '2026-09-19', true);
 ctx2.processSyncQueue({budgetMs: 600000});
 const st2 = ctx2.getDayStatus_('wrong_send', '2026-09-19');
 check(st2.details === 'ERROR' && /sem filtro/.test(st2.error), 'detalhe sem filtro é bloqueado (não grava dados errados)', st2);
-check(ctx2.publicJmsError_(st2.error) === 'Detalhe bloqueado: retorno maior que o resumo', 'mensagem amigável: detalhe maior que o resumo', ctx2.publicJmsError_(st2.error));
+// V4.38.3: a mensagem diz também quantos registros o JMS mandou e quantos o resumo tem.
+check(/^Detalhe bloqueado: retorno maior que o resumo \(lista do JMS: \d+; resumo: \d+\)$/.test(ctx2.publicJmsError_(st2.error)), 'mensagem amigável: detalhe maior que o resumo', ctx2.publicJmsError_(st2.error));
 
 // Regressão: detalhe voltou 0 registros com o resumo mostrando erros (ex.: janela de
 // datas/parâmetro divergente). Antes essa mensagem batia por engano no MESMO texto
@@ -410,7 +411,7 @@ check(pI.length === 1 && pI[0].route === '*' && pI[0].kind === 'QUOTA' && /Cota 
 check(cI.__state.fetches.length === 1 && cI.pendingJobs_().every(j => j.attempts === 0), 'para na primeira falha de cota', cI.__state.fetches.length);
 
 // (j) Mensagens: números com 401/403 não viram "autenticação recusada".
-check(ctx.publicJmsError_('Detalhe retornou 14013 registros, mas o resumo tem 4012 erros: payload do detalhe sem filtro.') === 'Detalhe bloqueado: retorno maior que o resumo',
+check(ctx.publicJmsError_('Detalhe retornou 14013 registros, mas o resumo tem 4012 erros: payload do detalhe sem filtro.') === 'Detalhe bloqueado: retorno maior que o resumo (lista do JMS: 14013; resumo: 4012)',
   'número "401" dentro da mensagem não é erro de autenticação');
 check(!/HTTP 403|permissão/.test(ctx.publicJmsError_('JMS informou 4031 registros no resumo, mas entregou 4029 em sc_sc 2026-09-19')), 'número "403" idem');
 // V4.15.1: a mensagem da cota vem no idioma da conta Google.
@@ -1982,6 +1983,20 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
       C.moneyOrNull('R$ 1.234,56') === 1234.56 && C.moneyOrNull('181.8') === 181.8 && C.moneyOrNull('') === null &&
       C.drillRows(ar, {shipment: 'R2', $num: 'amount'}).length === 1 && C.drillRows(ar, {$num: 'amount'}).length === 5,
       'Extravio: remessas mais caras (valor de cada remessa, vírgula ou ponto, sem remessa fica de fora)', {labels: spA.labels, data: spA.datasets[0].data, sum: spA.valueSum});
+  }
+  // V4.38.3 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): dia de pico com a lista do tamanho do
+  // resumo do JMS passa do limite fixo de 200 mil; lista sem filtro (muito maior que o resumo) continua bloqueada.
+  {
+    const cL = freshCtx({}), DL = '2026-11-30', cfgSC = cL.getIndicatorConfig_('sc_sc'), base = 200000;
+    const noRate = cL.detailDayLimit_(cfgSC, 'sc_sc', DL, null);
+    cL.upsertRate_({indicator: 'sc_sc', date: DL, rate: 62.5, errorCount: 240000, totalCount: 640000, raw: {}});
+    const big = cL.detailDayLimit_(cfgSC, 'sc_sc', DL, null);
+    cL.upsertRate_({indicator: 'sc_sc', date: '2026-11-29', rate: 95, errorCount: 3000, totalCount: 60000, raw: {}});
+    const small = cL.detailDayLimit_(cfgSC, 'sc_sc', '2026-11-29', null);
+    const msg = cL.publicJmsError_('Detalhe com 640000 registros em sc_sc 2026-11-30: acima do limite de segurança (361000; resumo do JMS: 240000). Confira o filtro/payload do detalhe.');
+    check(noRate.limit === base && noRate.expected === null && big.limit === 361000 && big.expected === 240000 && 240500 <= big.limit && 640000 > big.limit &&
+      small.limit === base && /Detalhe bloqueado: retorno maior que o resumo \(lista do JMS: 640000; resumo: 240000\)/.test(msg),
+      'SC → SC em dia de pico: lista do tamanho do resumo (240 mil) passa; lista sem filtro (640 mil) continua bloqueada, com os números', {noRate, big, small, msg});
   }
   // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
   const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');

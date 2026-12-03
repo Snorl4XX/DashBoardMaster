@@ -387,7 +387,11 @@ function publicJmsError_(s) {
   if (/detalhe zerado/i.test(value)) return 'Detalhe veio vazio (0 registros), mas o resumo tem erros: confira janela de datas/parâmetros do detalhe';
   // V3.32: lista do Histórico (Sem Movimentação) com outro total: a mensagem inteira (diz o que mandar).
   if (/Histórico do JMS não confere/i.test(value)) return excerpt(420);
-  if (/sem filtro|payload do detalhe/i.test(value)) return 'Detalhe bloqueado: retorno maior que o resumo';
+  if (/sem filtro|payload do detalhe/i.test(value)) {
+    // V4.38.3: com os números (quantos registros o JMS mandou e quantos o resumo tem), para saber se é pico ou lista sem filtro.
+    const got = /(?:Detalhe com|Detalhe retornou) (\d+) registros/.exec(value), exp = /resumo (?:do JMS: |tem )(\d+)/.exec(value);
+    return 'Detalhe bloqueado: retorno maior que o resumo' + (got ? ' (lista do JMS: ' + got[1] + (exp ? '; resumo: ' + exp[1] : '') + ')' : '');
+  }
   if (/Nenhuma remessa reconhecida/i.test(value)) return excerpt(420);
   if (/JMS recusou a consulta|código da aplicação/i.test(value)) {
     const m = value.match(/código da aplicação ([^)]*)\)/);

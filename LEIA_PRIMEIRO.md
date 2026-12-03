@@ -4,6 +4,22 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.3 — Expedição SC → SC: dia de pico não fica mais "Sem dados"
+
+Pedido: corrigir o erro do painel Expedição SC → SC "30/11/2026: erro no download: Detalhe bloqueado: retorno maior que o resumo.
+Nova tentativa automática".
+
+- **Causa:** antes de baixar a lista do dia, o painel confere quantos registros o JMS vai mandar. Acima de um limite fixo
+  (200 mil por dia) ele bloqueava, para não gravar uma lista sem filtro (todas as remessas). Em 30/11 (semana da Black Friday) o
+  SC → SC teve muito mais remessas fora do prazo que o normal, e a lista certa passou desse limite.
+- **Correção:** o limite agora acompanha o **resumo do JMS do dia** (o número de fora do prazo da tela; nos painéis com várias
+  listas, o número de cada lista): vale o maior entre o limite fixo e esse número + 50% (+1.000), até o teto de memória (1 milhão
+  na versão Node.js). Vale para todos os painéis.
+- **Continua bloqueada** a lista muito maior que o resumo (o JMS ignorou o filtro): nesse caso o aviso agora mostra os dois
+  números — "(lista do JMS: X; resumo: Y)" — para saber na hora se é pico ou lista sem filtro.
+- **O dia 30/11:** o painel já tenta de novo sozinho. Depois de instalar esta versão, a próxima tentativa (ou o botão Atualizar)
+  baixa a lista. Um dia grande demora mais para baixar (são muitas páginas no JMS).
+
 ## V4.38.2 — Extravio: gráfico "Remessas mais caras"
 
 Pedido: "No dashboard de Extravio vou querer um gráfico de coluna que mostra as remessas mais caras."

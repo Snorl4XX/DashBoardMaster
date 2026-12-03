@@ -1088,15 +1088,31 @@ function detailTypeOrder_(cfg) {
   const rank = t => { const i = order.indexOf(t); return i < 0 ? order.length + types.indexOf(t) : i; };
   return types.slice().sort((a, b) => rank(a) - rank(b));
 }
+/**
+ * V4.38.3 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): limite de segurança da lista do dia.
+ * Antes era fixo (MAX_DETAIL_PER_DAY = 200 mil, ou detail.maxPerDay): num dia de pico (semana da Black Friday) a lista
+ * certa — do tamanho do resumo do JMS — passava dele e o dia ficava sem dados. Agora, com o número do resumo do dia (erros /
+ * fora do prazo, ou o número da lista do tipo), o limite é o maior entre o fixo e esse número + 50% (+1000), até o teto de
+ * memória. Lista sem filtro (muito maior que o resumo) continua bloqueada. Sem o resumo do dia: o limite fixo.
+ */
+function detailDayLimit_(cfg, indicatorKey, isoDate, type) {
+  const base = (cfg.detail && cfg.detail.maxPerDay) || APP_CONFIG.MAX_DETAIL_PER_DAY;
+  const rate = getRateDay_(indicatorKey, isoDate);
+  const raw = rate ? (type ? (rate.metrics ? rate.metrics[type] : null) : rate.errorCount) : null;
+  const exp = raw === null || raw === undefined || raw === '' || !isFinite(Number(raw)) ? null : Number(raw);
+  if (!(exp > 0)) return {limit: base, expected: exp};
+  const ceiling = onNode_() ? APP_CONFIG.NODE_MAX_CLIENT_ROWS : APP_CONFIG.MAX_DETAIL_PER_DAY * 2;
+  return {limit: Math.max(base, Math.min(ceiling, Math.ceil(exp * 1.5) + 1000)), expected: exp};
+}
 function planDetailType_(indicatorKey, isoDate, validateTotal, type) {
   const cfg = getIndicatorConfig_(indicatorKey);
   const probe = probeDetail_(indicatorKey, isoDate, type);
   // Confere o total ANTES de gastar requisições com fatias (ex.: payload sem filtro).
   if (validateTotal) validateTotal(probe.total, type);
-  const maxPerDay = (cfg.detail && cfg.detail.maxPerDay) || APP_CONFIG.MAX_DETAIL_PER_DAY;
+  const lim = detailDayLimit_(cfg, indicatorKey, isoDate, type), maxPerDay = lim.limit;
   if (probe.total > maxPerDay) {
     throw new Error('Detalhe com ' + probe.total + ' registros em ' + indicatorKey + ' ' + isoDate + (type ? ' (' + type + ')' : '') +
-      ': acima do limite de segurança (' + maxPerDay + '). Confira o filtro/payload do detalhe.');
+      ': acima do limite de segurança (' + maxPerDay + (lim.expected !== null ? '; resumo do JMS: ' + lim.expected : '') + '). Confira o filtro/payload do detalhe.');
   }
   const full = Object.assign(type ? {type: type} : {}, dayWindow_(isoDate, isOperational_(indicatorKey)));
   let windows = [{start: full.start, end: full.end, type: type, total: probe.total, first: probe.records}];
