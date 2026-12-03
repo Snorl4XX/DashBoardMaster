@@ -231,6 +231,7 @@
       drillOfficialNote: 'O número da coluna é o oficial do JMS; a lista mostra as remessas baixadas do JMS (pode ter diferença enquanto o download não termina).',
       drillSheetItem: 'Item', drillSheetPanel: 'Painel', drillSheetSearch: 'Busca', drillSheetRows: 'Remessas', drillSheetSummary: 'Valores',
       drillSheetWhat: 'Informação', drillSheetValue: 'Valor', drillReady: 'Tabela baixada: {n} linha(s)',
+      drillShownTable: 'Na tabela', drillJmsOther: 'A lista de pedidos baixada é a da linha em destaque; as outras linhas da tabela do JMS não têm a lista no painel.',
       jmsTableTitle: 'Linha do JMS usada no painel', jmsUsed: 'usada nos cartões', jmsUsedList: 'usada na lista de pedidos', jmsLatest: 'mais recente do dia',
       jmsTableSubLive: 'Tempo real: só a linha com o Horário da última operação mais próximo de agora. Cartões, gráficos, filtros e a tabela de pedidos são dela.',
       jmsTableSubHist: 'Histórico de {d}: só a linha com o Horário da última operação mais recente do dia. Cartões, gráficos e filtros são dela.',
@@ -433,6 +434,7 @@
       drillOfficialNote: '柱子数字为 JMS 官方数字；明细为从 JMS 下载的运单（下载完成前可能有差异）。',
       drillSheetItem: '项目', drillSheetPanel: '看板', drillSheetSearch: '搜索', drillSheetRows: '运单', drillSheetSummary: '数值',
       drillSheetWhat: '信息', drillSheetValue: '数值', drillReady: '已下载表格：{n} 行',
+      drillShownTable: '表格数值', drillJmsOther: '看板只下载了高亮行的明细；JMS 表格的其他行没有明细。',
       jmsTableTitle: '看板使用的 JMS 行', jmsUsed: '卡片使用', jmsUsedList: '运单明细使用', jmsLatest: '当日最新',
       jmsTableSubLive: '实时：只取最新操作时间最接近现在的一行。卡片、图表、筛选和运单表都来自这一行。',
       jmsTableSubHist: '{d} 的历史：只取当天最新操作时间最近的一行。卡片、图表和筛选都来自这一行。',
@@ -3577,8 +3579,13 @@
     var head = cols.map(function (k) { var lab = c.summaryTable.labels[k]; return '<th>' + esc(L(lab)) + '<small>' + esc(Lo(lab)) + '</small></th>'; }).join('') +
       '<th class="num">' + esc(t('qty')) + '</th><th class="num">' + esc(t('share')) + '</th>';
     var max = st.rows.length ? st.rows[0][cols.length] : 1;
-    var body = st.rows.map(function (r) {
-      return '<tr>' + cols.map(function (k, i) { return '<td>' + esc(vlabel(k, r[i])) + '</td>'; }).join('') +
+    // V4.38.1 (pedido "quando selecionar a linha de uma tabela, que apareça as informações desse valor"): a linha abre as remessas dela.
+    var body = st.rows.map(function (r, ri) {
+      var w = {};
+      cols.forEach(function (k, i) { w[k] = r[i]; });
+      var da = drillAttr('sum:' + ri, {kicker: L(c.name) + ' · ' + L(c.summaryTable.title), where: w, shown: r[cols.length], shownLabel: t('drillShownTable'), total: st.total,
+        title: cols.map(function (k, i) { return vlabel(k, r[i]); }).join(' · ')});
+      return '<tr' + da + '>' + cols.map(function (k, i) { return '<td>' + esc(vlabel(k, r[i])) + '</td>'; }).join('') +
         '<td class="num"><span class="mini-bar" style="width:' + Math.round(r[cols.length] / max * 70) + 'px"></span>' + fmtInt(r[cols.length]) + '</td>' +
         '<td class="num">' + fmtPct(r[cols.length + 1], 1) + '</td></tr>';
     }).join('');
@@ -3964,12 +3971,19 @@
     }).join('') + '</tr>';
     var head2 = '<tr>' + shown.map(function (pn) { return pn.metrics.map(function (m) { return '<th>' + esc(L(m.label)) + '</th>'; }).join(''); }).join('') + '</tr>';
     var cell = function (m, v) { return '<td>' + (isNum(v) ? (m.pct ? fmtPct(v, 2) : m.digits ? fmtNum(v, m.digits) : fmtInt(v)) : '—') + '</td>'; };
+    // V4.38.1: cada linha (dia) abre as remessas da lista do número principal naquele dia; a linha Total, as do período.
+    var c = cfg(), hm = (c && c.heroMetric) || {}, k0 = shown[0].metrics[0].key, kk = L(c.name) + ' · ' + t('mpTable').split(' / ')[0];
+    var hw = hm.column ? {column: hm.column} : null;
     var body = days.slice().reverse().map(function (d) {
-      return '<tr' + (d === state.to ? ' class="sel"' : '') + '><td>' + esc(fmtDate(d, true)) + '</td>' + shown.map(function (pn) {
+      var v0 = byDate[d] && byDate[d][k0], da = isNum(v0) ? drillAttr('mt:' + d, dayDrill(c, d, kk, {where: hw, shown: Number(v0), shownLabel: t('drillShownOfficial'),
+        note: histTotal() && d === state.to ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null})) : '';
+      return '<tr' + (d === state.to ? ' class="sel"' : '') + da + '><td>' + esc(fmtDate(d, true)) + '</td>' + shown.map(function (pn) {
         return pn.metrics.map(function (m) { return cell(m, byDate[d] && byDate[d][m.key]); }).join('');
       }).join('') + '</tr>';
     }).join('');
-    var foot = opts.foot ? '<tfoot><tr><td>' + esc(opts.foot.label) + '</td>' + shown.map(function (pn) {
+    var ft = opts.foot ? drillAttr('mt:total', {kicker: kk, title: opts.foot.label + ' · ' + fmtRange(days[0], days[days.length - 1]), where: hw || {},
+      shown: opts.foot.values[k0], shownLabel: t('drillShownOfficial'), note: histTotal() ? t('drillHistNote', {d: fmtDate(state.to, true)}) : null}) : '';
+    var foot = opts.foot ? '<tfoot><tr' + ft + '><td>' + esc(opts.foot.label) + '</td>' + shown.map(function (pn) {
       return pn.metrics.map(function (m) { return cell(m, opts.foot.values[m.key]); }).join('');
     }).join('') + '</tr></tfoot>' : '';
     return '<section class="card mp-section"><div class="chart-head"><span class="chart-ico">' + icon('table') + '</span><div class="chart-titles"><h3>' +
@@ -4025,12 +4039,18 @@
         buckets.map(function (n) { var v = x['day' + n]; return '<td>' + (isNum(v) ? fmtInt(v) : '—') + '</td>'; }).join('') +
         '<td>' + rate('day14') + '</td><td>' + rate('day30') + '</td>';
     };
-    var body = rows.map(function (o) {
+    var kj = L(c.name) + ' · ' + t(ht ? 'jmsTableTitleHist' : 'jmsTableTitle');
+    var body = rows.map(function (o, oi) {
       var x = o.x, name = Number(x.typeIdx) > 0 && c.refTypes[x.typeIdx - 1] ? vlabel('scanType', c.refTypes[x.typeIdx - 1]) : String(x.op || '—');
-      return '<tr' + (o.used ? ' class="sel"' : '') + '><td>' + esc(fmtDate(o.date, true)) + '</td><td>' + esc(name) +
+      // V4.38.1: a linha abre os pedidos dela (o dia e o tipo da última operação); só a lista da linha usada está baixada.
+      var tcol = Number(x.typeIdx) > 0 ? c.refTypes[x.typeIdx - 1] : null;
+      var da = tcol ? drillAttr('jms:' + oi, dayDrill(c, o.date, kj, {title: name + ' · ' + fmtDate(o.date, true), where: {column: tcol}, shown: Number(x.total) || 0,
+        shownLabel: t('drillShownOfficial'), note: o.used ? null : t('drillJmsOther')})) : '';
+      return '<tr' + (o.used ? ' class="sel"' : '') + da + '><td>' + esc(fmtDate(o.date, true)) + '</td><td>' + esc(name) +
         (o.used && ht ? '<span class="jms-used">' + esc(t('jmsUsedList')) + '</span>' : '') + '</td><td>' + esc(fmtTime(x.time)) + '</td>' + nums(x) + '</tr>';
     }).join('');
-    var foot = ht ? '<tfoot><tr><td>' + esc(t('histTotalRow')) + '</td><td></td><td></td>' + nums(ht.sums) + '</tr></tfoot>' : '';
+    var foot = ht ? '<tfoot><tr' + drillAttr('jms:total', {kicker: kj, title: t('histTotalRow') + ' · ' + fmtRange(ht.from, ht.to), where: {}, shown: ht.sums.total,
+      shownLabel: t('drillShownOfficial'), note: t('drillHistNote', {d: fmtDate(state.to, true)})}) + '><td>' + esc(t('histTotalRow')) + '</td><td></td><td></td>' + nums(ht.sums) + '</tr></tfoot>' : '';
     var sub = ht ? t('jmsTableSubRange', {a: fmtDate(ht.from, true), b: fmtDate(ht.to, true), n: fmtInt(rows.length), d: fmtDate(state.to, true)})
       : t(isHist() ? 'jmsTableSubHist' : 'jmsTableSubLive', {d: fmtDate(state.to, true)});
     return '<section class="card mp-section"><div class="chart-head"><span class="chart-ico">' + icon('table') + '</span><div class="chart-titles"><h3>' +

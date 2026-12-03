@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.38.0',
+  VERSION: '4.38.1',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -720,7 +720,8 @@ const ALL_INDICATORS_ = Object.freeze({
     key: 'wrong_send', order: 1, routeKey: 'WRONG_SEND',
     name: {pt: 'Envio Errado', zh: '错发'},
     subtitle: {pt: 'Taxa de envio errado', zh: '错发率'},
-    goal: {value: 1.00, direction: 'max', strict: true},
+    // V4.38.1 (pedido): na meta com a taxa ATÉ 1% (1,00% está na meta); acima de 1%, fora — pela taxa como aparece (2 casas).
+    goal: {value: 1.00, direction: 'max', strict: false, roundTo: 2},
     apiProfile: 'wrong_send', detailMatchesErrors: true,
     summary: {
       endpoint: 'https://gw.jtjms-br.com/businessindicator/bigdataReport/detail/center_wrong_send_total',
@@ -873,7 +874,8 @@ const ALL_INDICATORS_ = Object.freeze({
     key: 'missing_receipt', order: 3, routeKey: 'MISSING_SCAN',
     name: {pt: 'Falta de Bipagem no Recebimento', zh: '未收件扫描'},
     subtitle: {pt: 'Pedidos não bipados no recebimento', zh: '未收件扫描率'},
-    goal: {value: 1.00, direction: 'max', strict: true},
+    // V4.38.1 (pedido): na meta com a taxa ATÉ 1% (1,00% está na meta); acima de 1%, fora — pela taxa como aparece (2 casas).
+    goal: {value: 1.00, direction: 'max', strict: false, roundTo: 2},
     apiProfile: 'missing_receipt', detailMatchesErrors: true,
     summary: {
       endpoint: 'https://gw.jtjms-br.com/businessindicator/bigdataReport/detail/center_missscan_next_total',
@@ -919,7 +921,8 @@ const ALL_INDICATORS_ = Object.freeze({
     key: 'missing_dispatch', order: 4, routeKey: 'MISSING_SCAN',
     name: {pt: 'Falta de Bipagem na Expedição', zh: '未发件扫描'},
     subtitle: {pt: 'Pedidos não bipados na expedição', zh: '未发件扫描率'},
-    goal: {value: 1.00, direction: 'max', strict: true},
+    // V4.38.1 (pedido): na meta com a taxa ATÉ 1% (1,00% está na meta); acima de 1%, fora — pela taxa como aparece (2 casas).
+    goal: {value: 1.00, direction: 'max', strict: false, roundTo: 2},
     apiProfile: 'missing_dispatch', detailMatchesErrors: true,
     summary: {
       endpoint: 'https://gw.jtjms-br.com/businessindicator/bigdataReport/detail/center_missscan_next_total',

@@ -4,6 +4,22 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.1 — Meta até 1% e clique nas linhas das tabelas
+
+Pedido: "Quero que arrume a meta dos indicadores de falta de bipagem e envio errado: para ficar na meta eles devem estar abaixo ou
+igual a 1%; se passar desse valor está fora da meta" e "quando selecionar a linha de uma tabela, que apareça as informações desse
+valor, igual à função dos cartões e colunas".
+
+- **Meta:** Envio Errado, Falta de Bipagem no Recebimento e Falta de Bipagem na Expedição ficam **na meta com a taxa até 1,00%**
+  (1,00% está na meta; 1,01% fora). A conta usa a taxa como aparece na tela (2 casas: 1,004% = 1,00%, na meta). O cartão mostra
+  "Meta ≤ 1,00%"; a Evolução diária, os Resultados e o menu lateral seguem a mesma regra. O painel PA SHEIN não mudou (continua
+  "abaixo de 1,00%").
+- **Linhas das tabelas abrem as remessas** (a mesma janela dos cartões e colunas: valores, turnos, busca, Excel e CSV):
+  - **Segmentos ofensores** (Envio Errado): a linha abre as remessas daquele 1º segmento, destino correto e próxima parada;
+  - **Dados gerais:** a linha de cada dia abre as remessas do dia; a linha **Total**, as do período;
+  - **Tabela do JMS** (Sem Movimentação): a linha abre os pedidos daquele dia e tipo da última operação (só a linha em destaque tem a
+    lista baixada; nas outras, a janela explica); a linha **Total**, todos os pedidos da lista.
+
 ## V4.38.0 — Clique num número e veja as remessas dele
 
 Pedido: "Quando clicar nas colunas, nos cartões ou balões deve abrir uma aba que mostra as remessas que fazem parte desses dados"

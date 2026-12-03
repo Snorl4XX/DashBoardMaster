@@ -4847,9 +4847,11 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
 {
   const cM = createContext({props: {}, jms: fakeJms({}), quiet: true});
   const gS = cM.getIndicatorConfig_('sorting_error').goal, gW = cM.getIndicatorConfig_('wrong_send').goal, met = (r, g) => cM.JTCore_.goalMet(r, g);
+  // V4.38.1 (pedido): Envio Errado e Falta de bipagem (recebimento e expedição) na meta ATÉ 1% (1,00% está na meta; 1,01% fora).
+  const gR = cM.getIndicatorConfig_('missing_receipt').goal, gD = cM.getIndicatorConfig_('missing_dispatch').goal;
   check(met(0.50, gS) === true && met(0.504, gS) === true && met(0.49, gS) === true && met(0.51, gS) === false && met(0.6, gS) === false &&
-    met(1.00, gW) === false && met(0.99, gW) === true,
-    'Triagem Errada: 0,50% está na meta (≤ 0,50%, com 2 casas: 0,504% = 0,50%); 0,51% fora; o Envio Errado continua "abaixo de 1,00%"',
+    [gW, gR, gD].every(g => met(1.00, g) === true && met(1.004, g) === true && met(0.99, g) === true && met(1.01, g) === false && met(1.2, g) === false && g.strict === false),
+    'Triagem Errada: 0,50% está na meta (≤ 0,50%, com 2 casas: 0,504% = 0,50%); 0,51% fora; Envio Errado e Falta de bipagem: até 1,00% na meta, 1,01% fora',
     {a: met(0.50, gS), b: met(0.504, gS), c: met(0.51, gS)});
   const catM = cM.getAppBootstrap().catalog || [], cfgTxt = require('fs').readFileSync(require('path').join(__dirname, '..', 'Config.gs'), 'utf8');
   check(catM.length && catM.every(x => x.chartsFull === (x.key === 'lot_flow' || x.key === 'sorter_flow')) &&
