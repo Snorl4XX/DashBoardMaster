@@ -1400,6 +1400,25 @@ function migrateToV4243_() {
  * fila desses painéis (e de qualquer painel que não existe mais no código) são encerradas uma vez, com o motivo. Os dados antigos
  * deles ficam no banco, sem uso.
  */
+/**
+ * V4.38.4: dias com a lista bloqueada pelo limite de segurança antigo ("Detalhe bloqueado: retorno maior que o resumo" / "acima do
+ * limite de segurança") voltam para a fila na hora — sem esperar as 12 h do erro — para baixar com o limite novo. Uma vez.
+ */
+function migrateToV4384_() {
+  if (getProp_('MIGRATION_V4384', '')) return 0;
+  const jobs = [];
+  const st = statusMap_(null, addDaysIso_(isoToday_(), -120), isoToday_());
+  Object.keys(st).forEach(k => {
+    const i = k.indexOf('|'), ind = k.slice(0, i), d = k.slice(i + 1), s = st[k];
+    if (!INDICATORS[ind] || DETAIL_USABLE_.indexOf(s.details) >= 0) return;
+    if (/limite de segurança|payload do detalhe|sem filtro/i.test(s.error)) jobs.push(['DETAIL_INIT', ind, d, 1]);
+  });
+  const n = jobs.length ? enqueueJobs_(jobs, {reset: true}) : 0;
+  setProp_('MIGRATION_V4384', new Date().toISOString());
+  if (jobs.length) logSync_('INFO', '', '', 'V4.38.4: ' + jobs.length + ' dia(s) com a lista bloqueada pelo limite antigo de volta na fila (' +
+    jobs.map(j => j[1] + ' ' + j[2]).slice(0, 10).join(', ') + ').');
+  return n;
+}
 function migrateToV426_() {
   if (getProp_('MIGRATION_V426', '')) return 0;
   const now = new Date();
@@ -1987,7 +2006,7 @@ function processSyncQueue(opts) {
   // V4.4.1: Propriedades do script só com as configurações (o editor do Apps Script não edita mais de 50).
   try { organizePropsCore_(false); } catch (e) { logSync_('WARN', '', '', 'Propriedades não organizadas: ' + String(e && e.message || e).slice(0, 300)); }
   // Antes da checagem de fila ociosa: senão o histórico de um indicador novo esperava até a sincronização horária.
-  try { migrateToV3112_(); migrateToV3114_(); migrateToV313_(); migrateGroupedLayout_(); migrateToV3191_(); migrateToV3201_(); migrateToV325_(); migrateToV327_(); migrateToV335_(); migrateToV41_(); migrateToV44_(); migrateToV46_(); migrateToV48_(); migrateToV412_(); migrateToV4121_(); migrateToV4122_(); migrateToV4243_(); migrateToV425_(); migrateToV4254_(); migrateToV426_(); queueNewIndicatorsHistory_(); }
+  try { migrateToV3112_(); migrateToV3114_(); migrateToV313_(); migrateGroupedLayout_(); migrateToV3191_(); migrateToV3201_(); migrateToV325_(); migrateToV327_(); migrateToV335_(); migrateToV41_(); migrateToV44_(); migrateToV46_(); migrateToV48_(); migrateToV412_(); migrateToV4121_(); migrateToV4122_(); migrateToV4243_(); migrateToV425_(); migrateToV4254_(); migrateToV426_(); migrateToV4384_(); queueNewIndicatorsHistory_(); }
   catch (e) { logSync_('WARN', '', '', 'Histórico de indicador novo não enfileirado: ' + String(e && e.message || e).slice(0, 300)); }
   // V4.6: modo diário (padrão) — só a AGENDA põe tarefas na fila (6h e 8h; Sem Movimentação a cada 2 h; Lotes a cada 3 h).
   // Fora dos horários, nada é consultado sozinho (o botão Atualizar do painel continua valendo).

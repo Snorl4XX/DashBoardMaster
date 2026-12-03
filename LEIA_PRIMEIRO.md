@@ -4,6 +4,21 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.38.4 — Expedição SC → SC: limite maior e o dia bloqueado volta na hora
+
+Pedido: "Ficou bugado, você não alterou nada! Corrija esse problema novamente, aumente o limite e coloque o gráfico."
+
+- **Por que a V4.38.3 não resolveu:** ela comparava a lista com o número de **fora do prazo** do resumo. Só que a lista do SC → SC
+  traz os fora do prazo **e** os sem rota cadastrada, bem mais que o número de fora do prazo. Em 30/11 a lista continuou acima do
+  limite. Além disso, um dia que falhou 4 vezes só era tentado de novo 12 h depois.
+- **Limite maior:** na versão Node.js, o limite fixo da lista de um dia subiu de 200 mil para **600 mil**.
+- **Limite pelo total do dia:** nos painéis em que a lista não é a mesma coisa que os erros (SC → SC), a referência agora é o
+  **total de enviadas do dia** no resumo do JMS: a lista pode ir até esse total + 50%, com teto de **1,5 milhão**. Nos painéis em
+  que a lista é a dos erros (Envio Errado, Falta de bipagem, Avaria…), a referência continua sendo os erros.
+- **Dia bloqueado volta na hora:** ao abrir a versão nova, os dias com a lista bloqueada pelo limite antigo (como o 30/11 do
+  SC → SC) voltam para a fila na mesma hora, sem esperar as 12 h. Depois de baixar, os gráficos e a tabela do dia aparecem.
+- A lista de todas as bases (muito maior que o total da nossa base) continua bloqueada, com os dois números no aviso.
+
 ## V4.38.3 — Expedição SC → SC: dia de pico não fica mais "Sem dados"
 
 Pedido: corrigir o erro do painel Expedição SC → SC "30/11/2026: erro no download: Detalhe bloqueado: retorno maior que o resumo.

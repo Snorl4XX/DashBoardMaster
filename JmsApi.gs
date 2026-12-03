@@ -1089,19 +1089,29 @@ function detailTypeOrder_(cfg) {
   return types.slice().sort((a, b) => rank(a) - rank(b));
 }
 /**
- * V4.38.3 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): limite de segurança da lista do dia.
- * Antes era fixo (MAX_DETAIL_PER_DAY = 200 mil, ou detail.maxPerDay): num dia de pico (semana da Black Friday) a lista
- * certa — do tamanho do resumo do JMS — passava dele e o dia ficava sem dados. Agora, com o número do resumo do dia (erros /
- * fora do prazo, ou o número da lista do tipo), o limite é o maior entre o fixo e esse número + 50% (+1000), até o teto de
- * memória. Lista sem filtro (muito maior que o resumo) continua bloqueada. Sem o resumo do dia: o limite fixo.
+ * V4.38.3/V4.38.4 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): limite de segurança da lista
+ * do dia. Era fixo (200 mil): num dia de pico (semana da Black Friday) a lista certa passava dele e o dia ficava sem dados.
+ *  - Limite fixo: detail.maxPerDay do painel; sem ele, 600 mil na versão Node.js (200 mil no Apps Script).
+ *  - Com o resumo do JMS do dia, o limite sobe até esse número + 50% (+1000). Número de referência: o da lista do tipo
+ *    (painéis com várias listas); a quantidade de erros quando a lista é a mesma coisa que os erros; nos outros
+ *    (SC → SC: a lista traz os fora do prazo E os sem rota, mais que o número de fora do prazo — por isso a V4.38.3 ainda
+ *    bloqueava) o TOTAL do dia (enviadas), que a lista nunca passa.
+ *  - Teto de memória: 1,5 milhão (Node.js) / 400 mil (Apps Script). Lista de todas as bases (muito maior que o total do dia
+ *    da nossa base) continua bloqueada.
  */
 function detailDayLimit_(cfg, indicatorKey, isoDate, type) {
-  const base = (cfg.detail && cfg.detail.maxPerDay) || APP_CONFIG.MAX_DETAIL_PER_DAY;
+  const node = onNode_();
+  const base = (cfg.detail && cfg.detail.maxPerDay) || (node ? APP_CONFIG.NODE_MAX_DETAIL_PER_DAY : APP_CONFIG.MAX_DETAIL_PER_DAY);
   const rate = getRateDay_(indicatorKey, isoDate);
-  const raw = rate ? (type ? (rate.metrics ? rate.metrics[type] : null) : rate.errorCount) : null;
-  const exp = raw === null || raw === undefined || raw === '' || !isFinite(Number(raw)) ? null : Number(raw);
+  const n = v => v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v);
+  let exp = null;
+  if (rate) {
+    if (type) exp = n(rate.metrics ? rate.metrics[type] : null);
+    else if (cfg.detailMatchesErrors) exp = n(rate.errorCount);
+    else { const e = n(rate.errorCount), t = n(rate.totalCount); exp = e === null && t === null ? null : Math.max(e || 0, t || 0); }
+  }
   if (!(exp > 0)) return {limit: base, expected: exp};
-  const ceiling = onNode_() ? APP_CONFIG.NODE_MAX_CLIENT_ROWS : APP_CONFIG.MAX_DETAIL_PER_DAY * 2;
+  const ceiling = node ? APP_CONFIG.NODE_MAX_DETAIL_CEILING : APP_CONFIG.MAX_DETAIL_PER_DAY * 2;
   return {limit: Math.max(base, Math.min(ceiling, Math.ceil(exp * 1.5) + 1000)), expected: exp};
 }
 function planDetailType_(indicatorKey, isoDate, validateTotal, type) {

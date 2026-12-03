@@ -1984,19 +1984,36 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
       C.drillRows(ar, {shipment: 'R2', $num: 'amount'}).length === 1 && C.drillRows(ar, {$num: 'amount'}).length === 5,
       'Extravio: remessas mais caras (valor de cada remessa, vírgula ou ponto, sem remessa fica de fora)', {labels: spA.labels, data: spA.datasets[0].data, sum: spA.valueSum});
   }
-  // V4.38.3 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): dia de pico com a lista do tamanho do
-  // resumo do JMS passa do limite fixo de 200 mil; lista sem filtro (muito maior que o resumo) continua bloqueada.
+  // V4.38.3/V4.38.4 (Expedição SC → SC de 30/11: "Detalhe bloqueado: retorno maior que o resumo"): a lista do SC → SC traz os fora do
+  // prazo E os sem rota (mais que o número de fora do prazo): a referência é o TOTAL do dia (enviadas). Limite fixo maior no Node.js;
+  // lista de todas as bases (muito maior que o total da nossa base) continua bloqueada.
   {
-    const cL = freshCtx({}), DL = '2026-11-30', cfgSC = cL.getIndicatorConfig_('sc_sc'), base = 200000;
+    const DL = '2026-11-30';
+    const cL = freshCtx({}), cfgSC = cL.getIndicatorConfig_('sc_sc');
     const noRate = cL.detailDayLimit_(cfgSC, 'sc_sc', DL, null);
-    cL.upsertRate_({indicator: 'sc_sc', date: DL, rate: 62.5, errorCount: 240000, totalCount: 640000, raw: {}});
-    const big = cL.detailDayLimit_(cfgSC, 'sc_sc', DL, null);
-    cL.upsertRate_({indicator: 'sc_sc', date: '2026-11-29', rate: 95, errorCount: 3000, totalCount: 60000, raw: {}});
-    const small = cL.detailDayLimit_(cfgSC, 'sc_sc', '2026-11-29', null);
-    const msg = cL.publicJmsError_('Detalhe com 640000 registros em sc_sc 2026-11-30: acima do limite de segurança (361000; resumo do JMS: 240000). Confira o filtro/payload do detalhe.');
-    check(noRate.limit === base && noRate.expected === null && big.limit === 361000 && big.expected === 240000 && 240500 <= big.limit && 640000 > big.limit &&
-      small.limit === base && /Detalhe bloqueado: retorno maior que o resumo \(lista do JMS: 640000; resumo: 240000\)/.test(msg),
-      'SC → SC em dia de pico: lista do tamanho do resumo (240 mil) passa; lista sem filtro (640 mil) continua bloqueada, com os números', {noRate, big, small, msg});
+    cL.upsertRate_({indicator: 'sc_sc', date: DL, rate: 62.5, errorCount: 120000, totalCount: 640000, raw: {}});
+    const gas = cL.detailDayLimit_(cfgSC, 'sc_sc', DL, null);
+    const cN = freshCtx({}, null, {PLATAFORMA: 'node'}), cfgN = cN.getIndicatorConfig_('sc_sc');
+    const nodeNo = cN.detailDayLimit_(cfgN, 'sc_sc', DL, null);
+    cN.upsertRate_({indicator: 'sc_sc', date: DL, rate: 62.5, errorCount: 120000, totalCount: 640000, raw: {}});
+    const node = cN.detailDayLimit_(cfgN, 'sc_sc', DL, null);
+    // Painel em que a lista é a mesma coisa que os erros (Envio Errado): a referência continua sendo os erros.
+    cN.upsertRate_({indicator: 'wrong_send', date: DL, rate: 1.5, errorCount: 500000, totalCount: 9000000, raw: {}});
+    const ws = cN.detailDayLimit_(cN.getIndicatorConfig_('wrong_send'), 'wrong_send', DL, null);
+    const msg = cL.publicJmsError_('Detalhe com 2400000 registros em sc_sc 2026-11-30: acima do limite de segurança (961000; resumo do JMS: 640000). Confira o filtro/payload do detalhe.');
+    check(noRate.limit === 200000 && gas.limit === 400000 && gas.expected === 640000 && nodeNo.limit === 600000 && node.limit === 961000 && node.expected === 640000 &&
+      ws.limit === 751000 && ws.expected === 500000 &&
+      /Detalhe bloqueado: retorno maior que o resumo \(lista do JMS: 2400000; resumo: 640000\)/.test(msg),
+      'SC → SC em dia de pico: limite pelo total do dia (Node.js: 600 mil fixo, até total + 50%); lista sem filtro continua bloqueada',
+      {noRate, gas, nodeNo, node, ws, msg});
+    // O dia bloqueado pelo limite antigo volta para a fila na hora (sem esperar as 12 h do erro), uma vez.
+    cN.updateDayStatus_('sc_sc', DL, {summaryStatus: 'COMPLETE', detailsStatus: 'ERROR',
+      error: 'Detalhe com 250000 registros em sc_sc 2026-11-30: acima do limite de segurança (200000). Confira o filtro/payload do detalhe.'});
+    cN.updateDayStatus_('sc_sc', '2026-11-29', {summaryStatus: 'COMPLETE', detailsStatus: 'ERROR', error: 'HTTP 500 indisponível'});
+    const mg = cN.migrateToV4384_(), again = cN.migrateToV4384_();
+    const pend = cN.pendingJobs_().filter(j => j.indicator === 'sc_sc' && j.type === 'DETAIL_INIT').map(j => j.date);
+    check(mg === 1 && again === 0 && pend.indexOf(DL) >= 0 && pend.indexOf('2026-11-29') < 0,
+      'Dia bloqueado pelo limite antigo volta para a fila na hora (só ele, uma vez)', {mg, again, pend});
   }
   // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
   const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');
