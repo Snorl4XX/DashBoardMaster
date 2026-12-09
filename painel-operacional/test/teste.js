@@ -77,7 +77,7 @@ function pedir(porta, metodo, caminho, corpo, cab) {
     const ini = await pedir(po, 'GET', '/', null, {'Accept-Encoding': 'gzip'});
     const pag = (ini.cab['content-encoding'] === 'gzip' ? zlib.gunzipSync(ini.corpo) : ini.corpo).toString('utf8');
     confere(ini.status === 200 && /Monitor de Recebimento/.test(pag) && /Controle de Pátio/.test(pag), 'página inicial com os dois painéis no menu principal');
-    const subs = ['Visão geral', 'Em trânsito', 'Concluído', 'Falta de deslacre', 'Portaria', 'Fila FIFO', 'Controle de Docas', 'Expedição DC', 'Expedição SC'];
+    const subs = ['Visão geral', 'Em trânsito', 'Concluído', 'Falta de deslacre', 'Portaria', 'Fila FIFO', 'Controle de Docas', 'Expedição DC', 'Expedição SC', 'Saídas próximas'];
     confere(subs.every(s => pag.indexOf("pt: '" + s + "'") >= 0) && /data-status="3"/.test(pag) && /switchPage/.test(pag),
       'submenus com as telas de cada painel (os mesmos nomes do menu deles)');
     confere(fs.existsSync(path.join(tmp, 'config.json')) && JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8')).porta === 3800,

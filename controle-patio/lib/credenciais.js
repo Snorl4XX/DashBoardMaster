@@ -8,6 +8,9 @@ const fs = require('fs');
 const path = require('path');
 
 const CHAVES = ['FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'FEISHU_APP_TOKEN', 'FEISHU_TABLE_PATIO', 'FEISHU_TABLE_DOCAS', 'FEISHU_TABLE_EXPEDICAO'];
+// V2.5: tabela dos responsáveis pelos avisos de saída no Feishu pessoal (opcional: o painel funciona sem ela).
+const OPCIONAIS = ['FEISHU_TABLE_RESPONSAVEIS'];
+const TODAS = CHAVES.concat(OPCIONAIS);
 const SECRETAS = ['FEISHU_APP_SECRET'];
 
 const arquivo = pastaDados => path.join(pastaDados, 'feishu.json');
@@ -47,4 +50,4 @@ function atualizar(pastaDados, novos) {
 
 const faltando = pastaDados => { const p = ler(pastaDados); return CHAVES.filter(k => !String(p[k] || '').trim()); };
 
-module.exports = {CHAVES, SECRETAS, ler, gravar, atualizar, faltando, arquivo};
+module.exports = {CHAVES, OPCIONAIS, TODAS, SECRETAS, ler, gravar, atualizar, faltando, arquivo};

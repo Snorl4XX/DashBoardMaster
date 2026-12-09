@@ -13,7 +13,8 @@ const {version} = require('./package.json');
 const ARQUIVOS = ['Index.html', 'server.js', 'patio.js', 'package.json', 'LEIA-ME.txt',
   'instalar-nuvem.sh', 'configurar.sh', 'link-publico.sh',
   'iniciar.bat', 'configurar.bat', 'link-publico.bat', 'iniciar-com-windows.bat',
-  'lib/auth.js', 'lib/config.js', 'lib/credenciais.js', 'lib/feishu.js', 'lib/link.js'];
+  'lib/auth.js', 'lib/avisos.js', 'lib/config.js', 'lib/credenciais.js', 'lib/feishu.js', 'lib/link.js',
+  'lib/saidas.js'];
 
 function gerar(saida) {
   const faltando = fs.readdirSync(path.join(__dirname, 'lib')).map(f => 'lib/' + f).filter(f => ARQUIVOS.indexOf(f) < 0);

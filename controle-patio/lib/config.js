@@ -23,6 +23,10 @@ const PADRAO = {
   //   Notebook com Windows: as portas 443, 8443 e 10000 já são do principal, do Sorter e do Lotes → o link fica na 443 com
   //   /patio no fim (https://NOTEBOOK.ts.net/patio), como o Monitor (/recebimento).
   linkPublico: '',
+  // V2.5: avisos de saída no Feishu pessoal dos responsáveis (60, 30 e 15 min antes da SAIDA_PROGRAMADA e quando atrasa).
+  // Quem recebe: a tabela de responsáveis do Feishu (FEISHU_TABLE_RESPONSAVEIS, em bash configurar.sh), o campo Pessoa
+  // RESPONSAVEL da viagem e/ou a lista abaixo: [{"nome": "...", "email": "..." (ou "telefone" / "openId"), "expedicao": "SC" | "DC" | "TODAS"}].
+  avisos: {ativo: true, minutos: [60, 30, 15], atrasado: true, intervaloSegundos: 60, responsaveis: []},
   portaLink: process.platform === 'win32' ? 443 : 10000,
   caminho: process.platform === 'win32' ? '/patio' : ''
 };
@@ -41,6 +45,7 @@ function loadConfig() {
     try { fs.writeFileSync(arq, JSON.stringify(PADRAO, null, 2) + '\n'); } catch (e) { /* pasta só leitura: usa os padrões */ }
   }
   const cfg = Object.assign({}, PADRAO, user);
+  cfg.avisos = Object.assign({}, PADRAO.avisos, user.avisos && typeof user.avisos === 'object' ? user.avisos : {});
   if (process.env.PATIO_PORTA) cfg.porta = Number(process.env.PATIO_PORTA);
   cfg.porta = Number(cfg.porta) || PADRAO.porta;
   cfg.portaLink = Number(cfg.portaLink) || PADRAO.portaLink;

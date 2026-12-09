@@ -4,6 +4,9 @@
  *   buscarVeiculosPatio()          tabela PATIO_VEICULO      (FEISHU_TABLE_PATIO)
  *   buscarDocasFeishu()            tabela CONTROLE_DOCAS     (FEISHU_TABLE_DOCAS)
  *   buscarProgramacaoExpedicao()   tabela PROGRAMACAO_EXPEDICAO (FEISHU_TABLE_EXPEDICAO)
+ *   buscarResponsaveis()           V2.5: tabela dos responsáveis pelos avisos de saída (FEISHU_TABLE_RESPONSAVEIS, opcional)
+ *   enviarMensagem(tipo, id, card) V2.5: aviso no Feishu pessoal (mensagem do bot do app) — a base continua só lida
+ *   idsPorTelefone([telefones])    V2.5: open_id de quem foi cadastrado pelo telefone (permissão de contato do app)
  *   testar(log) / diagnosticar(log)  conferência pelo terminal (node patio.js testar | diagnosticar)
  * As regras dos campos são as do painel original (texto dos campos, vínculos de doca, fim da descarga sem usar o
  * CHECK_OUT). O token do Feishu fica na memória até perto de vencer; se o Feishu recusar antes, pega outro sozinho.
@@ -12,6 +15,45 @@ const credenciais = require('./credenciais');
 
 const TOKEN_RECUSADO = [99991661, 99991663, 99991664, 99991668, 99991671];
 const TABELAS = [['PATIO_VEICULO', 'FEISHU_TABLE_PATIO'], ['CONTROLE_DOCAS', 'FEISHU_TABLE_DOCAS'], ['PROGRAMACAO_EXPEDICAO', 'FEISHU_TABLE_EXPEDICAO']];
+
+/**
+ * V2.5: pessoas de um campo "Pessoa" do Bitable ([{id: 'ou_…', name, email}]) ou de um texto (e-mail, telefone, open_id,
+ * vários separados por vírgula ou ;). → [{tipo: 'open_id'|'email'|'mobile', id, nome}]
+ */
+function pessoas(valor) {
+  if (valor === null || valor === undefined || valor === '') return [];
+  if (Array.isArray(valor)) return valor.flatMap(pessoas);
+  if (typeof valor === 'object') {
+    if (valor.id && /^ou_/.test(String(valor.id))) return [{tipo: 'open_id', id: String(valor.id), nome: texto(valor.name || valor.en_name || '')}];
+    if (valor.email) return [{tipo: 'email', id: String(valor.email).trim(), nome: texto(valor.name || '')}];
+    if (valor.text !== undefined) return pessoas(valor.text);
+    if (valor.value !== undefined) return pessoas(valor.value);
+    return [];
+  }
+  return String(valor).split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).map(x => {
+    if (/^ou_[A-Za-z0-9]+$/.test(x)) return {tipo: 'open_id', id: x, nome: ''};
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)) return {tipo: 'email', id: x.toLowerCase(), nome: ''};
+    const dig = x.replace(/\D/g, '');
+    if (dig.length >= 10 && dig.length <= 15) return {tipo: 'mobile', id: '+' + (dig.length <= 11 ? '55' + dig : dig), nome: ''};
+    return null;
+  }).filter(Boolean);
+}
+/** V2.5: o que fazer quando o Feishu recusa a mensagem (códigos mais comuns da API de mensagens). */
+function dicaMensagem(codigo) {
+  const c = Number(codigo);
+  if (c === 99991672 || c === 99991679) return '. No app do Feishu (open.feishu.cn/app), em Permissões, ative "im:message:send_as_bot" (enviar mensagens ' +
+    'como o app) e, para cadastro por telefone, "contact:user.id:readonly"; depois publique uma versão nova do app.';
+  if (c === 230006) return '. Ative o recurso Bot (机器人) no app do Feishu e publique uma versão nova.';
+  if (c === 230013) return '. A pessoa não está no alcance do app: em Disponibilidade (可用范围) do app, inclua essa pessoa (ou todos).';
+  if (c === 230001 || c === 99992361) return '. Confira o e-mail, telefone ou a pessoa cadastrada como responsável.';
+  return '';
+}
+/** Primeiro campo que existe no registro (nomes com e sem acento, espaço ou _). */
+function campo(f, nomes) {
+  for (const n of nomes) if (Object.prototype.hasOwnProperty.call(f, n) && f[n] !== null && f[n] !== undefined && f[n] !== '') return f[n];
+  return undefined;
+}
+const CAMPOS_RESPONSAVEL = ['RESPONSAVEL', 'RESPONSÁVEL', 'RESPONSAVEIS', 'RESPONSÁVEIS', 'RESPONSAVEL_SAIDA', 'RESPONSÁVEL SAÍDA'];
 
 /** Texto de um campo do Bitable (texto rico, opção, pessoa, vínculo…). Vínculos não viram nome (IDs internos). */
 function texto(valor) {
@@ -240,7 +282,7 @@ function criarFeishu(opcoes) {
     const {items} = await registros('FEISHU_TABLE_EXPEDICAO');
     return items.map(item => {
       const f = item.fields || {};
-      return {
+      const o = {
         id: item.record_id,
         viagem: texto(f['ID_VIAGEM']),
         tipo: texto(f['TIPO_EXPEDICAO']),
@@ -254,7 +296,68 @@ function criarFeishu(opcoes) {
         pacotes: numero(f['PACOTES EXPEDIDOS']) || 0,
         lacre: texto(f['LACRE'])
       };
+      // V2.5: responsável da viagem (campo Pessoa RESPONSAVEL, se a tabela tiver): o nome vai para a tela; o id do Feishu fica
+      // só no servidor (fora do JSON: propriedade não enumerável) para o aviso no Feishu pessoal.
+      const resp = pessoas(campo(f, CAMPOS_RESPONSAVEL));
+      if (resp.length) {
+        o.responsavel = resp.map(x => x.nome).filter(Boolean).join(', ');
+        Object.defineProperty(o, 'alvos', {value: resp, enumerable: false});
+      }
+      return o;
     });
+  }
+
+  /**
+   * V2.5: responsáveis pelos avisos de saída (tabela opcional FEISHU_TABLE_RESPONSAVEIS). Campos (nomes com ou sem acento):
+   *   RESPONSAVEL (Pessoa) ou EMAIL / TELEFONE / OPEN_ID — quem recebe;  NOME (opcional);
+   *   EXPEDICAO (SC, DC ou TODAS; vazio = todas);  DESTINO (opcional: só esses destinos, separados por vírgula);
+   *   AVISOS (opcional: 60, 30, 15, ATRASADO; vazio = todos);  ATIVO (caixa; vazio = ativo).
+   */
+  async function buscarResponsaveis() {
+    const p = credenciais.ler(opcoes.pastaDados);
+    if (!String(p.FEISHU_TABLE_RESPONSAVEIS || '').trim()) return [];
+    const {items} = await registros('FEISHU_TABLE_RESPONSAVEIS');
+    return items.map(item => {
+      const f = item.fields || {};
+      const alvos = pessoas(campo(f, CAMPOS_RESPONSAVEL.concat(['PESSOA'])))
+        .concat(pessoas(campo(f, ['EMAIL', 'E-MAIL', 'E_MAIL'])), pessoas(campo(f, ['TELEFONE', 'CELULAR', 'WHATSAPP'])), pessoas(campo(f, ['OPEN_ID', 'OPENID'])));
+      const ativo = campo(f, ['ATIVO', 'ATIVA']);
+      const avisos = texto(campo(f, ['AVISOS', 'AVISO', 'ANTECEDENCIA', 'ANTECEDÊNCIA']));
+      return {nome: texto(campo(f, ['NOME', 'NOME_RESPONSAVEL'])) || alvos.map(x => x.nome).filter(Boolean).join(', '),
+        alvos, expedicao: texto(campo(f, ['EXPEDICAO', 'EXPEDIÇÃO', 'TIPO_EXPEDICAO', 'TIPO'])),
+        destinos: texto(campo(f, ['DESTINO', 'DESTINOS'])).split(/[,;\n]+/).map(x => x.trim()).filter(Boolean),
+        avisos: avisos ? avisos.toUpperCase().match(/\d+|ATRASAD/g) || [] : [],
+        ativo: ativo === undefined ? true : !(ativo === false || /^(NAO|NÃO|FALSE|0|INATIV)/i.test(texto(ativo)))};
+    }).filter(r => r.ativo && r.alvos.length);
+  }
+
+  /** Pedido de escrita (mensagens): token renovado uma vez se o Feishu recusar; o erro diz o código do Feishu. */
+  async function postar(caminho, corpo) {
+    let deNovo = false;
+    for (;;) {
+      const {status, j} = await pedir(base + caminho, {method: 'POST',
+        headers: {Authorization: 'Bearer ' + await tokenAtual(), 'Content-Type': 'application/json; charset=utf-8'}, body: JSON.stringify(corpo)});
+      if (TOKEN_RECUSADO.indexOf(j.code) >= 0 && !deNovo) { deNovo = true; token = null; continue; }
+      if (status !== 200 || j.code !== 0) {
+        const e = new Error('Feishu recusou: ' + (j.msg || 'HTTP ' + status) + (j.code ? ' (código ' + j.code + ')' : '') + dicaMensagem(j.code));
+        e.codigo = j.code;
+        throw e;
+      }
+      return j.data || {};
+    }
+  }
+  async function enviarMensagem(tipoId, id, cartao) {
+    return postar('/open-apis/im/v1/messages?receive_id_type=' + encodeURIComponent(tipoId),
+      {receive_id: id, msg_type: 'interactive', content: JSON.stringify(cartao)});
+  }
+  /** Telefones (+55…) → {telefone: open_id}. Quem o Feishu não acha fica de fora. */
+  async function idsPorTelefone(telefones) {
+    const out = {};
+    for (let i = 0; i < telefones.length; i += 50) {
+      const d = await postar('/open-apis/contact/v3/users/batch_get_id?user_id_type=open_id', {mobiles: telefones.slice(i, i + 50)});
+      (d.user_list || []).forEach(u => { if (u && u.user_id && u.mobile) out[u.mobile] = u.user_id; });
+    }
+    return out;
   }
 
   /** Conexão + 1ª página de cada tabela (nomes dos campos, nunca os valores). Devolve true se tudo deu certo. */
@@ -315,7 +418,7 @@ function criarFeishu(opcoes) {
     log('Nenhum registro foi alterado.');
   }
 
-  return {buscarVeiculosPatio, buscarDocasFeishu, buscarProgramacaoExpedicao, testar, diagnosticar};
+  return {buscarVeiculosPatio, buscarDocasFeishu, buscarProgramacaoExpedicao, buscarResponsaveis, enviarMensagem, idsPorTelefone, testar, diagnosticar};
 }
 
-module.exports = {criarFeishu, texto, idsVinculados, fimDescarga, fimOuCheckout, instante, numero};
+module.exports = {criarFeishu, texto, idsVinculados, fimDescarga, fimOuCheckout, instante, numero, pessoas, dicaMensagem};

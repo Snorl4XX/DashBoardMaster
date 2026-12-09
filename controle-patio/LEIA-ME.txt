@@ -1,6 +1,49 @@
 J&T · CONTROLE DE PÁTIO | SP GRU — Node.js (Portaria, Fila FIFO, Docas e Expedição do Feishu)
 =============================================================================================
 
+Novidades da 2.5 (Saídas próximas + aviso no Feishu pessoal)
+-------------------------------------------------------------
+- Tela nova "Saídas próximas" (no menu do painel e no Painel Operacional > Controle de Pátio): as viagens da
+  PROGRAMACAO_EXPEDICAO que ainda não saíram, em colunas — Atrasadas, Até 15 min, Até 30 min, Até 60 min e Próximas 6 h —,
+  com a próxima saída em destaque e a contagem regressiva segundo a segundo. Atualiza sozinha a cada 30 s.
+- Quando uma viagem entra numa etapa nova (60 → 30 → 15 min → atrasada) com a tela aberta: alerta grande na tela e bip.
+  Na TV, clique uma vez em "Ativar som" (o navegador só toca som depois de um clique; a escolha fica gravada).
+- Filtros Todas / Expedição SC / Expedição DC. Clique num contador para ver só aquela coluna; clique numa viagem para os
+  detalhes. "Baixar relatório" baixa a lista da tela.
+- Não aparece (e não avisa) viagem com STATUS de saída (SAIU, SAÍDA REALIZADA, EXPEDIDO, CONCLUÍDO, FINALIZADO,
+  EM TRÂNSITO, CANCELADO…) nem caminhão cuja placa já foi LIBERADA no pátio (CHECK_OUT perto do horário da saída).
+
+- Aviso no Feishu pessoal dos responsáveis: o servidor confere a programação a cada 1 min e, quando uma viagem chega a
+  60, 30 e 15 min da SAIDA_PROGRAMADA (e quando atrasa), o bot do app do Feishu manda um cartão no chat pessoal de cada
+  responsável (viagem, destino, horário, SC/DC, status, placas, motorista). Uma mensagem por viagem e etapa — sem repetir,
+  mesmo reiniciando o servidor (dados/avisos-enviados.json). Ligou o servidor com a viagem a 10 min? Vai só o de 15 min.
+  Saída reprogramada no Feishu = avisos de novo para o novo horário. Atrasada há mais de 30 min não avisa mais.
+  O servidor agora consulta a programação 1 vez por minuto mesmo sem ninguém com o painel aberto (é leve).
+
+  1) No app do Feishu (open.feishu.cn/app > o mesmo app que lê a base):
+     - "Adicionar recursos" (添加应用能力) > Bot (机器人);
+     - "Permissões" (权限管理): ative im:message:send_as_bot (enviar mensagens como o app) e, se for cadastrar pessoas
+       pelo telefone, contact:user.id:readonly;
+     - "Disponibilidade" (可用范围): inclua os responsáveis (ou todos da empresa);
+     - "Versões" (版本管理与发布): crie e publique uma versão nova (sem isso as permissões não valem).
+  2) Diga quem recebe — use uma ou mais formas:
+     a) Tabela de responsáveis na mesma base (recomendado). Crie uma tabela, por ex. RESPONSAVEIS_SAIDA, com os campos:
+          RESPONSAVEL  (tipo Pessoa)  — ou EMAIL / TELEFONE (texto) se preferir
+          EXPEDICAO    SC, DC ou TODAS (vazio = todas)
+          DESTINO      opcional: só esses destinos (parte do nome, separados por vírgula)
+          AVISOS       opcional: 60, 30, 15, ATRASADO (vazio = todos)
+          ATIVO        opcional (caixa de seleção; vazio = ativo)
+        Depois rode bash configurar.sh (Windows: configurar.bat): ele pergunta o FEISHU_TABLE_RESPONSAVEIS (opcional; o
+        "tbl..." da tabela nova). Enter nos outros mantém o que já está gravado.
+     b) Campo Pessoa RESPONSAVEL na própria PROGRAMACAO_EXPEDICAO: quem estiver na viagem recebe os avisos dela
+        (o nome aparece na tela; o id do Feishu fica só no servidor).
+     c) No config.json: "avisos": {"responsaveis": [{"nome": "Líder T1", "email": "pessoa@empresa.com", "expedicao": "SC"}]}
+        ("telefone" ou "openId" no lugar do "email" também servem).
+  3) Teste: node patio.js testar-avisos — manda uma mensagem de teste para cada responsável e mostra quem deu erro e o
+     motivo (permissão, Bot, Disponibilidade, e-mail/telefone).
+  Na tela, o selo "Avisos no Feishu" mostra quantos responsáveis, quantos avisos hoje e o último erro (sem dados das
+  pessoas). Desligar ou mudar os minutos: config.json > "avisos": {"ativo": false} ou {"minutos": [60, 30, 15]}.
+
 Novidades da 2.4 (T3 da Portaria)
 ---------------------------------
 - Portaria e Fila FIFO: o T3 de um dia agora é a NOITE ANTERIOR — das 22h do dia anterior até 05h59 do dia escolhido
@@ -51,14 +94,15 @@ Os 6 dados do Feishu (o instalador pede um por um)
 
 Instalar na Oracle (no mesmo servidor do Monitor de Recebimento)
 ------------------------------------------------------------------
-É leve (não guarda histórico: só consulta o Feishu quando alguém abre o painel), então cabe no servidor do Monitor.
+É leve (não guarda histórico; consulta o Feishu quando alguém abre o painel e a programação 1 vez por minuto para os
+avisos de saída), então cabe no servidor do Monitor.
 1. No console da Oracle, abra o Cloud Shell (ícone >_ no topo).
-2. Engrenagem do Cloud Shell > Upload > envie o CONTROLE_PATIO_V2_3.zip.
+2. Engrenagem do Cloud Shell > Upload > envie o CONTROLE_PATIO_V2_5.zip.
 3. Mande para o servidor e entre nele (o mesmo IP do Monitor):
-     scp -i ~/chave.key ~/CONTROLE_PATIO_V2_3.zip ubuntu@IP_DO_SERVIDOR:~/
+     scp -i ~/chave.key ~/CONTROLE_PATIO_V2_5.zip ubuntu@IP_DO_SERVIDOR:~/
      ssh -i ~/chave.key ubuntu@IP_DO_SERVIDOR
 4. No servidor:
-     cd ~ && unzip -o CONTROLE_PATIO_V2_3.zip
+     cd ~ && unzip -o CONTROLE_PATIO_V2_5.zip
      cd ~/controle-patio && bash instalar-nuvem.sh
    Ele confere o Node.js, pede os 6 dados do Feishu (o App Secret não aparece enquanto você cola) e testa.
    Tem que aparecer "CONEXÃO COM FEISHU REALIZADA COM SUCESSO!" e "Tudo certo com o Feishu."
@@ -93,6 +137,7 @@ Comandos (pasta controle-patio)
   node patio.js status                  mostra os dados do Feishu cadastrados (o App Secret não aparece) e o link
   node patio.js testar                  testa a conexão e a 1ª página de cada tabela (pátio, docas e expedição)
   node patio.js diagnosticar            confere os campos das 3 tabelas: existe? tem valor? data OK? (somente leitura)
+  node patio.js testar-avisos           manda uma mensagem de teste no Feishu pessoal de cada responsável (2.5)
   bash configurar.sh / configurar.bat   troca os dados do Feishu (Enter vazio = mantém); vale na hora
 Só no servidor:
   sudo systemctl restart controle-patio reinicia o painel
@@ -110,7 +155,8 @@ config.json (criado na instalação ou ao abrir pela 1ª vez)
 ----------------------------------------------------------
 porta 3700 · host (Oracle: 127.0.0.1; Windows: 0.0.0.0 = abre também pela rede) · senha (vazio = quem tem o link
 abre) · cacheSegundos 30 (tempo que uma consulta ao Feishu é reaproveitada) · portaLink / caminho (link: Oracle 10000 e
-""; Windows 443 e "/patio") · linkPublico (só para mostrar).
+""; Windows 443 e "/patio") · linkPublico (só para mostrar; nos avisos vira o botão "Abrir Saídas próximas") ·
+avisos (2.5): ativo, minutos [60, 30, 15], atrasado (aviso de atraso), intervaloSegundos 60, responsaveis [].
 Mudou? Oracle: sudo systemctl restart controle-patio · Windows: feche a janela preta e abra o iniciar.bat de novo.
 
 Se der problema
@@ -125,12 +171,15 @@ Se der problema
 - Alguma parte do painel fica vazia ou com "—"? Rode node patio.js diagnosticar e mande um print: ele mostra, para as 3
   tabelas, se cada campo que o painel usa existe, em quantos registros tem valor, se as datas dão para ler e os valores
   de fluxo, status e tipos (nunca placas nem nomes). Assim dá para ver qual nome de campo ou formato está diferente.
+- Aviso de saída não chega no Feishu: rode node patio.js testar-avisos. Ele mostra o erro do Feishu com o que fazer
+  (ative o Bot, a permissão im:message:send_as_bot, inclua a pessoa em Disponibilidade e publique uma versão nova do app).
 - O painel abre no dia operacional de hoje (das 06h às 05h59). Para ver outro dia, troque em "DIA OPERACIONAL".
 - O link não abre: Oracle: sudo systemctl status controle-patio e bash link-publico.sh de novo. Windows: veja se a
   janela preta está aberta e rode o link-publico.bat de novo.
 
 Para quem mexe no código
 ------------------------
-lib/feishu.js (leitura do Feishu) · server.js (painel e api) · Index.html (tela)
+lib/feishu.js (leitura do Feishu e mensagens) · lib/saidas.js (etapas 60/30/15/atrasada) · lib/avisos.js (avisos no
+Feishu pessoal) · server.js (painel e api) · Index.html (tela)
 node test/teste.js   (Feishu de mentira, dados fictícios)
 node gerar-zip.js    (gera dist/CONTROLE_PATIO_V<versão>.zip)

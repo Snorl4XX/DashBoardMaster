@@ -7,14 +7,15 @@ Um link só para os dois painéis que rodam no servidor da Oracle:
   - menu principal com o Monitor de Recebimento e o Controle de Pátio;
   - ao escolher um deles, aparece o submenu com as telas dele:
       Monitor de Recebimento: Visão geral, Em trânsito, Concluído, Falta de deslacre
-      Controle de Pátio:      Portaria, Fila FIFO, Controle de Docas, Expedição DC, Expedição SC
+      Controle de Pátio:      Portaria, Fila FIFO, Controle de Docas, Expedição DC, Expedição SC, Saídas próximas
   - o painel escolhido aparece ao lado, sem o menu próprio dele (o menu é este).
 
 Os dois painéis continuam iguais e rodando no serviço deles (Monitor na porta 3600, Controle de Pátio na 3700).
 O Painel Operacional só junta os dois no mesmo endereço (porta 3800, link na 443). Ele não guarda dados.
 
 Link direto para uma tela (para favoritos): https://NOME.ts.net/#recebimento/deslacre ou https://NOME.ts.net/#patio/docas
-(telas: geral, transito, concluido, deslacre · portaria, fifo, docas, expedicao-dc, expedicao-sc).
+(telas: geral, transito, concluido, deslacre · portaria, fifo, docas, expedicao-dc, expedicao-sc, saidas).
+Na TV da expedição: https://NOME.ts.net/#patio/saidas (Saídas próximas, do Controle de Pátio 2.5 ou mais novo).
 
 COMO INSTALAR NO SERVIDOR DA ORACLE (uns 5 minutos)
 ---------------------------------------------------

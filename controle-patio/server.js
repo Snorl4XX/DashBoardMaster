@@ -29,6 +29,7 @@ const {loadConfig} = require('./lib/config');
 const credenciais = require('./lib/credenciais');
 const {criarFeishu} = require('./lib/feishu');
 const {Auth, viaTunnel} = require('./lib/auth');
+const {criarAvisos} = require('./lib/avisos');
 
 let cfg;
 try { cfg = loadConfig(); } catch (e) { parar(e.message); }
@@ -46,6 +47,10 @@ function log(nivel, texto) {
 const feishu = criarFeishu({pastaDados: cfg.pastaDados, baseUrl: cfg.feishuUrl});
 // Só o que o painel pede. Os testes (testar, diagnosticar) rodam pelo terminal: node patio.js testar
 const PERMITIDAS = ['buscarVeiculosPatio', 'buscarDocasFeishu', 'buscarProgramacaoExpedicao'];
+// V2.5: avisos de saída no Feishu pessoal dos responsáveis (lib/avisos.js); a tela só vê a situação (sem dados das pessoas).
+// O pátio (para não avisar caminhão que já saiu) vem da mesma leitura guardada que o painel usa.
+const avisos = criarAvisos({cfg, feishu, log, pronto: () => !credenciais.faltando(cfg.pastaDados).length,
+  veiculos: () => obter('buscarVeiculosPatio').then(c => (c.ok ? JSON.parse(c.corpo.toString('utf8')).result : []))});
 
 // Resultado guardado por cacheSegundos (erro: 10 s), já em JSON e comprimido. Pedidos ao mesmo tempo esperam a mesma consulta.
 const guardado = {};
@@ -182,6 +187,7 @@ async function tratar(req, res) {
   if (api && req.method === 'POST') {
     if (!liberado) { json(req, res, 401, {ok: false, error: 'Entre com a senha do painel (recarregue a página).'}); return; }
     const fn = api[1];
+    if (fn === 'statusAvisos') { json(req, res, 200, {ok: true, result: avisos.status()}); return; }
     if (PERMITIDAS.indexOf(fn) < 0) { json(req, res, 403, {ok: false, error: 'Função não permitida: ' + fn.slice(0, 60)}); return; }
     const falta = credenciais.faltando(cfg.pastaDados);
     if (falta.length) {
@@ -224,7 +230,10 @@ servidor.listen(cfg.porta, cfg.host, () => {
   L.push('  Link público:    ' + (cfg.linkPublico || (WIN ? 'dois cliques no link-publico.bat' : 'bash link-publico.sh') +
     ' (https://NOME.ts.net' + (cfg.portaLink !== 443 ? ':' + cfg.portaLink : '') + cfg.caminho + ')'));
   L.push('  Feishu:          ' + (falta.length ? 'FALTA configurar (' + falta.join(', ') + '): ' + CMD_CONFIGURAR : 'configurado'));
-  L.push('  Senha do painel: ' + (cfg.senha ? 'sim' : 'não (quem tiver o link abre)'), '');
+  L.push('  Senha do painel: ' + (cfg.senha ? 'sim' : 'não (quem tiver o link abre)'));
+  L.push('  Avisos de saída: ' + (cfg.avisos.ativo ? 'no Feishu pessoal dos responsáveis (' + avisos.status().minutos.join(', ') + ' min antes' +
+    (cfg.avisos.atrasado ? ' e atraso' : '') + ')' : 'desligados (avisos.ativo no config.json)'), '');
+  avisos.iniciar();
   if (WIN) L.push('  Deixe esta janela aberta (pode minimizar).', '');
   console.log(L.join('\n'));
 });

@@ -410,6 +410,67 @@ tbody tr:hover {background:var(--row-hover)}
 .table-wrap th,.table-wrap td{white-space:nowrap;overflow-wrap:normal}
 .table-wrap td{padding:10px 12px}
 @media(max-width:860px){.stat-main .stat-value{font-size:42px}}
+
+/* V2.5 — SAÍDAS PRÓXIMAS (aviso quando o caminhão está perto de sair) */
+.sx-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.sx-top .chips{margin-top:0}
+.sx-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sx-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;color:var(--ink-2)}
+.sx-pill i{width:8px;height:8px;border-radius:50%;background:var(--muted-2)}
+.sx-pill.ok i{background:var(--good)} .sx-pill.bad{border-color:var(--bad-line);color:var(--bad)} .sx-pill.bad i{background:var(--bad)}
+.sx-sound.on{background:var(--red-50);border-color:var(--red-200);color:var(--red-600)}
+.sx-hero{position:relative;overflow:hidden;border-radius:var(--radius);padding:22px 24px;color:#fff;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:center;
+  background:linear-gradient(135deg,#3a3f4b,#1f2430);box-shadow:var(--shadow)}
+.sx-hero.e60{background:linear-gradient(135deg,#E8A100,#B87400)} .sx-hero.e30{background:linear-gradient(135deg,#F26B1D,#C2410C)}
+.sx-hero.e15{background:linear-gradient(135deg,#F01B2B,#A5000C)} .sx-hero.eatrasado{background:linear-gradient(135deg,#7A0010,#3D0008);animation:sxPulse 1.6s ease-in-out infinite}
+.sx-hero.edepois{background:linear-gradient(135deg,#15803D,#0E5A2B)}
+@keyframes sxPulse{0%,100%{box-shadow:0 0 0 0 rgba(230,0,18,.55)}50%{box-shadow:0 0 0 14px rgba(230,0,18,0)}}
+.sx-hero .sx-k{font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;opacity:.85}
+.sx-hero h2{margin:4px 0 2px;font-size:clamp(22px,3vw,34px);font-weight:900;letter-spacing:-.5px;overflow-wrap:anywhere}
+.sx-hero .sx-sub{font-size:14px;opacity:.92;font-weight:600}
+.sx-hero .sx-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.sx-hero .sx-meta span{background:rgba(255,255,255,.16);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:700}
+.sx-clock{text-align:right}
+.sx-clock b{display:block;font-size:clamp(44px,7vw,84px);line-height:1;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+.sx-clock small{display:block;font-size:13px;font-weight:700;opacity:.9;margin-top:6px}
+.sx-hero .sx-deco{position:absolute;right:-40px;top:-40px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.07);pointer-events:none}
+.sx-counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.sx-count{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);border-top:4px solid var(--muted-2);cursor:pointer;text-align:left;color:var(--ink);font:inherit}
+.sx-count span{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+.sx-count b{display:block;font-size:28px;font-weight:900;margin-top:2px}
+.sx-count.eatrasado{border-top-color:#7A0010}.sx-count.e15{border-top-color:#F01B2B}.sx-count.e30{border-top-color:#F26B1D}.sx-count.e60{border-top-color:#E8A100}.sx-count.edepois{border-top-color:#15803D}
+.sx-count.active{outline:2px solid var(--red);outline-offset:1px}
+.sx-lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:start}
+.sx-lane{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:10px;min-height:120px}
+.sx-lane h3{margin:0 0 8px;font-size:13px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
+.sx-lane h3 em{font-style:normal;font-size:12px;color:var(--muted)}
+.sx-lane .sx-empty{font-size:12px;color:var(--muted);padding:10px 4px}
+.sx-card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--muted-2);border-radius:12px;padding:10px 11px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer}
+.sx-card.eatrasado{border-left-color:#7A0010;background:var(--bad-bg)}.sx-card.e15{border-left-color:#F01B2B}.sx-card.e30{border-left-color:#F26B1D}.sx-card.e60{border-left-color:#E8A100}.sx-card.edepois{border-left-color:#15803D}
+.sx-card.flash{animation:sxFlash 1s ease-in-out 4}
+@keyframes sxFlash{0%,100%{transform:none}50%{transform:scale(1.02);box-shadow:0 0 0 4px var(--red-200)}}
+.sx-card .sx-l1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sx-card .sx-l1 b{font-size:14px;font-weight:800;overflow-wrap:anywhere}
+.sx-card .sx-cd{font-weight:900;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sx-card.eatrasado .sx-cd,.sx-card.e15 .sx-cd{color:var(--bad)}
+.sx-card .sx-l2{font-size:12px;color:var(--ink-2);margin-top:2px;overflow-wrap:anywhere}
+.sx-card .sx-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.sx-card .sx-tags span{font-size:10.5px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--soft-2);color:var(--ink-2)}
+.sx-card .sx-tags span.tp{background:var(--red-50);color:var(--red-600)}
+.sx-bar{height:4px;border-radius:99px;background:var(--line);margin-top:8px;overflow:hidden}.sx-bar i{display:block;height:100%;background:var(--red);border-radius:99px}
+.sx-alert{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(10,10,14,.6);padding:18px}
+.sx-alert-box{width:min(620px,100%);border-radius:20px;color:#fff;padding:26px 28px;box-shadow:0 24px 70px rgba(0,0,0,.5);animation:sxIn .25s ease}
+.sx-alert-box.e60{background:linear-gradient(135deg,#E8A100,#B87400)}.sx-alert-box.e30{background:linear-gradient(135deg,#F26B1D,#C2410C)}
+.sx-alert-box.e15,.sx-alert-box.eatrasado{background:linear-gradient(135deg,#F01B2B,#7A0010)}
+@keyframes sxIn{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+.sx-alert-box .sx-k{font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;opacity:.9}
+.sx-alert-box h2{margin:6px 0;font-size:clamp(26px,4vw,40px);font-weight:900;letter-spacing:-.6px}
+.sx-alert-box p{margin:0 0 4px;font-size:16px;font-weight:600;opacity:.95}
+.sx-alert-box .sx-more{font-size:13px;opacity:.85;margin-top:8px}
+.sx-alert-box button{margin-top:16px;border:0;border-radius:12px;background:#fff;color:#1f2430;font-weight:800;padding:10px 18px;font-size:15px}
+@media (max-width:1100px){.sx-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.sx-counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.sx-hero{grid-template-columns:1fr}.sx-clock{text-align:left}.sx-counts{grid-template-columns:1fr 1fr}.sx-lanes{grid-template-columns:1fr}
+  .sx-counts .sx-count:first-child{grid-column:1/-1}}
 </style>
 </head>
 
@@ -432,7 +493,7 @@ tbody tr:hover {background:var(--row-hover)}
   <div class="sidebar-footer">
     <div><span class="live"></span><strong id="liveLabel">Atualização automática</strong></div>
     <div id="updatedAt">Aguardando atualização</div>
-    <div>Versão 2.4 · DashMaster</div>
+    <div>Versão 2.5 · DashMaster</div>
     <div>Feito por Marcelo Wesley</div>
   </div>
 </aside>
@@ -465,6 +526,33 @@ tbody tr:hover {background:var(--row-hover)}
 
   <main class="content">
 
+
+    <!-- V2.5: SAÍDAS PRÓXIMAS — viagens da PROGRAMACAO_EXPEDICAO pela SAIDA_PROGRAMADA (avisos 60, 30 e 15 min antes e atraso) -->
+    <section id="saidasSection" class="hidden">
+      <div class="card">
+        <div class="sx-top">
+          <div>
+            <div class="section-label" id="sxLabel">SAÍDAS PRÓXIMAS / 即将发车</div>
+            <h2 id="sxTitle" style="margin:4px 0 0">Caminhões perto de sair</h2>
+          </div>
+          <div class="sx-tools">
+            <div class="chips">
+              <button class="chip active" data-sx="TODAS" onclick="sxFiltro('TODAS')">Todas</button>
+              <button class="chip" data-sx="SC" onclick="sxFiltro('SC')">Expedição SC</button>
+              <button class="chip" data-sx="DC" onclick="sxFiltro('DC')">Expedição DC</button>
+            </div>
+            <button class="btn sx-sound" id="sxSound" onclick="sxSomAlternar()">🔔 Ativar som</button>
+            <span class="sx-pill" id="sxFeishu" title=""><i></i><span>Feishu: consultando…</span></span>
+          </div>
+        </div>
+        <div class="message" id="sxMessage" style="margin-top:12px">Consultando a programação no Feishu…</div>
+      </div>
+      <div id="sxHero" class="sx-hero"><i class="sx-deco"></i><div><div class="sx-k" id="sxHeroK">Próxima saída</div><h2 id="sxHeroTitle">—</h2>
+        <div class="sx-sub" id="sxHeroSub"></div><div class="sx-meta" id="sxHeroMeta"></div></div>
+        <div class="sx-clock"><b id="sxHeroClock">--:--</b><small id="sxHeroWhen"></small></div></div>
+      <div class="sx-counts" id="sxCounts"></div>
+      <div class="sx-lanes" id="sxLanes"></div>
+    </section>
     <section id="expedition">
 
       <div class="card">
@@ -835,8 +923,10 @@ const NAV = [
   ['Fila FIFO','先进先出队列','≡'],
   ['Controle de Docas','月台管理','▦'],
   ['Expedição DC','配送中心发运','⇢'],
-  ['Expedição SC','分拨中心发运','⇢']
+  ['Expedição SC','分拨中心发运','⇢'],
+  ['Saídas próximas','即将发车','⏱']
 ];
+const SAIDAS = 'Saídas próximas';
 
 const WORDS = {
   pt: {
@@ -1017,9 +1107,10 @@ function switchPage(name) {
   $('sidebar').classList.remove('open');
   navBuild();
 
-  const exp = name.startsWith('Expedição');
+  const exp = name.startsWith('Expedição'), sx = name === SAIDAS;
   $('expedition').classList.toggle('hidden',!exp);
-  $('general').classList.toggle('hidden',exp || name === 'Controle de Docas' || name === 'Fila FIFO');
+  $('saidasSection').classList.toggle('hidden',!sx);
+  $('general').classList.toggle('hidden',exp || sx || name === 'Controle de Docas' || name === 'Fila FIFO');
   $('fifoSection').classList.toggle('hidden',name !== 'Fila FIFO');
   $('dockSection').classList.toggle('hidden',name !== 'Controle de Docas');
 
@@ -1036,6 +1127,10 @@ function switchPage(name) {
     // Mostra datas, filtros e cartões na hora (zerados) e completa quando o Feishu responder.
     renderExpedition();
     if (!trips.length) loadExpedition();
+  } else if (sx) {
+    renderSaidas();
+    if (!trips.length) loadExpedition();
+    sxStatusAvisos();
   } else if (name === 'Controle de Docas') {
     renderDocks();
   } else {
@@ -1119,12 +1214,15 @@ function loadExpedition() {
     loadingExp = false;
     txt('expMessage',
       `Feishu conectado · ${nfmt(trips.length)} viagens consultadas`);
+    sxCarregou = Date.now(); sxErro = '';
     renderExpedition();
+    renderSaidas();
     updateTime();
   },e => {
     loadingExp = false;
     $('expMessage').className = 'message error';
     txt('expMessage','Erro na consulta: ' + errorMessage(e));
+    sxErro = errorMessage(e); renderSaidas();
   });
 }
 
@@ -1132,7 +1230,7 @@ function loadVehicles() {
   api('buscarVeiculosPatio',r => {
     vehicles = Array.isArray(r) ? r : [];
     semFluxo = !vehicles.some(v => norm(v.fluxo));
-    if (!current.startsWith('Expedição')) renderVehicles(); else renderExpedition();
+    if (current === SAIDAS) renderSaidas(); else if (!current.startsWith('Expedição')) renderVehicles(); else renderExpedition();
     updateTime();
   },e => { console.error(errorMessage(e)); txt('generalMessage','Erro ao consultar pátio: '+errorMessage(e)); });
 }
@@ -1141,6 +1239,7 @@ function loadDocks() {
   api('buscarDocasFeishu',r => {
     docks = Array.isArray(r.docas) ? r.docas : [];
     if (current === 'Controle de Docas') renderDocks(); else if (current.startsWith('Expedição')) renderExpedition();
+    else if (current === SAIDAS) renderSaidas();
     else if (!current.startsWith('Expedição')) renderVehicles();
     updateTime();
   },e => console.error(errorMessage(e)));
@@ -1222,6 +1321,222 @@ function renderPatioStats() {
     const filtered=visible.filter(v=>{const x=tripPatio(v);return i===0?!!x.p:i===1?yardStatus(x.status)==='AGUARDANDO DOCA':i===2?!!(x.p&&x.doca):!x.p;});
     makeClickable(cell,()=>openYardDetail(label,filtered,'trip'));root.append(cell);});
 }
+
+// ------------------------------------------------------------------ V2.5: SAÍDAS PRÓXIMAS
+// Pedido: "um dashboard que notifica quando o caminhão está perto de sair e que atualiza" — avisos 60, 30 e 15 min antes da
+// SAIDA_PROGRAMADA e quando atrasa (mesma regra de lib/saidas.js, usada também nos avisos do Feishu pessoal dos responsáveis).
+const SX_MIN = [60,30,15];
+const SX_ETAPAS = {
+  atrasado:{pt:'Atrasadas',zh:'已延误',ordem:0},
+  '15':{pt:'Até 15 min',zh:'15分钟内',ordem:1},
+  '30':{pt:'Até 30 min',zh:'30分钟内',ordem:2},
+  '60':{pt:'Até 60 min',zh:'60分钟内',ordem:3},
+  depois:{pt:'Próximas 6 h',zh:'6小时内',ordem:4}
+};
+const SX_JANELA_H = 6, SX_ATRASO_H = 12;
+let sxFiltroTipo = 'TODAS', sxEtapaSel = '', sxSom = false, sxCarregou = 0, sxErro = '', sxVistas = null, sxFila = [], sxAviso = null;
+// SAIU, SAÍDA REALIZADA, EXPEDIDO, CONCLUÍDO, FINALIZADO, ENCERRADO, DESPACHADO, EM TRÂNSITO, EM VIAGEM, CANCELADO (lib/saidas.js).
+const SX_SAIU = /^(SAIU|SAIDA REALIZADA|SAIDA CONFIRMADA|EXPEDID|CONCLUID|FINALIZAD|ENCERRAD|DESPACHAD|EM TRANSITO|EM VIAGEM|CANCELAD)/;
+function jaSaiu(status) { return SX_SAIU.test(yardStatus(status)); }
+function etapaSaida(saida, agora) {
+  if (saida == null || !Number.isFinite(Number(saida))) return null;
+  const m = (Number(saida) - agora) / 60000;
+  if (m <= 0) return 'atrasado';
+  for (const l of SX_MIN.slice().sort((a,b)=>a-b)) if (m <= l) return String(l);
+  return 'depois';
+}
+function sxSigla(tipo) { const t = tipoExpedicao(tipo); return t === 'SECUNDARIA' ? 'DC' : t === 'PRINCIPAL' ? 'SC' : t; }
+/** A viagem saiu pelo pátio? Veículo da placa LIBERADO/SAIU com CHECK_OUT perto do horário (até 8 h antes). */
+function sxSaiuPeloPatio(v, x) {
+  const p = x.p;
+  if (!p || !p.checkout) return false;
+  const done = ['LIBERADO','LIBERADA','SAIU','FINALIZADO','FINALIZADA'].includes(yardStatus(p.status));
+  return done && ms(p.checkout) >= ms(v.saida) - 8 * 3600000;
+}
+/** Viagens que ainda não saíram: atrasadas (até 12 h) e as das próximas 6 h, com a etapa e os minutos que faltam. */
+function sxLista(todas) {
+  const agora = Date.now(), out = [];
+  trips.forEach(v => {
+    const t = ms(v.saida);
+    if (t == null || jaSaiu(v.status)) return;
+    const min = (t - agora) / 60000;
+    if (min < -SX_ATRASO_H * 60 || min > SX_JANELA_H * 60) return;
+    const x = tripPatio(v);
+    if (sxSaiuPeloPatio(v, x)) return;
+    if (!todas && sxFiltroTipo !== 'TODAS' && sxSigla(v.tipo) !== sxFiltroTipo) return;
+    out.push({v, t, min, etapa: etapaSaida(t, agora), doca: x.doca || '', patio: x.status || ''});
+  });
+  return out.sort((a,b) => a.t - b.t);
+}
+function sxCd(min) {
+  const s = Math.round(Math.abs(min) * 60), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  const txt2 = h ? h + 'h ' + String(m).padStart(2,'0') + 'min' : String(m).padStart(2,'0') + ':' + String(ss).padStart(2,'0');
+  return (min < 0 ? '+' : '') + txt2;
+}
+// Trocar o filtro não dispara alertas das viagens que passam a aparecer (a 1ª leitura depois da troca só guarda as etapas).
+function sxFiltro(t) { sxFiltroTipo = t; sxEtapaSel = ''; sxVistas = null; renderSaidas(); }
+function sxBotaoSom() { const b = $('sxSound'); if (!b) return; b.classList.toggle('on', sxSom); b.textContent = sxSom ? '🔔 Som ligado' : '🔕 Ativar som'; }
+function sxSomAlternar() {
+  sxSom = !sxSom;
+  try { localStorage.setItem('jt-sx-som', sxSom ? '1' : '0'); } catch(e) {}
+  sxBotaoSom();
+  if (sxSom) sxBip('15', true);
+}
+let sxAudio = null;
+/** Bip feito no navegador (sem arquivo): mais longo e repetido quanto mais perto da saída. A TV precisa de um clique em "Ativar som". */
+function sxBip(et, teste) {
+  if (!sxSom) return;
+  try {
+    sxAudio = sxAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (sxAudio.state === 'suspended') sxAudio.resume();
+    const vezes = teste ? 1 : et === 'atrasado' || et === '15' ? 3 : et === '30' ? 2 : 1, freq = et === '60' ? 660 : et === '30' ? 780 : 920;
+    for (let i = 0; i < vezes; i++) {
+      const o = sxAudio.createOscillator(), g = sxAudio.createGain(), t0 = sxAudio.currentTime + i * .45;
+      o.type = 'square'; o.frequency.value = freq; o.connect(g); g.connect(sxAudio.destination);
+      g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.25, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .32);
+      o.start(t0); o.stop(t0 + .34);
+    }
+  } catch(e) { /* navegador sem áudio */ }
+}
+/** Viagem que entrou numa etapa nova (60 → 30 → 15 → atrasada) com a tela aberta: alerta grande + som. A 1ª leitura só guarda. */
+function sxNovasEtapas(lista) {
+  if (!sxCarregou) return; // antes da 1ª leitura do Feishu a lista está vazia: guardar isso faria tudo parecer "novo"
+  const agora = {};
+  lista.forEach(x => { if (x.etapa && x.etapa !== 'depois') agora[x.v.id + '|' + x.t] = x.etapa; });
+  if (sxVistas) {
+    lista.forEach(x => {
+      const k = x.v.id + '|' + x.t, antes = sxVistas[k], et = agora[k];
+      if (et && et !== antes && (!antes || SX_ETAPAS[et].ordem < SX_ETAPAS[antes].ordem)) { sxFila.push(x); x.novo = true; }
+    });
+  }
+  sxVistas = agora;
+  if (!sxAviso && sxFila.length) sxMostrarAviso();
+}
+function sxMostrarAviso() {
+  const x = sxFila.shift();
+  if (!x) return;
+  const v = x.v, et = etapaSaida(x.t, Date.now()) || x.etapa, min = (x.t - Date.now()) / 60000;
+  const box = el('div','sx-alert'), card = el('div','sx-alert-box e' + et);
+  card.append(el('div','sx-k', et === 'atrasado' ? (lang === 'pt' ? '⚠️ Saída atrasada' : '⚠️ 发车延误') : (lang === 'pt' ? '🚚 Caminhão perto de sair' : '🚚 即将发车')),
+    el('h2','', (v.viagem || '—') + ' · ' + (et === 'atrasado' ? (lang === 'pt' ? 'atrasada ' : '延误 ') + Math.round(Math.abs(min)) + ' min'
+      : (lang === 'pt' ? 'sai em ' : '') + Math.max(0, Math.round(min)) + ' min')),
+    el('p','', (v.destino || '—') + ' · ' + (lang === 'pt' ? 'saída ' : '发车 ') + fmtTime(x.t)),
+    el('p','', [v.placaCavalo, v.placaCarreta].filter(Boolean).join(' / ') + (x.doca ? ' · Doca ' + x.doca : '') + (v.status ? ' · ' + v.status : '')));
+  if (sxFila.length) card.append(el('div','sx-more', '+' + sxFila.length + (lang === 'pt' ? ' aviso(s) na fila' : ' 条提醒待显示')));
+  const ok = el('button','', 'OK');
+  const fechar = () => { box.remove(); sxAviso = null; clearTimeout(tm); if (sxFila.length) setTimeout(sxMostrarAviso, 300); };
+  ok.onclick = fechar; box.onclick = e => { if (e.target === box) fechar(); };
+  card.append(ok); box.append(card); document.body.append(box);
+  sxAviso = box;
+  const tm = setTimeout(fechar, 25000);
+  sxBip(et);
+}
+function sxCartao(x) {
+  const v = x.v, c = el('div','sx-card e' + x.etapa + (x.novo ? ' flash' : ''));
+  const l1 = el('div','sx-l1'); l1.append(el('b','', v.viagem || '—'), el('span','sx-cd', sxCd(x.min)));
+  const l2 = el('div','sx-l2', (v.destino || '—') + ' · ' + (lang === 'pt' ? 'saída ' : '发车 ') + fmtTime(x.t));
+  const tags = el('div','sx-tags');
+  tags.append(el('span','tp', sxSigla(v.tipo)));
+  [v.placaCavalo, x.doca ? 'Doca ' + x.doca : '', v.status, v.motorista].filter(Boolean).forEach(t => tags.append(el('span','', t)));
+  c.append(l1, l2, tags);
+  if (x.etapa !== 'atrasado' && x.min <= 60) { const b = el('div','sx-bar'), i = el('i'); i.style.width = Math.max(4, Math.min(100, 100 - x.min / 60 * 100)) + '%'; b.append(i); c.append(b); }
+  c.dataset.k = v.id + '|' + x.t;
+  makeClickable(c, () => openYardDetail((v.viagem || '') + ' · ' + (v.destino || ''), [v], 'trip'));
+  return c;
+}
+function renderSaidas() {
+  if (current !== SAIDAS) return;
+  document.querySelectorAll('#saidasSection [data-sx]').forEach(b => {
+    b.classList.toggle('active', b.dataset.sx === sxFiltroTipo);
+    b.textContent = b.dataset.sx === 'TODAS' ? (lang === 'pt' ? 'Todas' : '全部') : (lang === 'pt' ? 'Expedição ' : '发运 ') + b.dataset.sx;
+  });
+  txt('sxTitle', lang === 'pt' ? 'Caminhões perto de sair' : '即将发车的车辆');
+  const lista = sxLista();
+  sxNovasEtapas(lista);
+  const msg = $('sxMessage');
+  msg.className = 'message' + (sxErro ? ' error' : '');
+  msg.textContent = sxErro ? (lang === 'pt' ? 'Erro na consulta: ' : '查询错误：') + sxErro
+    : sxCarregou ? (lang === 'pt' ? `Feishu conectado · ${nfmt(lista.length)} viagem(ns) nas próximas ${SX_JANELA_H} h ou atrasadas · atualiza a cada 30 s · consultado às ` : `飞书已连接 · ${nfmt(lista.length)} 车次 · 每30秒更新 · `) + fmtTime(sxCarregou)
+    : (lang === 'pt' ? 'Consultando a programação no Feishu…' : '正在查询飞书发运计划…');
+  // Contadores por etapa (clique filtra as colunas).
+  const cont = $('sxCounts'); cont.replaceChildren();
+  Object.keys(SX_ETAPAS).sort((a,b)=>SX_ETAPAS[a].ordem-SX_ETAPAS[b].ordem).forEach(et => {
+    const b = el('button','sx-count e' + et + (sxEtapaSel === et ? ' active' : ''));
+    b.append(el('span','', lang === 'pt' ? SX_ETAPAS[et].pt : SX_ETAPAS[et].zh), el('b','', nfmt(lista.filter(x => x.etapa === et).length)));
+    b.onclick = () => { sxEtapaSel = sxEtapaSel === et ? '' : et; renderSaidas(); };
+    cont.append(b);
+  });
+  // Colunas (atrasadas, 15, 30, 60, depois).
+  const lanes = $('sxLanes'); lanes.replaceChildren();
+  Object.keys(SX_ETAPAS).sort((a,b)=>SX_ETAPAS[a].ordem-SX_ETAPAS[b].ordem).forEach(et => {
+    if (sxEtapaSel && sxEtapaSel !== et) return;
+    const itens = lista.filter(x => x.etapa === et), lane = el('div','sx-lane'), h = el('h3','', lang === 'pt' ? SX_ETAPAS[et].pt : SX_ETAPAS[et].zh);
+    h.append(el('em','', nfmt(itens.length)));
+    lane.append(h);
+    if (!itens.length) lane.append(el('div','sx-empty', lang === 'pt' ? 'Nenhuma viagem' : '无车次'));
+    itens.slice(0, 40).forEach(x => lane.append(sxCartao(x)));
+    if (itens.length > 40) lane.append(el('div','sx-empty', '+' + (itens.length - 40)));
+    lanes.append(lane);
+  });
+  if (sxEtapaSel) lanes.style.gridTemplateColumns = '1fr'; else lanes.style.gridTemplateColumns = '';
+  sxHero(lista);
+}
+/** Cartão grande: a próxima saída (ou a atrasada mais antiga), com a contagem. */
+function sxHero(lista) {
+  const prox = lista.find(x => x.etapa !== 'atrasado') || lista[0], hero = $('sxHero');
+  const atrasadas = lista.filter(x => x.etapa === 'atrasado').length;
+  if (!prox) {
+    hero.className = 'sx-hero edepois';
+    txt('sxHeroK', lang === 'pt' ? 'Próxima saída' : '下一班');
+    txt('sxHeroTitle', lang === 'pt' ? 'Nenhuma saída nas próximas ' + SX_JANELA_H + ' h' : SX_JANELA_H + '小时内无发车');
+    txt('sxHeroSub', ''); $('sxHeroMeta').replaceChildren(); txt('sxHeroClock', '—'); txt('sxHeroWhen', '');
+    hero.dataset.t = '';
+    return;
+  }
+  const v = prox.v;
+  hero.className = 'sx-hero e' + prox.etapa;
+  hero.dataset.t = String(prox.t);
+  txt('sxHeroK', (prox.etapa === 'atrasado' ? (lang === 'pt' ? 'Saída atrasada' : '延误') : (lang === 'pt' ? 'Próxima saída' : '下一班')) +
+    (atrasadas && prox.etapa !== 'atrasado' ? ' · ' + atrasadas + (lang === 'pt' ? ' atrasada(s)' : ' 延误') : ''));
+  txt('sxHeroTitle', (v.viagem || '—') + ' → ' + (v.destino || '—'));
+  txt('sxHeroSub', (lang === 'pt' ? 'Saída programada ' : '计划发车 ') + fmtTime(prox.t) + ' · ' + fmtDate(prox.t) + ' · Expedição ' + sxSigla(v.tipo));
+  const meta = $('sxHeroMeta'); meta.replaceChildren();
+  [v.placaCavalo && (lang === 'pt' ? 'Cavalo ' : '车头 ') + v.placaCavalo, v.placaCarreta && (lang === 'pt' ? 'Carreta ' : '挂车 ') + v.placaCarreta,
+    prox.doca && 'Doca ' + prox.doca, v.status, v.motorista, v.responsavel && (lang === 'pt' ? 'Resp. ' : '负责人 ') + v.responsavel].filter(Boolean)
+    .forEach(t => meta.append(el('span','', t)));
+  sxTick();
+}
+/** A cada segundo: contagem do cartão grande e das colunas; etapa nova → redesenha (e alerta). */
+function sxTick() {
+  if (current !== SAIDAS) return;
+  const agora = Date.now(), hero = $('sxHero'), t = Number(hero.dataset.t);
+  if (t) {
+    const min = (t - agora) / 60000;
+    txt('sxHeroClock', sxCd(min));
+    txt('sxHeroWhen', min < 0 ? (lang === 'pt' ? 'atrasada' : '已延误') : (lang === 'pt' ? 'para a saída' : '距发车'));
+  }
+  let mudou = false;
+  document.querySelectorAll('#sxLanes .sx-card').forEach(c => {
+    const tt = Number(String(c.dataset.k).split('|').pop()), min = (tt - agora) / 60000, cd = c.querySelector('.sx-cd');
+    if (cd) cd.textContent = sxCd(min);
+    if (!c.classList.contains('e' + etapaSaida(tt, agora))) mudou = true;
+  });
+  if (mudou) renderSaidas();
+}
+/** Situação dos avisos no Feishu pessoal (servidor): ativo, quantos responsáveis, último envio e último erro — sem dados das pessoas. */
+function sxStatusAvisos() {
+  fetch('api/statusAvisos',{method:'POST',credentials:'same-origin'}).then(r => r.json()).then(j => {
+    const p = $('sxFeishu'); if (!p || !j || !j.ok) return;
+    const s = j.result, erro = s.ultimoErro && (!s.ultimoEnvio || s.ultimoErro.quando >= s.ultimoEnvio.quando);
+    p.className = 'sx-pill' + (!s.ativo ? '' : erro ? ' bad' : s.responsaveis || (s.fontes || []).length ? ' ok' : '');
+    p.lastChild.textContent = !s.ativo ? (lang === 'pt' ? 'Avisos no Feishu desligados' : '飞书提醒已关闭')
+      : erro ? (lang === 'pt' ? 'Feishu: erro no aviso' : '飞书提醒错误')
+      : (lang === 'pt' ? 'Avisos no Feishu: ' + (s.responsaveis || 0) + ' responsável(is)' + ((s.fontes || []).includes('viagem') ? ' + da viagem' : '') + ' · ' + nfmt(s.enviadosHoje) + ' hoje'
+        : '飞书提醒：' + (s.responsaveis || 0) + ' 人 · 今日 ' + nfmt(s.enviadosHoje));
+    p.title = erro ? s.ultimoErro.msg : s.ultimoEnvio ? (lang === 'pt' ? 'Último aviso: ' : '最后提醒：') + (s.ultimoEnvio.viagem || '') + ' · ' + fmtTime(s.ultimoEnvio.quando) : '';
+  }).catch(() => {});
+}
+
 function renderExpedition() {
   if (!current.startsWith('Expedição')) return;
 
@@ -2011,7 +2326,7 @@ function renderFIFO(){
 }
 
 function renderVehicles() {
-  if (current.startsWith('Expedição') || current === 'Controle de Docas') return;
+  if (current.startsWith('Expedição') || current === 'Controle de Docas' || current === SAIDAS) return;
   if (current === 'Fila FIFO') { renderFIFO(); return; }
   const fifo = false;
   options('vehicleType',['CARRETA','TRUCK','TOCO','VUC','HR','CARRO DE PASSEIO','VAN','3/4',...vehicles.map(v=>v.tipoVeiculo)],tr('all'));
@@ -2134,7 +2449,11 @@ function csvCell(value) {
 function downloadCSV() {
   let headers,rows;
 
-  if (current.startsWith('Expedição')) {
+  if (current === SAIDAS) {
+    headers = ['Etapa','Faltam (min)','ID Viagem','Expedição','Destino','Saída programada','Placa cavalo','Placa carreta','Motorista','Transportadora','Status','Doca','Responsável'];
+    rows = sxLista().map(x => [SX_ETAPAS[x.etapa].pt,Math.round(x.min),x.v.viagem,sxSigla(x.v.tipo),x.v.destino,fmtFull(x.v.saida),x.v.placaCavalo,x.v.placaCarreta,
+      x.v.motorista,x.v.transportadora,x.v.status,x.doca,x.v.responsavel || '']);
+  } else if (current.startsWith('Expedição')) {
     headers = [
       'ID Viagem','Tipo','Destino','Saída programada',
       'Placa cavalo','Placa carreta','Motorista',
@@ -2203,7 +2522,8 @@ function init() {
   $('unloadDay').value=shiftDay(Date.now());
   $('fifoDoneDay').value=shiftDay(Date.now());
   setLanguage('pt');
-  switchPage('Portaria');
+  // Link com #saidas (botão do aviso no Feishu): abre direto em "Saídas próximas".
+  switchPage(/^#sa[ií]das/i.test(decodeURIComponent(location.hash || '')) ? SAIDAS : 'Portaria');
   loadVehicles();
   loadDocks();
 
@@ -2212,6 +2532,11 @@ function init() {
       refreshAll();
     }
   },60000);
+  // V2.5: Saídas próximas — a programação a cada 30 s (o servidor reaproveita a consulta ao Feishu), a contagem a cada 1 s.
+  setInterval(() => { if (current === SAIDAS && document.visibilityState === 'visible') { loadExpedition(); sxStatusAvisos(); } },30000);
+  setInterval(sxTick,1000);
+  try { sxSom = localStorage.getItem('jt-sx-som') === '1'; } catch(e) {}
+  sxBotaoSom();
 }
 
 document.addEventListener('DOMContentLoaded',init);

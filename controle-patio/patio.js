@@ -6,6 +6,7 @@
  *   node patio.js status        dados do Feishu cadastrados (o App Secret nunca aparece) e o link
  *   node patio.js testar        testa a conexão com o Feishu e a 1ª página de cada tabela (pátio, docas e expedição)
  *   node patio.js diagnosticar  campos e status da tabela do pátio, todas as páginas (somente leitura)
+ *   node patio.js testar-avisos V2.5: manda uma mensagem de teste no Feishu pessoal de cada responsável pelos avisos de saída
  *   node patio.js pronto        sai com 0 se os 6 dados do Feishu estão gravados (usado pelo iniciar.bat)
  *   node patio.js tem CHAVE     escreve "sim" se a chave já tem valor
  *   node patio.js gravar        grava as variáveis PATIO_SET_<CHAVE> (vazias = mantém o valor atual)
@@ -73,9 +74,10 @@ async function configurar(cfg) {
   console.log('Cole cada valor e tecle Enter. Enter vazio = mantém o que já está gravado.');
   console.log('');
   const atual = credenciais.ler(cfg.pastaDados), novos = {};
-  for (const k of credenciais.CHAVES) {
-    const oculto = credenciais.SECRETAS.indexOf(k) >= 0;
+  for (const k of credenciais.TODAS) {
+    const oculto = credenciais.SECRETAS.indexOf(k) >= 0, opcional = credenciais.OPCIONAIS.indexOf(k) >= 0;
     const tem = String(atual[k] || '').trim() ? ' [Enter = manter]' : '';
+    if (opcional) console.log('  (opcional) Tabela dos responsáveis pelos avisos de saída no Feishu pessoal — Enter vazio se não usar.');
     novos[k] = await perguntar(k + (oculto ? ' (não aparece na tela)' : '') + tem + ': ', oculto);
   }
   const mudou = credenciais.atualizar(cfg.pastaDados, novos);
@@ -103,7 +105,7 @@ async function main(argv) {
   }
   if (cmd === 'gravar') {
     const novos = {};
-    credenciais.CHAVES.forEach(k => { if (process.env['PATIO_SET_' + k]) novos[k] = process.env['PATIO_SET_' + k]; });
+    credenciais.TODAS.forEach(k => { if (process.env['PATIO_SET_' + k]) novos[k] = process.env['PATIO_SET_' + k]; });
     const mudou = credenciais.atualizar(cfg.pastaDados, novos);
     console.log(mudou.length ? 'Gravado: ' + mudou.join(', ') + '.' : 'Nada mudou.');
     const falta = credenciais.faltando(cfg.pastaDados);
@@ -113,9 +115,10 @@ async function main(argv) {
   if (cmd === 'status') {
     const p = credenciais.ler(cfg.pastaDados);
     console.log('Dados do Feishu (' + credenciais.arquivo(cfg.pastaDados) + '):');
-    credenciais.CHAVES.forEach(k => {
+    credenciais.TODAS.forEach(k => {
       const v = String(p[k] || '').trim();
-      console.log('  ' + k.padEnd(24) + (!v ? 'FALTA' : credenciais.SECRETAS.indexOf(k) >= 0 ? 'cadastrado (não aparece)' : v));
+      console.log('  ' + k.padEnd(26) + (!v ? (credenciais.OPCIONAIS.indexOf(k) >= 0 ? '(opcional, não usado)' : 'FALTA') :
+        credenciais.SECRETAS.indexOf(k) >= 0 ? 'cadastrado (não aparece)' : v));
     });
     console.log('Painel: http://localhost:' + cfg.porta + '  ·  Link: ' + (cfg.linkPublico || '(ainda sem link)') +
       '  ·  Senha: ' + (cfg.senha ? 'sim' : 'não'));
@@ -129,7 +132,19 @@ async function main(argv) {
     return ok ? 0 : 1;
   }
   if (cmd === 'diagnosticar') return (await rodar(cfg, 'diagnosticar')) ? 0 : 1;
-  console.log('Comandos: configurar | status | testar | diagnosticar');
+  if (cmd === 'testar-avisos') {
+    const falta = credenciais.faltando(cfg.pastaDados);
+    if (falta.length) { console.log('Faltam os dados do Feishu: ' + falta.join(', ') + '. Rode: ' + comoConfigurar); return 1; }
+    const {criarFeishu} = require('./lib/feishu');
+    const {criarAvisos} = require('./lib/avisos');
+    const av = criarAvisos({cfg, feishu: criarFeishu({pastaDados: cfg.pastaDados, baseUrl: cfg.feishuUrl})});
+    let ok = false;
+    try { ok = await av.testar(t => console.log('  ' + t)); } catch (e) { console.log('  [erro] ' + ((e && e.message) || e)); }
+    console.log(ok ? '\nMensagem de teste enviada. Confira o Feishu pessoal de cada responsável.' :
+      '\nNenhuma mensagem foi enviada: cadastre os responsáveis (tabela do Feishu ou config.json) e confira as permissões do app (LEIA-ME).');
+    return ok ? 0 : 1;
+  }
+  console.log('Comandos: configurar | status | testar | diagnosticar | testar-avisos');
   return 1;
 }
 

@@ -45,6 +45,10 @@ patio[3].fields.CHECK_IN = [{text: '08/11/2026 14:30', type: 'text'}];
 patio[4].fields.HORA_DOCAGEM = {type: 5, value: [agora - 4 * 60000]};
 expedicao[1].fields['PACOTES EXPEDIDOS'] = {type: 2, value: [200]};
 const TABELAS = {tbl_patio: patio, tbl_docas: docas, tbl_exped: expedicao};
+// V2.5: mensagens do bot (avisos de saída) e telefone → open_id. Pessoas fictícias (domínio .invalid, ou_teste…).
+const mensagens = [];
+contagem.telefone = 0;
+const lerJson = req => new Promise(ok => { let c = ''; req.on('data', d => { c += d; }).on('end', () => { try { ok(JSON.parse(c || '{}')); } catch (e) { ok({}); } }); });
 
 const feishu = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -58,6 +62,25 @@ const feishu = http.createServer((req, res) => {
       const t = 't-' + (++ultimoToken);
       tokensValidos.add(t);
       responder(200, {code: 0, msg: 'ok', tenant_access_token: t, expire: 7200});
+    });
+    return;
+  }
+  if (u.pathname === '/open-apis/im/v1/messages' && req.method === 'POST') {
+    lerJson(req).then(b => {
+      if (!tokensValidos.has(String(req.headers.authorization || '').replace(/^Bearer /, ''))) { responder(400, {code: 99991663, msg: 'Invalid access token'}); return; }
+      if (b.receive_id === 'semacesso@teste.invalid') { mensagens.push({erro: true, tipo: u.searchParams.get('receive_id_type'), id: b.receive_id}); responder(400, {code: 230013, msg: 'Bot has NO availability to this user.'}); return; }
+      let card = null;
+      try { card = JSON.parse(b.content); } catch (e) { card = null; }
+      mensagens.push({tipo: u.searchParams.get('receive_id_type'), id: b.receive_id, msgType: b.msg_type, card});
+      responder(200, {code: 0, msg: 'success', data: {message_id: 'om_teste' + mensagens.length}});
+    });
+    return;
+  }
+  if (u.pathname === '/open-apis/contact/v3/users/batch_get_id' && req.method === 'POST') {
+    lerJson(req).then(b => {
+      contagem.telefone++;
+      const conhecidos = {'+5511900000001': 'ou_testetel1'};
+      responder(200, {code: 0, msg: 'success', data: {user_list: (b.mobiles || []).map(mob => (conhecidos[mob] ? {mobile: mob, user_id: conhecidos[mob]} : {mobile: mob}))}});
     });
     return;
   }
@@ -81,7 +104,8 @@ const saidas = [];
 function iniciar(nome, config, feishuUrl) {
   const dir = path.join(pastaTeste, nome);
   fs.mkdirSync(path.join(dir, 'dados'), {recursive: true});
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(Object.assign({host: '127.0.0.1'}, config)));
+  // Avisos de saída (V2.5) desligados nos servidores que não testam os avisos: não mexem nas contagens de consultas ao Feishu.
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(Object.assign({host: '127.0.0.1', avisos: {ativo: false}}, config)));
   const env = Object.assign({}, process.env, {PATIO_CONFIG: path.join(dir, 'config.json'), PATIO_DADOS: path.join(dir, 'dados'), PATIO_FEISHU_URL: feishuUrl});
   const filho = spawn(process.execPath, [path.join(APP, 'server.js')], {env, stdio: ['ignore', 'pipe', 'pipe']});
   const s = {nome, dir, env, filho, saida: '', url: 'http://127.0.0.1:' + config.porta};
@@ -349,6 +373,192 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   confere(/TABELA PATIO_VEICULO: 150 registros/.test(dg) && /CHECK_OUT depois da docagem/.test(dg) && /Valores de STATUS PATIO/.test(dg) &&
     dg.indexOf('TST1000') < 0 && dg.indexOf('Motorista Teste') < 0 && dg.indexOf(SEGREDO) < 0,
     '/diagnostico pelo link: campos, quantidades e status (sem placas, nomes nem o App Secret)');
+
+  console.log('\n[14] V2.5: Saídas próximas e avisos no Feishu pessoal dos responsáveis');
+  {
+    const criarAvisosT = require(path.join(APP, 'lib', 'avisos.js')).criarAvisos;
+    const ag = Date.now(), min = n => ag + n * 60000;
+    const viagem = (id, tipo, n, extra) => ({record_id: 'recAv' + id, fields: Object.assign({ID_VIAGEM: 'AV-' + id, TIPO_EXPEDICAO: tipo,
+      DESTINO: 'DESTINO TESTE ' + id, STATUS: 'PLANEJADO', SAIDA_PROGRAMADA: min(n), 'PLACA CAVALO': 'TSA' + String(id).padStart(4, '0').slice(-4),
+      MOTORISTA: [{text: 'Motorista Teste ' + id, type: 'text'}], TRANSPORTADORA: 'Transportadora Teste'}, extra || {})});
+    TABELAS.tbl_exped_av = [
+      viagem('15', 'PRINCIPAL', 10), viagem('30', 'SECUNDARIA', 25), viagem('60', 'PRINCIPAL', 50), viagem('90', 'PRINCIPAL', 90),
+      viagem('ATR', 'SECUNDARIA', -5), viagem('ATR45', 'PRINCIPAL', -45), viagem('SAIU', 'PRINCIPAL', 10, {STATUS: '✅ Saiu'}),
+      viagem('PATIO', 'PRINCIPAL', 20, {'PLACA CAVALO': 'TSP9Z99'}),
+      viagem('RESP', 'SECUNDARIA', 12, {DESTINO: 'DC CAJAMAR TESTE', RESPONSAVEL: [{id: 'ou_testeviagem1', name: 'Pessoa Viagem Teste', en_name: 'Pessoa'}]})];
+    TABELAS.tbl_patio_av = [
+      {record_id: 'recPa1', fields: {PLACA: 'TSP-9Z99', 'STATUS PATIO': 'LIBERADO', CHECK_IN: min(-60), CHECK_OUT: min(-5)}},
+      {record_id: 'recPa2', fields: {PLACA: 'TSA0015', 'STATUS PATIO': 'EM DOCA', CHECK_IN: min(-30)}}];
+    TABELAS.tbl_resp = [
+      {record_id: 'recR1', fields: {RESPONSAVEL: [{id: 'ou_testeresp1', name: 'Responsável Teste 1'}], EXPEDICAO: 'TODAS'}},
+      {record_id: 'recR2', fields: {NOME: 'Responsável Teste 2', EMAIL: 'responsavel2@teste.invalid', 'EXPEDIÇÃO': 'DC'}},
+      {record_id: 'recR3', fields: {NOME: 'Responsável Teste 3', TELEFONE: [{text: '(11) 90000-0001', type: 'text'}], AVISOS: ['15', 'Atrasado']}},
+      {record_id: 'recR4', fields: {NOME: 'Inativo Teste', EMAIL: 'inativo@teste.invalid', ATIVO: false}},
+      {record_id: 'recR5', fields: {NOME: 'Sem Acesso Teste', EMAIL: 'semacesso@teste.invalid'}},
+      {record_id: 'recR6', fields: {NOME: 'Destino Teste', EMAIL: 'destino@teste.invalid', DESTINO: 'Cajamar'}},
+      {record_id: 'recR7', fields: {NOME: 'Sem contato Teste', EXPEDICAO: 'SC'}}];
+    const G = iniciar('g', {porta: 3798, avisos: {intervaloSegundos: 5, responsaveis: [{nome: 'Config Teste', email: 'config@teste.invalid', expedicao: 'SC'}]}}, feishuUrl);
+    fs.writeFileSync(path.join(G.dir, 'dados', 'feishu.json'), JSON.stringify(Object.assign({}, certo,
+      {FEISHU_TABLE_EXPEDICAO: 'tbl_exped_av', FEISHU_TABLE_PATIO: 'tbl_patio_av', FEISHU_TABLE_RESPONSAVEIS: 'tbl_resp'})));
+    await noAr(G);
+    for (let i = 0; i < 60 && mensagens.length < 20; i++) await espera(250);
+    const ok = mensagens.filter(x => !x.erro), erros = mensagens.filter(x => x.erro);
+    const de = id => ok.filter(x => x.id === id).map(x => (x.card.header.title.content.match(/AV-\w+/) || [''])[0]).sort().join(' ');
+    confere(ok.length === 15 && erros.length === 5, '1ª conferência: 15 avisos e 5 recusados pelo Feishu (pessoa fora do alcance do app)');
+    confere(de('ou_testeresp1') === 'AV-15 AV-30 AV-60 AV-ATR AV-RESP' && de('responsavel2@teste.invalid') === 'AV-30 AV-ATR AV-RESP' &&
+      de('ou_testetel1') === 'AV-15 AV-ATR AV-RESP' && de('config@teste.invalid') === 'AV-15 AV-60' && de('destino@teste.invalid') === 'AV-RESP' &&
+      de('ou_testeviagem1') === 'AV-RESP' && de('inativo@teste.invalid') === '',
+    'quem recebe: todas, só DC, só 15 min e atraso (telefone), só SC (config.json), só o destino, o responsável da viagem; inativo não');
+    confere(!ok.some(x => /AV-(90|ATR45|SAIU|PATIO)\b/.test(x.card.header.title.content)),
+      'não avisa: mais de 60 min, atrasada há mais de 30 min, STATUS "Saiu" e caminhão já liberado no pátio');
+    const tipoDe = id => (ok.find(x => x.id === id) || {}).tipo;
+    confere(tipoDe('ou_testeresp1') === 'open_id' && tipoDe('responsavel2@teste.invalid') === 'email' && tipoDe('ou_testetel1') === 'open_id' &&
+      contagem.telefone === 1 && ok.every(x => x.msgType === 'interactive'), 'pessoa (open_id), e-mail e telefone (vira open_id, 1 consulta)');
+    const cartaoDe = v => (ok.find(x => x.id === 'ou_testeresp1' && x.card.header.title.content.indexOf(v) >= 0) || {}).card || {header: {title: {}}};
+    const c15 = cartaoDe('AV-15'), cAtr = cartaoDe('AV-ATR');
+    confere(c15.header.template === 'red' && cartaoDe('AV-30').header.template === 'orange' && cartaoDe('AV-60').header.template === 'yellow' &&
+      cAtr.header.template === 'carmine' && /^🚚 Saída em (9|10) min · AV-15$/.test(c15.header.title.content) && /^⚠️ Saída ATRASADA · (5|6) min · AV-ATR$/.test(cAtr.header.title.content),
+    'cartão: cor e título por etapa (15 min vermelho, 30 laranja, 60 amarelo, atrasada)');
+    const corpo15 = JSON.stringify(c15.elements);
+    confere(/DESTINO TESTE 15/.test(corpo15) && /Saída programada/.test(corpo15) && /\*\*Expedição\*\*\\nSC/.test(corpo15) && /TSA0015/.test(corpo15),
+      'cartão: destino, horário, SC/DC e placa');
+    const antes = mensagens.length, antesTel = contagem.telefone;
+    await espera(6000);
+    confere(mensagens.length === antes && contagem.telefone === antesTel, 'conferências seguintes: nada repetido (nem os recusados)');
+    j = await (await chamar(G, 'statusAvisos')).json();
+    const st = j.result || {};
+    confere(j.ok && st.ativo && st.minutos.join() === '60,30,15' && st.responsaveis === 6 && st.fontes.join() === 'tabela,config,viagem' &&
+      st.enviadosHoje === 15 && /230013/.test(st.ultimoErro.msg) && /Disponibilidade/.test(st.ultimoErro.msg),
+    '/api/statusAvisos: ativo, 60/30/15, 6 responsáveis, enviados hoje e o último erro com a dica');
+    const stTxt = JSON.stringify(j);
+    confere(!/@|ou_|Teste|90000|AV-15\b/.test(stTxt.replace(/"viagem":"AV-\w+"/, '')), 'status sem e-mail, open_id, nomes nem telefones das pessoas');
+    j = await (await chamar(G, 'buscarProgramacaoExpedicao')).json();
+    const resp = (j.result || []).find(v => v.viagem === 'AV-RESP') || {};
+    confere(j.ok && resp.responsavel === 'Pessoa Viagem Teste' && JSON.stringify(j).indexOf('ou_testeviagem1') < 0,
+      'painel recebe o nome do responsável da viagem, nunca o id do Feishu');
+    confere(fs.existsSync(path.join(G.dir, 'dados', 'avisos-enviados.json')) && /Avisos de saída enviados no Feishu: 15 \(5 com erro\)/.test(G.saida) &&
+      /Avisos de saída: no Feishu pessoal dos responsáveis \(60, 30, 15 min antes e atraso\)/.test(G.saida), 'registro do servidor e dados/avisos-enviados.json');
+    const antesT = mensagens.length;
+    r = await cli(G, ['testar-avisos']);
+    const teste = mensagens.slice(antesT);
+    confere(r.codigo === 0 && teste.filter(x => !x.erro).length === 5 && teste.filter(x => x.erro).length === 1 &&
+      teste.filter(x => !x.erro).every(x => x.card.header.title.content === '✅ Teste dos avisos de saída') && /ERRO Sem Acesso Teste \(email\): .*230013/.test(r.saida) &&
+      /Responsáveis cadastrados: 6/.test(r.saida), 'patio.js testar-avisos: mensagem de teste para cada responsável (e o erro de quem não recebe)');
+    r = await cli(G, ['status']);
+    confere(/FEISHU_TABLE_RESPONSAVEIS\s+tbl_resp/.test(r.saida) && (await cli(A, ['status'])).saida.match(/FEISHU_TABLE_RESPONSAVEIS\s+\(opcional, não usado\)/),
+      'status: tabela de responsáveis (opcional)');
+    confere([G.saida, r.saida].every(t => t.indexOf(SEGREDO) < 0), 'App Secret não aparece nos avisos');
+    pagina = await (await fetch(G.url + '/')).text();
+    confere(/id="saidasSection"/.test(pagina) && pagina.indexOf("['Saídas próximas','即将发车','⏱']") > 0 && /api\/statusAvisos/.test(pagina) &&
+      /function sxBip\(/.test(pagina) && /sxSaiuPeloPatio\(v, x\)/.test(pagina) && /\? SAIDAS : 'Portaria'/.test(pagina),
+      'tela "Saídas próximas" no menu (e pelo link #saidas), com som e situação dos avisos');
+    const comLink = criarAvisosT({cfg: {pastaDados: G.dir, linkPublico: 'https://painel.teste.invalid:10000'}, feishu: {}}).cartao(
+      {viagem: 'AV-X', destino: 'D', saida: Date.now() + 600000, tipo: 'PRINCIPAL'}, '15');
+    confere(JSON.stringify(comLink).indexOf('"url":"https://painel.teste.invalid:10000/#saidas"') > 0, 'cartão: botão "Abrir Saídas próximas" com o link do painel');
+  }
+
+  console.log('\n[15] V2.5: regras dos avisos (relógio de mentira)');
+  {
+    const saidasMod = require(path.join(APP, 'lib', 'saidas.js'));
+    const {criarAvisos} = require(path.join(APP, 'lib', 'avisos.js'));
+    const T0 = Date.UTC(2026, 11, 9, 15, 0);
+    let T = T0;
+    const pasta = () => fs.mkdtempSync(path.join(pastaTeste, 'av-'));
+    const pessoa = (id, extra) => Object.assign({nome: id, alvos: [{tipo: id.indexOf('+') === 0 ? 'mobile' : 'open_id', id, nome: id}], expedicao: '', destinos: [], avisos: [], ativo: true}, extra || {});
+    function falso(prog, resp, op) {
+      op = op || {};
+      const f = {env: [], tel: 0, falhas: 0,
+        buscarProgramacaoExpedicao: async () => (typeof prog === 'function' ? prog() : prog),
+        buscarResponsaveis: async () => resp,
+        buscarVeiculosPatio: async () => op.patio || [],
+        enviarMensagem: async (tipo, id, card) => {
+          const erro = op.falha && op.falha(id);
+          if (erro) { f.falhas++; throw erro; }
+          f.env.push({tipo, id, cor: card.header.template, titulo: card.header.title.content});
+          return {};
+        },
+        idsPorTelefone: async tels => { f.tel++; return Object.assign({}, ...tels.map(t => (op.telefones && op.telefones[t] ? {[t]: op.telefones[t]} : {}))); }};
+      return f;
+    }
+    const cfgDe = (dir, av) => ({pastaDados: dir, avisos: Object.assign({}, av || {})});
+    let saida = T0 + 70 * 60000;
+    const prog1 = () => [{id: 'r1', viagem: 'U-1', tipo: 'PRINCIPAL', destino: 'DESTINO', status: 'PLANEJADO', saida}];
+    const f1 = falso(prog1, [pessoa('ou_a')]);
+    const a1 = criarAvisos({cfg: cfgDe(pasta()), feishu: f1, agora: () => T});
+    const passo = async m => { T = T0 + m * 60000; await a1.conferir(); };
+    await passo(0); const n0 = f1.env.length;
+    await passo(12); const n1 = f1.env.length; await a1.conferir();
+    await passo(45); await passo(69); await passo(71); await passo(75);
+    saida = T0 + 100 * 60000; await passo(75);
+    confere(n0 === 0 && n1 === 1 && f1.env.map(x => x.cor).join() === 'yellow,orange,red,carmine,orange' && f1.env[0].titulo === '🚚 Saída em 58 min · U-1' &&
+      f1.env[3].titulo === '⚠️ Saída ATRASADA · 1 min · U-1', 'uma mensagem por etapa (60 → 30 → 15 → atrasada), sem repetir; saída reprogramada avisa de novo');
+    T = T0;
+    const dir2 = pasta(), prog2 = [{id: 'r2', viagem: 'U-2', tipo: 'SECUNDARIA', destino: 'X', status: '', saida: T0 + 10 * 60000}];
+    const f2 = falso(prog2, [pessoa('ou_b')]);
+    await criarAvisos({cfg: cfgDe(dir2), feishu: f2, agora: () => T}).conferir();
+    const f2b = falso(prog2, [pessoa('ou_b')]);
+    await criarAvisos({cfg: cfgDe(dir2), feishu: f2b, agora: () => T}).conferir();
+    confere(f2.env.length === 1 && f2.env[0].cor === 'red' && f2b.env.length === 0, 'sem retroativo (a 10 min: só o de 15) e servidor reiniciado não repete');
+    const prog3 = [
+      {id: 'a', viagem: 'X-ATR40', tipo: 'PRINCIPAL', status: '', saida: T0 - 40 * 60000},
+      {id: 'b', viagem: 'X-SAIU', tipo: 'PRINCIPAL', status: 'Saída realizada', saida: T0 + 5 * 60000},
+      {id: 'c', viagem: 'X-TRANS', tipo: 'PRINCIPAL', status: '🚛 Em trânsito', saida: T0 + 5 * 60000},
+      {id: 'd', viagem: 'X-PATIO', tipo: 'PRINCIPAL', status: 'CARREGANDO', saida: T0 + 5 * 60000, placaCavalo: 'TST-1A23'},
+      {id: 'e', viagem: 'X-SEMDATA', tipo: 'PRINCIPAL', status: '', saida: null}];
+    const f3 = falso(prog3, [pessoa('ou_c')], {patio: [{placa: 'TST1A23', status: '✅ Liberado', checkin: T0 - 3600000, checkout: T0 - 600000}]});
+    await criarAvisos({cfg: cfgDe(pasta()), feishu: f3, agora: () => T}).conferir();
+    const f3b = falso(prog3, [pessoa('ou_c')]);
+    await criarAvisos({cfg: cfgDe(pasta(), {atrasado: false}), feishu: f3b, agora: () => T}).conferir();
+    confere(f3.env.length === 0 && f3b.env.length === 1 && /X-PATIO/.test(f3b.env[0].titulo),
+      'não avisa: atrasada há 40 min, Saída realizada, Em trânsito, liberada no pátio, sem horário (sem a leitura do pátio, avisa)');
+    const f3c = falso([prog3[0]].map(v => Object.assign({}, v, {saida: T0 - 3 * 60000})), [pessoa('ou_c')]);
+    await criarAvisos({cfg: cfgDe(pasta(), {atrasado: false}), feishu: f3c, agora: () => T}).conferir();
+    confere(f3c.env.length === 0, 'avisos.atrasado = false: sem aviso de atraso');
+    const prog4 = [{id: 's', viagem: 'F-SC', tipo: 'PRINCIPAL', destino: 'SC GUARULHOS', saida: T0 + 10 * 60000},
+      {id: 'd', viagem: 'F-DC', tipo: 'SECUNDARIA', destino: 'DC CAJAMAR', saida: T0 + 25 * 60000}];
+    Object.defineProperty(prog4[1], 'alvos', {value: [{tipo: 'open_id', id: 'ou_todas'}, {tipo: 'open_id', id: 'ou_viagem'}], enumerable: false});
+    const f4 = falso(prog4, [pessoa('ou_dc', {expedicao: 'DC'}), pessoa('ou_dest', {destinos: ['cajamar']}), pessoa('ou_15', {avisos: ['15']}), pessoa('ou_todas', {expedicao: 'TODAS'})]);
+    await criarAvisos({cfg: cfgDe(pasta()), feishu: f4, agora: () => T}).conferir();
+    const quem = v => f4.env.filter(x => x.titulo.indexOf(v) >= 0).map(x => x.id).sort().join(' ');
+    confere(quem('F-SC') === 'ou_15 ou_todas' && quem('F-DC') === 'ou_dc ou_dest ou_todas ou_viagem',
+      'filtros: SC/DC, destino, quais avisos; quem está na tabela e na viagem recebe uma vez só');
+    const f5 = falso(prog2, [pessoa('+5511999990000'), pessoa('+5511988887777')], {telefones: {'+5511988887777': 'ou_tel'}});
+    const a5 = criarAvisos({cfg: cfgDe(pasta()), feishu: f5, agora: () => T});
+    await a5.conferir(); await a5.conferir();
+    confere(f5.env.length === 1 && f5.env[0].id === 'ou_tel' && f5.env[0].tipo === 'open_id' && f5.tel === 2 &&
+      /não encontrado no Feishu/.test(a5.status().ultimoErro.msg) && a5.status().ultimoErro.msg.indexOf('99990000') < 0,
+    'telefone: vira open_id; telefone que o Feishu não acha avisa o erro uma vez (sem mostrar o número)');
+    let quedas = 1;
+    const f6 = falso(prog2, [pessoa('ou_d')], {falha: () => (quedas-- > 0 ? new Error('rede caiu') : null)});
+    const a6 = criarAvisos({cfg: cfgDe(pasta()), feishu: f6, agora: () => T});
+    await a6.conferir(); await a6.conferir();
+    confere(f6.falhas === 1 && f6.env.length === 1, 'queda de rede: tenta de novo na conferência seguinte');
+    const f7 = falso(prog2, [pessoa('ou_e')]);
+    await criarAvisos({cfg: cfgDe(pasta(), {ativo: false}), feishu: f7, agora: () => T}).conferir();
+    await criarAvisos({cfg: cfgDe(pasta()), feishu: f7, agora: () => T, pronto: () => false}).conferir();
+    confere(f7.env.length === 0, 'avisos desligados (avisos.ativo = false) ou Feishu sem os dados: nada');
+    const f8 = falso(prog1, [pessoa('ou_f')]);
+    const a8 = criarAvisos({cfg: cfgDe(pasta(), {minutos: [120, 10]}), feishu: f8, agora: () => T});
+    T = saida - 100 * 60000; await a8.conferir(); T = saida - 9 * 60000; await a8.conferir();
+    confere(f8.env.length === 2 && a8.status().minutos.join() === '120,10', 'minutos configuráveis (avisos.minutos no config.json)');
+    // Mesma regra na tela (Index.html) e no servidor (lib/saidas.js).
+    const vmS = require('vm'), ctxS = vmS.createContext({});
+    const linha = re => (pg.match(re) || [''])[0];
+    const bloco = nome => (pg.match(new RegExp('function ' + nome + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}')) || [''])[0];
+    vmS.runInContext([bloco('norm'), bloco('yardStatus'), linha(/const SX_MIN = .*;/), linha(/const SX_SAIU = .*;/), linha(/function jaSaiu\(status\).*/), bloco('etapaSaida')]
+      .join('\n') + '\nthis.e = etapaSaida; this.j = jaSaiu;', ctxS);
+    const casos = [-3000, -61, -1, 0, 1, 59, 600, 899, 900, 901, 1799, 1800, 1801, 3599, 3600, 3601, 7200].map(sg => T0 + sg * 1000);
+    const status = ['SAIU', '✅ Saiu', 'Saída realizada', 'EXPEDIDO', 'Concluído', 'em trânsito', 'Cancelada', 'PLANEJADO', 'CARREGANDO', 'AGUARDANDO', '', 'Saindo'];
+    confere(typeof ctxS.e === 'function' && casos.every(t => ctxS.e(t, T0) === saidasMod.etapa(t, T0)) && ctxS.e(null, T0) === null &&
+      status.every(x => ctxS.j(x) === saidasMod.jaSaiu(x)) && saidasMod.jaSaiu('Saída realizada') && !saidasMod.jaSaiu('Saindo'),
+    'tela e servidor: mesma etapa (60/30/15/atrasada) e mesmo "já saiu"');
+    confere(saidasMod.tipoSigla('PRINCIPAL') === 'SC' && saidasMod.tipoSigla('Secundária') === 'DC' && saidasMod.tipoSigla('DC') === 'DC' &&
+      saidasMod.tipoSigla('SC') === 'SC' && saidasMod.minutosAviso([15, '60', 30, 30, -1]).join() === '60,30,15', 'SC/DC e minutos');
+    const {pessoas} = require(path.join(APP, 'lib', 'feishu.js'));
+    const ps = pessoas([{id: 'ou_x1', name: 'A'}, {text: 'Fulano@Teste.invalid; (11) 98888-7777, ou_x2, texto qualquer'}]);
+    confere(ps.map(x => x.tipo + ':' + x.id).join(' ') === 'open_id:ou_x1 email:fulano@teste.invalid mobile:+5511988887777 open_id:ou_x2',
+      'responsável por pessoa do Feishu, e-mail, telefone (+55) ou open_id');
+  }
 
   saidas.forEach(s => s.filho.kill());
   feishu.close();
