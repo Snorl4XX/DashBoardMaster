@@ -468,7 +468,118 @@ tbody tr:hover {background:var(--row-hover)}
 .sx-alert-box p{margin:0 0 4px;font-size:16px;font-weight:600;opacity:.95}
 .sx-alert-box .sx-more{font-size:13px;opacity:.85;margin-top:8px}
 .sx-alert-box button{margin-top:16px;border:0;border-radius:12px;background:#fff;color:#1f2430;font-weight:800;padding:10px 18px;font-size:15px}
-@media (max-width:1100px){.sx-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.sx-counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* V2.6 — gráficos (cores conferidas para daltonismo: Saíram azul, A sair cinza neutro, Atrasadas vermelho; SC roxo, DC verde-água) */
+:root{--sx-saiu:#2A78D6;--sx-asair:#B9BEC8;--sx-atras:#B42318;--sx-sc:#6A4CE2;--sx-dc:#0E9F8E}
+:root[data-theme="dark"]{--sx-saiu:#4C93F0;--sx-asair:#5D6370;--sx-atras:#E5484D;--sx-sc:#8B7BF0;--sx-dc:#1FAF9D}
+#saidasSection{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"top top top" "hero hero hero" "col sit tipo" "counts counts counts" "lanes lanes lanes"}
+#saidasSection>.sx-topcard{grid-area:top;position:relative;overflow:hidden}#sxHero{grid-area:hero}#sxColCard{grid-area:col}#sxSitCard{grid-area:sit}
+#sxTipoCard{grid-area:tipo}#sxCounts{grid-area:counts}#sxLanes{grid-area:lanes}
+.sx-brand,.sx-now{display:none}
+.sx-chart{display:flex;flex-direction:column;min-width:0;min-height:0}
+.sx-chead{display:flex;justify-content:space-between;gap:10px 16px;align-items:flex-start;flex-wrap:wrap}
+.sx-chead h3{margin:3px 0 0;font-size:16px;font-weight:800}
+.sx-chead small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.sx-carea{position:relative;height:250px;margin-top:10px;min-height:0}
+.sx-pie-wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 16px;margin-top:12px;min-height:0;flex:1}
+.sx-parea{position:relative;width:160px;height:160px;flex:0 0 auto}
+.sx-leg{display:grid;gap:4px;min-width:150px;flex:1;align-content:center}
+body.sx-tv .sx-pie-wrap{flex-wrap:nowrap}
+.sx-leg-row{display:flex;flex-wrap:wrap;gap:4px 16px;flex:0 1 auto}
+.sx-li{display:flex;align-items:center;gap:8px;font:inherit;font-size:13px;font-weight:700;color:var(--ink-2);background:none;border:0;border-radius:8px;padding:4px 6px;text-align:left;cursor:pointer;min-width:0}
+.sx-li:hover{background:var(--soft)}
+.sx-li i{width:12px;height:12px;border-radius:3px;flex:0 0 auto}
+.sx-li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-li b{margin-left:auto;color:var(--ink);font-variant-numeric:tabular-nums;padding-left:8px}
+.sx-li em{font-style:normal;color:var(--muted);font-weight:700;min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.sx-leg-row .sx-li b{margin-left:0}
+.sx-sem{color:var(--muted);font-size:13px;font-weight:600;padding:6px}
+.sx-tvbtn{white-space:nowrap}
+.sx-mais{text-align:center;font-weight:800;color:var(--muted);font-size:13px;padding:6px;border:1px dashed var(--field-line);border-radius:10px}
+.sx-tvhint{position:fixed;right:18px;bottom:18px;z-index:1500;background:#E60012;color:#fff;font-weight:800;border-radius:12px;padding:10px 16px;
+  box-shadow:0 10px 30px rgba(230,0,18,.35);font-size:14px;max-width:min(520px,90vw)}
+@media (max-width:1100px){.sx-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.sx-counts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #saidasSection{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"top top" "hero hero" "col col" "sit tipo" "counts counts" "lanes lanes"}}
+@media (max-width:700px){#saidasSection{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "hero" "col" "sit" "tipo" "counts" "lanes"}
+  .sx-pie-wrap{flex-direction:column;align-items:stretch}.sx-parea{margin:0 auto}}
+
+/* V2.6 — MODO TV (32" e 43"): tela cheia sem rolagem, tudo na proporção da altura da tela (1 u = 1 px numa TV 1920×1080;
+   numa TV 1366×768 tudo diminui junto). Padrão J&T: faixa vermelha, logo J&T EXPRESS e cartões do painel. */
+body.sx-tv{--u:calc(100vh / 1080);overflow:hidden;background:var(--bg)}
+body.sx-tv .sidebar,body.sx-tv .topbar,body.sx-tv .mobile-menu,body.sx-tv #sxCounts{display:none!important}
+body.sx-tv .workspace{margin-left:0!important}
+body.sx-tv .content{padding:calc(var(--u)*14) calc(var(--u)*18);gap:0;max-width:none}
+body.sx-tv #saidasSection{height:calc(100vh - var(--u)*28);gap:calc(var(--u)*12);
+  grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto calc(var(--u)*250) calc(var(--u)*215) minmax(0,1fr);
+  grid-template-areas:"top top top" "hero sit tipo" "col col col" "lanes lanes lanes"}
+body.sx-tv .card{border-radius:calc(var(--u)*18);padding:calc(var(--u)*14) calc(var(--u)*20)}
+body.sx-tv .sx-topcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:calc(var(--u)*22);padding:calc(var(--u)*14) calc(var(--u)*20) calc(var(--u)*11)}
+body.sx-tv .sx-topcard:before{content:"";position:absolute;left:0;right:0;top:0;height:calc(var(--u)*5);background:linear-gradient(90deg,#E60012,#FF4D5E)}
+body.sx-tv .sx-brand{display:flex;align-items:center;gap:calc(var(--u)*12);padding-right:calc(var(--u)*22);border-right:1px solid var(--line)}
+body.sx-tv .sx-brand .jt{font-size:calc(var(--u)*27);padding:calc(var(--u)*9) calc(var(--u)*12);border-radius:calc(var(--u)*12)}
+body.sx-tv .sx-brand .logo-name{font-size:calc(var(--u)*20);letter-spacing:calc(var(--u)*3)}
+body.sx-tv .sx-brand .logo-sub{font-size:calc(var(--u)*14);margin-top:calc(var(--u)*4)}
+body.sx-tv .sx-top{flex-wrap:nowrap;gap:calc(var(--u)*16)}
+body.sx-tv #sxLabel{font-size:calc(var(--u)*14)}
+body.sx-tv .sx-titles{min-width:0;overflow:hidden}
+body.sx-tv #sxTitle{font-size:calc(var(--u)*32)!important;margin-top:calc(var(--u)*2)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.sx-tv .sx-tools{gap:calc(var(--u)*10);flex-wrap:nowrap}
+body.sx-tv .sx-tools .chips{gap:calc(var(--u)*8);flex-wrap:nowrap}
+body.sx-tv .sx-tools .chip,body.sx-tv .sx-tools .btn{font-size:calc(var(--u)*16);padding:calc(var(--u)*9) calc(var(--u)*16);border-radius:calc(var(--u)*12);white-space:nowrap}
+body.sx-tv .sx-pill{font-size:calc(var(--u)*15);padding:calc(var(--u)*8) calc(var(--u)*14);white-space:nowrap;max-width:calc(var(--u)*340);overflow:hidden;text-overflow:ellipsis}
+body.sx-tv .sx-pill>span{overflow:hidden;text-overflow:ellipsis}
+body.sx-tv .sx-pill i{width:calc(var(--u)*10);height:calc(var(--u)*10)}
+body.sx-tv .sx-now{display:block;text-align:right;padding-left:calc(var(--u)*22);border-left:1px solid var(--line)}
+body.sx-tv .sx-now b{display:block;font-size:calc(var(--u)*42);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-1px;color:var(--ink)}
+body.sx-tv .sx-now small{display:block;font-size:calc(var(--u)*14);color:var(--muted);font-weight:700;margin-top:calc(var(--u)*4)}
+body.sx-tv #sxMessage:not(.error){display:none}
+body.sx-tv #sxMessage.error{grid-column:1/-1;margin:0!important;font-size:calc(var(--u)*17)}
+body.sx-tv .sx-hero{padding:calc(var(--u)*24) calc(var(--u)*30);border-radius:calc(var(--u)*20);grid-template-columns:minmax(0,1fr) auto;gap:calc(var(--u)*20)}
+body.sx-tv .sx-hero .sx-k{font-size:calc(var(--u)*17)}
+body.sx-tv .sx-hero h2{font-size:calc(var(--u)*46);margin:calc(var(--u)*6) 0 calc(var(--u)*4);line-height:1.08;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body.sx-tv .sx-hero .sx-sub{font-size:calc(var(--u)*20)}
+body.sx-tv .sx-hero .sx-meta{gap:calc(var(--u)*8);margin-top:calc(var(--u)*14);flex-wrap:nowrap;overflow:hidden}
+body.sx-tv .sx-hero .sx-meta span{white-space:nowrap}
+body.sx-tv .sx-hero .sx-meta span{font-size:calc(var(--u)*17);padding:calc(var(--u)*5) calc(var(--u)*11);border-radius:calc(var(--u)*9)}
+body.sx-tv .sx-clock b{font-size:calc(var(--u)*124);letter-spacing:calc(var(--u)*-3)}
+body.sx-tv .sx-clock small{font-size:calc(var(--u)*20);margin-top:calc(var(--u)*6)}
+body.sx-tv .sx-hero .sx-deco{width:calc(var(--u)*300);height:calc(var(--u)*300);right:calc(var(--u)*-60);top:calc(var(--u)*-80)}
+body.sx-tv .sx-chart{padding:calc(var(--u)*14) calc(var(--u)*20) calc(var(--u)*12)}
+body.sx-tv .sx-chart .section-label{font-size:calc(var(--u)*13)}
+body.sx-tv .sx-chead h3{font-size:calc(var(--u)*21);margin-top:calc(var(--u)*3)}
+body.sx-tv .sx-chead small{display:none}
+body.sx-tv .sx-carea{height:auto;flex:1;margin-top:calc(var(--u)*6)}
+body.sx-tv .sx-pie-wrap{gap:calc(var(--u)*18);margin-top:calc(var(--u)*8)}
+body.sx-tv .sx-parea{width:calc(var(--u)*160);height:calc(var(--u)*160)}
+body.sx-tv .sx-leg{gap:calc(var(--u)*4)}
+body.sx-tv .sx-leg-row{gap:calc(var(--u)*4) calc(var(--u)*20)}
+body.sx-tv .sx-li{font-size:calc(var(--u)*18);gap:calc(var(--u)*10);padding:calc(var(--u)*4) calc(var(--u)*6);border-radius:calc(var(--u)*8)}
+body.sx-tv .sx-li i{width:calc(var(--u)*16);height:calc(var(--u)*16);border-radius:calc(var(--u)*4)}
+body.sx-tv .sx-li b{font-size:calc(var(--u)*22)}
+body.sx-tv .sx-li em{font-size:calc(var(--u)*16);min-width:calc(var(--u)*52)}
+body.sx-tv .sx-lanes{gap:calc(var(--u)*12);height:100%;min-height:0;align-items:stretch;grid-template-columns:repeat(5,minmax(0,1fr))!important}
+body.sx-tv .sx-lane{min-height:0;overflow:hidden;padding:calc(var(--u)*10);border-radius:calc(var(--u)*16);display:flex;flex-direction:column}
+body.sx-tv .sx-lane h3{font-size:calc(var(--u)*21);margin:calc(var(--u)*2) calc(var(--u)*2) calc(var(--u)*7)}
+body.sx-tv .sx-lane h3 em{font-size:calc(var(--u)*28);font-weight:900;color:var(--ink)}
+body.sx-tv .sx-lane .sx-empty{font-size:calc(var(--u)*17);padding:calc(var(--u)*12) calc(var(--u)*4)}
+body.sx-tv .sx-card{flex:0 0 auto;padding:calc(var(--u)*9) calc(var(--u)*14);margin-bottom:calc(var(--u)*9);border-left-width:calc(var(--u)*7);border-radius:calc(var(--u)*12)}
+body.sx-tv .sx-card .sx-l1 b{font-size:calc(var(--u)*23);overflow-wrap:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.sx-tv .sx-card .sx-cd{font-size:calc(var(--u)*27);line-height:1.1}
+body.sx-tv .sx-card .sx-l1{line-height:1.15}
+body.sx-tv .sx-card .sx-l2{font-size:calc(var(--u)*17);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:calc(var(--u)*3)}
+body.sx-tv .sx-card .sx-tags{flex-wrap:nowrap;overflow:hidden;gap:calc(var(--u)*5);margin-top:calc(var(--u)*6)}
+body.sx-tv .sx-card .sx-tags span{font-size:calc(var(--u)*14);padding:calc(var(--u)*3) calc(var(--u)*8);border-radius:calc(var(--u)*6);white-space:nowrap}
+body.sx-tv .sx-card .sx-tags span.mot{display:none}
+body.sx-tv .sx-bar{height:calc(var(--u)*6);margin-top:calc(var(--u)*7)}
+body.sx-tv .sx-mais{font-size:calc(var(--u)*17);padding:calc(var(--u)*7);border-radius:calc(var(--u)*10);margin-top:auto}
+body.sx-tv .sx-alert-box{width:min(calc(var(--u)*1100),92vw);padding:calc(var(--u)*42) calc(var(--u)*48);border-radius:calc(var(--u)*28)}
+body.sx-tv .sx-alert-box .sx-k{font-size:calc(var(--u)*22)}
+body.sx-tv .sx-alert-box h2{font-size:calc(var(--u)*76);margin:calc(var(--u)*10) 0}
+body.sx-tv .sx-alert-box p{font-size:calc(var(--u)*30);margin-bottom:calc(var(--u)*6)}
+body.sx-tv .sx-alert-box .sx-more{font-size:calc(var(--u)*20)}
+body.sx-tv .sx-alert-box button{font-size:calc(var(--u)*26);padding:calc(var(--u)*14) calc(var(--u)*30);border-radius:calc(var(--u)*14);margin-top:calc(var(--u)*22)}
+body.sx-tv .sx-tvhint{font-size:calc(var(--u)*20);padding:calc(var(--u)*14) calc(var(--u)*22);right:calc(var(--u)*24);bottom:calc(var(--u)*24);border-radius:calc(var(--u)*14)}
+body.sx-tv.sx-idle,body.sx-tv.sx-idle *{cursor:none!important}
 @media (max-width:700px){.sx-hero{grid-template-columns:1fr}.sx-clock{text-align:left}.sx-counts{grid-template-columns:1fr 1fr}.sx-lanes{grid-template-columns:1fr}
   .sx-counts .sx-count:first-child{grid-column:1/-1}}
 </style>
@@ -493,7 +604,7 @@ tbody tr:hover {background:var(--row-hover)}
   <div class="sidebar-footer">
     <div><span class="live"></span><strong id="liveLabel">Atualização automática</strong></div>
     <div id="updatedAt">Aguardando atualização</div>
-    <div>Versão 2.5 · DashMaster</div>
+    <div>Versão 2.6 · DashMaster</div>
     <div>Feito por Marcelo Wesley</div>
   </div>
 </aside>
@@ -529,9 +640,10 @@ tbody tr:hover {background:var(--row-hover)}
 
     <!-- V2.5: SAÍDAS PRÓXIMAS — viagens da PROGRAMACAO_EXPEDICAO pela SAIDA_PROGRAMADA (avisos 60, 30 e 15 min antes e atraso) -->
     <section id="saidasSection" class="hidden">
-      <div class="card">
+      <div class="card sx-topcard">
+        <div class="sx-brand"><div class="jt">J&amp;T</div><div><div class="logo-name">EXPRESS</div><div class="logo-sub">SP GRU · Controle de Pátio</div></div></div>
         <div class="sx-top">
-          <div>
+          <div class="sx-titles">
             <div class="section-label" id="sxLabel">SAÍDAS PRÓXIMAS / 即将发车</div>
             <h2 id="sxTitle" style="margin:4px 0 0">Caminhões perto de sair</h2>
           </div>
@@ -543,15 +655,34 @@ tbody tr:hover {background:var(--row-hover)}
             </div>
             <button class="btn sx-sound" id="sxSound" onclick="sxSomAlternar()">🔔 Ativar som</button>
             <span class="sx-pill" id="sxFeishu" title=""><i></i><span>Feishu: consultando…</span></span>
+            <button class="btn sx-tvbtn" id="sxTvBtn" onclick="sxModoTV(undefined, true)">📺 Modo TV</button>
           </div>
         </div>
+        <div class="sx-now"><b id="sxNowClock">--:--</b><small id="sxNowUpd"></small></div>
         <div class="message" id="sxMessage" style="margin-top:12px">Consultando a programação no Feishu…</div>
       </div>
       <div id="sxHero" class="sx-hero"><i class="sx-deco"></i><div><div class="sx-k" id="sxHeroK">Próxima saída</div><h2 id="sxHeroTitle">—</h2>
         <div class="sx-sub" id="sxHeroSub"></div><div class="sx-meta" id="sxHeroMeta"></div></div>
         <div class="sx-clock"><b id="sxHeroClock">--:--</b><small id="sxHeroWhen"></small></div></div>
+      <!-- V2.6: gráficos (coluna por hora e pizzas) — clique abre as viagens -->
+      <div class="card chart-card sx-chart" id="sxColCard">
+        <div class="sx-chead"><div><div class="section-label" id="sxColLabel">SAÍDAS POR HORA / 每小时发车</div><h3 id="sxColTitle">Programação de hoje</h3>
+          <small id="sxColSub"></small></div><div class="sx-leg sx-leg-row" id="sxColLeg"></div></div>
+        <div class="sx-carea"><canvas id="sxColChart" aria-label="Saídas por hora"></canvas></div>
+      </div>
+      <div class="card chart-card sx-chart" id="sxSitCard">
+        <div class="sx-chead"><div><div class="section-label" id="sxSitLabel">SITUAÇÃO / 发车状态</div><h3 id="sxSitTitle">Saídas de hoje</h3>
+          <small id="sxSitSub"></small></div></div>
+        <div class="sx-pie-wrap"><div class="sx-parea"><canvas id="sxSitChart" aria-label="Situação das saídas"></canvas></div><div class="sx-leg" id="sxSitLeg"></div></div>
+      </div>
+      <div class="card chart-card sx-chart" id="sxTipoCard">
+        <div class="sx-chead"><div><div class="section-label" id="sxTipoLabel">EXPEDIÇÃO / 发运类型</div><h3 id="sxTipoTitle">SC × DC hoje</h3>
+          <small id="sxTipoSub"></small></div></div>
+        <div class="sx-pie-wrap"><div class="sx-parea"><canvas id="sxTipoChart" aria-label="SC e DC"></canvas></div><div class="sx-leg" id="sxTipoLeg"></div></div>
+      </div>
       <div class="sx-counts" id="sxCounts"></div>
       <div class="sx-lanes" id="sxLanes"></div>
+      <div class="sx-tvhint hidden" id="sxTvHint">👆 Clique uma vez na tela (ou OK no controle da TV) para ligar o som e a tela cheia</div>
     </section>
     <section id="expedition">
 
@@ -1149,6 +1280,7 @@ function toggleTheme() {
   try { localStorage.setItem('jt-theme',next); } catch(e) {}
   updateThemeIcon();
   renderChart();
+  if (current === SAIDAS) sxGraficos(true);
 }
 
 function updateThemeIcon() {
@@ -1370,11 +1502,11 @@ function sxLista(todas) {
 }
 function sxCd(min) {
   const s = Math.round(Math.abs(min) * 60), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
-  const txt2 = h ? h + 'h ' + String(m).padStart(2,'0') + 'min' : String(m).padStart(2,'0') + ':' + String(ss).padStart(2,'0');
+  const txt2 = h ? h + 'h' + (sxTV ? '' : ' ') + String(m).padStart(2,'0') + (sxTV ? '' : 'min') : String(m).padStart(2,'0') + ':' + String(ss).padStart(2,'0');
   return (min < 0 ? '+' : '') + txt2;
 }
 // Trocar o filtro não dispara alertas das viagens que passam a aparecer (a 1ª leitura depois da troca só guarda as etapas).
-function sxFiltro(t) { sxFiltroTipo = t; sxEtapaSel = ''; sxVistas = null; renderSaidas(); }
+function sxFiltro(t) { sxFiltroTipo = t; sxEtapaSel = ''; sxVistas = null; sxHash(); renderSaidas(); }
 function sxBotaoSom() { const b = $('sxSound'); if (!b) return; b.classList.toggle('on', sxSom); b.textContent = sxSom ? '🔔 Som ligado' : '🔕 Ativar som'; }
 function sxSomAlternar() {
   sxSom = !sxSom;
@@ -1437,7 +1569,8 @@ function sxCartao(x) {
   const l2 = el('div','sx-l2', (v.destino || '—') + ' · ' + (lang === 'pt' ? 'saída ' : '发车 ') + fmtTime(x.t));
   const tags = el('div','sx-tags');
   tags.append(el('span','tp', sxSigla(v.tipo)));
-  [v.placaCavalo, x.doca ? 'Doca ' + x.doca : '', v.status, v.motorista].filter(Boolean).forEach(t => tags.append(el('span','', t)));
+  [v.placaCavalo, x.doca ? 'Doca ' + x.doca : '', v.status].filter(Boolean).forEach(t => tags.append(el('span','', t)));
+  if (v.motorista) tags.append(el('span','mot', v.motorista));
   c.append(l1, l2, tags);
   if (x.etapa !== 'atrasado' && x.min <= 60) { const b = el('div','sx-bar'), i = el('i'); i.style.width = Math.max(4, Math.min(100, 100 - x.min / 60 * 100)) + '%'; b.append(i); c.append(b); }
   c.dataset.k = v.id + '|' + x.t;
@@ -1448,8 +1581,9 @@ function renderSaidas() {
   if (current !== SAIDAS) return;
   document.querySelectorAll('#saidasSection [data-sx]').forEach(b => {
     b.classList.toggle('active', b.dataset.sx === sxFiltroTipo);
-    b.textContent = b.dataset.sx === 'TODAS' ? (lang === 'pt' ? 'Todas' : '全部') : (lang === 'pt' ? 'Expedição ' : '发运 ') + b.dataset.sx;
+    b.textContent = b.dataset.sx === 'TODAS' ? (lang === 'pt' ? 'Todas' : '全部') : (sxTV ? '' : lang === 'pt' ? 'Expedição ' : '发运 ') + b.dataset.sx;
   });
+  sxBotaoTV();
   txt('sxTitle', lang === 'pt' ? 'Caminhões perto de sair' : '即将发车的车辆');
   const lista = sxLista();
   sxNovasEtapas(lista);
@@ -1475,11 +1609,13 @@ function renderSaidas() {
     lane.append(h);
     if (!itens.length) lane.append(el('div','sx-empty', lang === 'pt' ? 'Nenhuma viagem' : '无车次'));
     itens.slice(0, 40).forEach(x => lane.append(sxCartao(x)));
-    if (itens.length > 40) lane.append(el('div','sx-empty', '+' + (itens.length - 40)));
+    if (itens.length > 40) { lane.dataset.extra = String(itens.length - 40); lane.append(el('div','sx-mais', '+' + (itens.length - 40))); }
     lanes.append(lane);
   });
   if (sxEtapaSel) lanes.style.gridTemplateColumns = '1fr'; else lanes.style.gridTemplateColumns = '';
   sxHero(lista);
+  sxGraficos();
+  sxCaber();
 }
 /** Cartão grande: a próxima saída (ou a atrasada mais antiga), com a contagem. */
 function sxHero(lista) {
@@ -1499,7 +1635,8 @@ function sxHero(lista) {
   txt('sxHeroK', (prox.etapa === 'atrasado' ? (lang === 'pt' ? 'Saída atrasada' : '延误') : (lang === 'pt' ? 'Próxima saída' : '下一班')) +
     (atrasadas && prox.etapa !== 'atrasado' ? ' · ' + atrasadas + (lang === 'pt' ? ' atrasada(s)' : ' 延误') : ''));
   txt('sxHeroTitle', (v.viagem || '—') + ' → ' + (v.destino || '—'));
-  txt('sxHeroSub', (lang === 'pt' ? 'Saída programada ' : '计划发车 ') + fmtTime(prox.t) + ' · ' + fmtDate(prox.t) + ' · Expedição ' + sxSigla(v.tipo));
+  txt('sxHeroSub', (lang === 'pt' ? 'Saída programada ' : '计划发车 ') + fmtTime(prox.t) + (sxTV && operationalDate(prox.t) === operationalDate(Date.now()) ? '' : ' · ' + fmtDate(prox.t)) +
+    ' · Expedição ' + sxSigla(v.tipo));
   const meta = $('sxHeroMeta'); meta.replaceChildren();
   [v.placaCavalo && (lang === 'pt' ? 'Cavalo ' : '车头 ') + v.placaCavalo, v.placaCarreta && (lang === 'pt' ? 'Carreta ' : '挂车 ') + v.placaCarreta,
     prox.doca && 'Doca ' + prox.doca, v.status, v.motorista, v.responsavel && (lang === 'pt' ? 'Resp. ' : '负责人 ') + v.responsavel].filter(Boolean)
@@ -1510,6 +1647,11 @@ function sxHero(lista) {
 function sxTick() {
   if (current !== SAIDAS) return;
   const agora = Date.now(), hero = $('sxHero'), t = Number(hero.dataset.t);
+  if (sxTV) {
+    const p = dateParts(agora);
+    txt('sxNowClock', p.hour + ':' + p.minute);
+    txt('sxNowUpd', sxCarregou ? (lang === 'pt' ? 'Atualizado às ' : '更新于 ') + fmtTime(sxCarregou) : '');
+  }
   if (t) {
     const min = (t - agora) / 60000;
     txt('sxHeroClock', sxCd(min));
@@ -1534,6 +1676,245 @@ function sxStatusAvisos() {
       : (lang === 'pt' ? 'Avisos no Feishu: ' + (s.responsaveis || 0) + ' responsável(is)' + ((s.fontes || []).includes('viagem') ? ' + da viagem' : '') + ' · ' + nfmt(s.enviadosHoje) + ' hoje'
         : '飞书提醒：' + (s.responsaveis || 0) + ' 人 · 今日 ' + nfmt(s.enviadosHoje));
     p.title = erro ? s.ultimoErro.msg : s.ultimoEnvio ? (lang === 'pt' ? 'Último aviso: ' : '最后提醒：') + (s.ultimoEnvio.viagem || '') + ' · ' + fmtTime(s.ultimoEnvio.quando) : '';
+  }).catch(() => {});
+}
+
+// ------------------------------------------------------------------ V2.6: GRÁFICOS E MODO TV (Saídas próximas)
+// Pedido: "é para ficar na tela, quero gráficos de coluna e de pizza" · "Colocar na TV de 32 e 43 polegadas" · "padrão J&T".
+//  - Coluna: saídas de HOJE (dia operacional 06h → 05h59) por hora da SAIDA_PROGRAMADA, empilhadas por situação.
+//  - Pizzas: situação das saídas de hoje (Saíram / Atrasadas / A sair) e Expedição SC × DC.
+//  - Clique numa coluna, fatia ou item da legenda: lista das viagens. Atualiza junto com a tela, sem piscar.
+const SX_SIT = [
+  {k:'saiu', pt:'Saíram', zh:'已发车', cor:'--sx-saiu'},
+  {k:'atrasada', pt:'Atrasadas', zh:'已延误', cor:'--sx-atras'},
+  {k:'asair', pt:'A sair', zh:'待发车', cor:'--sx-asair'}
+];
+const SX_TIPOS = [{k:'SC', pt:'Expedição SC', zh:'SC 发运', curto:'SC', cor:'--sx-sc'}, {k:'DC', pt:'Expedição DC', zh:'DC 发运', curto:'DC', cor:'--sx-dc'}];
+let sxCharts = {}, sxChartsKey = '', sxGraf = {dia:[], lista:[], curH:-1}, sxTV = false, sxTocou = false, sxWake = null, sxIdleT = null, sxVersao = '';
+const sxCor = nome => getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
+const sxHoraIdx = t => (Number(dateParts(t).hour) % 24 + 18) % 24; // 06h → 0 … 05h → 23
+/** Escala das letras dos gráficos: no modo TV acompanha a altura da tela (1 numa TV 1920×1080). */
+function sxEscala() { return sxTV ? Math.max(.5, Math.min(2.2, window.innerHeight / 1080)) : 1; }
+function sxCancelada(v) { return /^CANCELAD/.test(yardStatus(v.status)); }
+/** Viagens do dia operacional de hoje (sem as canceladas), com a situação e a hora. */
+function sxDoDia(agora) {
+  const dia = operationalDate(agora), out = [];
+  trips.forEach(v => {
+    const t = ms(v.saida);
+    if (t == null || sxCancelada(v) || operationalDate(t) !== dia) return;
+    const saiu = jaSaiu(v.status) || sxSaiuPeloPatio(v, tripPatio(v));
+    out.push({v, t, tipo: sxSigla(v.tipo), sit: saiu ? 'saiu' : t < agora ? 'atrasada' : 'asair', h: sxHoraIdx(t)});
+  });
+  return out.sort((a,b) => a.t - b.t);
+}
+function sxAbrir(titulo, itens) { openYardDetail(titulo, itens.map(x => x.v), 'trip'); }
+const sxPct = (n, tot) => tot ? Math.round(n / tot * 100) + '%' : '—';
+/** Legenda em HTML (maior e clicável): cor, nome, quantidade e %. */
+function sxLegenda(id, grupos, itensDe, tot, comPct) {
+  const box = $(id); box.replaceChildren();
+  grupos.forEach(g => {
+    const n = itensDe(g).length, b = el('button','sx-li'), i = el('i');
+    i.style.background = sxCor(g.cor);
+    b.append(i, el('span','', g.curto || (lang === 'pt' ? g.pt : g.zh)), el('b','', nfmt(n)));
+    if (comPct) b.append(el('em','', sxPct(n, tot)));
+    b.onclick = () => sxAbrir((lang === 'pt' ? g.pt : g.zh) + ' · ' + (lang === 'pt' ? 'hoje' : '今天'), itensDe(g));
+    box.append(b);
+  });
+}
+/** Total em cima de cada coluna e a faixa da hora atual (atrás das colunas). */
+const sxPluginColuna = {
+  id: 'sxColuna',
+  beforeDatasetsDraw(c) {
+    const i = sxGraf.curH, m = c.getDatasetMeta(0);
+    if (i < 0 || !m.data[i]) return;
+    const w = (c.chartArea.right - c.chartArea.left) / c.data.labels.length, x = m.data[i].x, ctx = c.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(230,0,18,.10)'; ctx.fillRect(x - w / 2, c.chartArea.top, w, c.chartArea.bottom - c.chartArea.top); ctx.restore();
+  },
+  afterDatasetsDraw(c) {
+    const ctx = c.ctx, k = sxEscala();
+    ctx.save();
+    ctx.font = '800 ' + Math.round((sxTV ? 17 : 12) * k) + 'px Inter, system-ui, sans-serif';
+    ctx.fillStyle = sxCor('--ink'); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    c.data.labels.forEach((_, i) => {
+      let tot = 0, topo = Infinity;
+      c.data.datasets.forEach((d, di) => {
+        if (!c.isDatasetVisible(di) || !d.data[i]) return;
+        tot += d.data[i];
+        const e = c.getDatasetMeta(di).data[i];
+        if (e) topo = Math.min(topo, e.y);
+      });
+      if (tot && topo < Infinity) ctx.fillText(String(tot), c.getDatasetMeta(0).data[i].x, topo - 3 * k);
+    });
+    ctx.restore();
+  }
+};
+/** Quantidade dentro da fatia da pizza (fatias com 8% ou mais). */
+const sxPluginPizza = {
+  id: 'sxPizza',
+  afterDatasetsDraw(c) {
+    const ctx = c.ctx, d = c.data.datasets[0], tot = d.data.reduce((a, b) => a + b, 0), k = sxEscala();
+    if (!tot) return;
+    ctx.save();
+    ctx.font = '900 ' + Math.round((sxTV ? 21 : 14) * k) + 'px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    c.getDatasetMeta(0).data.forEach((e, i) => {
+      if (!d.data[i] || d.data[i] / tot < .08) return;
+      const p = e.tooltipPosition();
+      ctx.fillStyle = (d.claro || [])[i] ? sxCor('--ink') : '#fff';
+      ctx.fillText(nfmt(d.data[i]), p.x, p.y);
+    });
+    ctx.restore();
+  }
+};
+function sxOpcoesBase(k) {
+  return {responsive:true, maintainAspectRatio:false, animation:{duration:500},
+    plugins:{legend:{display:false}, tooltip:{titleFont:{size:Math.round(13*k)}, bodyFont:{size:Math.round(13*k)}, padding:Math.round(10*k)}}};
+}
+function sxGraficos(forcar) {
+  if (!$('sxColChart') || current !== SAIDAS) return;
+  const agora = Date.now(), dia = sxDoDia(agora);
+  const lista = dia.filter(x => sxFiltroTipo === 'TODAS' || x.tipo === sxFiltroTipo);
+  sxGraf = {dia, lista, curH: sxHoraIdx(agora)};
+  const horas = Array.from({length:24}, (_, i) => String((i + 6) % 24).padStart(2,'0') + 'h');
+  const rotulos = sxTV ? horas : horas.map(h => h.slice(0, 2)); // tela comum: só o número (cabe sem encavalar)
+  const filtroTxt = sxFiltroTipo === 'TODAS' ? (lang === 'pt' ? 'SC e DC' : 'SC 和 DC') : (lang === 'pt' ? 'Expedição ' : '发运 ') + sxFiltroTipo;
+  const diaTxt = fmtDate(Date.parse(operationalDate(agora) + 'T12:00:00Z'));
+  txt('sxColLabel', lang === 'pt' ? 'SAÍDAS POR HORA / 每小时发车' : '每小时发车 / SAÍDAS POR HORA');
+  txt('sxColTitle', (lang === 'pt' ? 'Programação de hoje · ' : '今日计划 · ') + nfmt(lista.length) + (lang === 'pt' ? ' viagens' : ' 车次'));
+  txt('sxColSub', (lang === 'pt' ? 'Dia operacional ' + diaTxt + ' (06h → 05h59) · ' : '运营日 ' + diaTxt + ' · ') + filtroTxt + (lang === 'pt' ? ' · faixa vermelha = hora atual' : ' · 红色 = 当前小时'));
+  txt('sxSitLabel', lang === 'pt' ? 'SITUAÇÃO / 发车状态' : '发车状态 / SITUAÇÃO');
+  txt('sxSitTitle', (lang === 'pt' ? 'Saídas de hoje · ' : '今日发车 · ') + filtroTxt);
+  txt('sxSitSub', lang === 'pt' ? 'Saíram: status de saída ou liberado no pátio' : '已发车：状态或场院放行');
+  txt('sxTipoLabel', lang === 'pt' ? 'EXPEDIÇÃO / 发运类型' : '发运类型 / EXPEDIÇÃO');
+  txt('sxTipoTitle', lang === 'pt' ? 'SC × DC hoje' : '今日 SC × DC');
+  txt('sxTipoSub', (lang === 'pt' ? 'Todas as viagens do dia: ' : '全部车次：') + nfmt(dia.length));
+  const sitDe = g => sxGraf.lista.filter(x => x.sit === g.k), tipoDe = g => sxGraf.dia.filter(x => x.tipo === g.k);
+  sxLegenda('sxColLeg', SX_SIT, sitDe, lista.length, false);
+  sxLegenda('sxSitLeg', SX_SIT, sitDe, lista.length, true);
+  sxLegenda('sxTipoLeg', SX_TIPOS, tipoDe, dia.length, true);
+  if (!lista.length) $('sxSitLeg').append(el('div','sx-sem', lang === 'pt' ? 'Nenhuma viagem hoje' : '今日无车次'));
+  if (!dia.length) $('sxTipoLeg').append(el('div','sx-sem', lang === 'pt' ? 'Nenhuma viagem hoje' : '今日无车次'));
+  const temChart = typeof Chart !== 'undefined';
+  ['sxColChart','sxSitChart','sxTipoChart'].forEach(id => { $(id).parentElement.style.display = temChart ? '' : 'none'; });
+  if (!temChart) return;
+  const k = sxEscala(), chave = [document.documentElement.dataset.theme, lang, k.toFixed(2), sxTV].join('|');
+  if (forcar || chave !== sxChartsKey) { Object.values(sxCharts).forEach(c => c.destroy()); sxCharts = {}; sxChartsKey = chave; }
+  const superficie = sxCor('--card'), ink = sxCor('--ink-2'), line = sxCor('--line'), red = sxCor('--red-600');
+  const porHora = SX_SIT.map(g => horas.map((_, i) => lista.filter(x => x.sit === g.k && x.h === i).length));
+  // Coluna empilhada
+  if (!sxCharts.col) {
+    const o = sxOpcoesBase(k);
+    o.interaction = {mode:'index', intersect:false};
+    o.scales = {
+      x:{stacked:true, grid:{display:false}, ticks:{autoSkip:false, maxRotation:0,
+        color: c => c.index === sxGraf.curH ? red : ink, font: c => ({size:Math.round((sxTV ? 16 : 11)*k), weight: c.index === sxGraf.curH ? '900' : '600'})}},
+      y:{stacked:true, beginAtZero:true, grace:'14%', border:{display:false}, grid:{color:line}, ticks:{precision:0, color:ink, font:{size:Math.round((sxTV ? 14 : 11)*k)}, maxTicksLimit:5}}};
+    o.onClick = (e, els) => {
+      if (!els.length) return;
+      const i = els[0].index, its = sxGraf.lista.filter(x => x.h === i);
+      if (its.length) sxAbrir((lang === 'pt' ? 'Saídas das ' : '发车 ') + horas[i] + ' · ' + (lang === 'pt' ? 'hoje' : '今天'), its);
+    };
+    o.onHover = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; };
+    sxCharts.col = new Chart($('sxColChart'), {type:'bar', plugins:[sxPluginColuna], options:o,
+      data:{labels:rotulos, datasets: SX_SIT.map((g, gi) => ({label: lang === 'pt' ? g.pt : g.zh, data: porHora[gi], backgroundColor: sxCor(g.cor),
+        borderColor: superficie, borderWidth: {top: 2, bottom: 0, left: 0, right: 0}, borderSkipped: false, borderRadius: 4,
+        maxBarThickness: Math.round(46 * k), categoryPercentage: .82, barPercentage: .9}))}});
+  } else {
+    sxCharts.col.data.labels = rotulos;
+    sxCharts.col.data.datasets.forEach((d, gi) => { d.data = porHora[gi]; });
+    sxCharts.col.update('none');
+  }
+  // Pizzas
+  const pizza = (nome, canvas, grupos, valores, itensDe) => {
+    if (!sxCharts[nome]) {
+      const o = sxOpcoesBase(k);
+      o.onClick = (e, els) => { if (els.length) { const g = grupos[els[0].index]; sxAbrir((lang === 'pt' ? g.pt : g.zh) + ' · ' + (lang === 'pt' ? 'hoje' : '今天'), itensDe(g)); } };
+      o.onHover = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; };
+      o.plugins.tooltip.callbacks = {label: c => ' ' + c.label + ': ' + nfmt(c.raw) + ' (' + sxPct(c.raw, c.dataset.data.reduce((a, b) => a + b, 0)) + ')'};
+      sxCharts[nome] = new Chart($(canvas), {type:'pie', plugins:[sxPluginPizza], options:o,
+        data:{labels: grupos.map(g => lang === 'pt' ? g.pt : g.zh), datasets:[{data: valores, backgroundColor: grupos.map(g => sxCor(g.cor)),
+          borderColor: superficie, borderWidth: 2, hoverOffset: Math.round(6 * k), claro: grupos.map(g => g.k === 'asair' && document.documentElement.dataset.theme !== 'dark')}]}});
+    } else {
+      sxCharts[nome].data.datasets[0].data = valores;
+      sxCharts[nome].update('none');
+    }
+  };
+  pizza('sit', 'sxSitChart', SX_SIT, SX_SIT.map(g => sitDe(g).length), sitDe);
+  pizza('tipo', 'sxTipoChart', SX_TIPOS, SX_TIPOS.map(g => tipoDe(g).length), tipoDe);
+}
+/** Modo TV: em cada coluna mostra só os cartões inteiros que cabem e, embaixo, "+N viagens". */
+function sxCaber() {
+  document.querySelectorAll('#sxLanes .sx-lane').forEach(l => {
+    l.querySelectorAll('.sx-mais.tv').forEach(x => x.remove());
+    const cards = [...l.querySelectorAll('.sx-card')];
+    cards.forEach(c => { c.style.display = ''; });
+    if (!sxTV || !cards.length) return;
+    const fim = l.getBoundingClientRect().bottom - parseFloat(getComputedStyle(l).paddingBottom || 0), reserva = 38 * sxEscala();
+    let escondidos = 0;
+    cards.forEach(c => { if (escondidos || c.getBoundingClientRect().bottom > fim) { c.style.display = 'none'; escondidos++; } });
+    const extra = Number(l.dataset.extra || 0);
+    if (escondidos || extra) {
+      const vis = cards.filter(c => c.style.display !== 'none');
+      while (vis.length && vis[vis.length - 1].getBoundingClientRect().bottom > fim - reserva) { vis.pop().style.display = 'none'; escondidos++; }
+      l.querySelectorAll('.sx-mais').forEach(x => x.remove());
+      l.append(el('div','sx-mais tv', '+' + nfmt(escondidos + extra) + (lang === 'pt' ? ' viagem(ns)' : ' 车次')));
+    }
+  });
+}
+function sxHash() {
+  if (!sxTV) return;
+  try { history.replaceState(null, '', location.pathname + location.search + '#tv' + (sxFiltroTipo !== 'TODAS' ? '-' + sxFiltroTipo.toLowerCase() : '')); } catch(e) {}
+}
+function sxBotaoTV() { const b = $('sxTvBtn'); if (b) b.textContent = sxTV ? (lang === 'pt' ? '✕ Sair do modo TV' : '✕ 退出电视模式') : (lang === 'pt' ? '📺 Modo TV' : '📺 电视模式'); }
+function sxDica() { const h = $('sxTvHint'); if (h) h.classList.toggle('hidden', !sxTV || sxTocou); }
+/** Liga/desliga o modo TV (link #tv). gesto = veio de um clique: já pede a tela cheia. */
+function sxModoTV(on, gesto) {
+  sxTV = on === undefined ? !sxTV : !!on;
+  document.body.classList.toggle('sx-tv', sxTV);
+  if (sxTV && current !== SAIDAS) switchPage(SAIDAS);
+  if (sxTV) sxHash();
+  else { try { history.replaceState(null, '', location.pathname + location.search + '#saidas'); } catch(e) {} }
+  if (gesto) { sxTocou = sxTV; sxTelaCheia(sxTV); }
+  sxBotaoTV(); sxDica(); sxAcordado();
+  renderSaidas();
+  sxGraficos(true);
+  setTimeout(() => { if (current === SAIDAS) { sxGraficos(); sxCaber(); } }, 400);
+}
+function sxTelaCheia(on) {
+  try {
+    if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch(e) { /* navegador sem tela cheia */ }
+}
+/** 1º clique (ou OK do controle) no modo TV: liga o som (o navegador só toca depois de um clique) e a tela cheia. */
+function sxPrimeiroToque(e) {
+  if (!sxTV || sxTocou) return;
+  if (e && e.target && e.target.closest && e.target.closest('#sxTvBtn')) return;
+  sxTocou = true;
+  if (!sxSom) { sxSom = true; try { localStorage.setItem('jt-sx-som','1'); } catch(er) {} sxBotaoSom(); }
+  try { sxAudio = sxAudio || new (window.AudioContext || window.webkitAudioContext)(); if (sxAudio.state === 'suspended') sxAudio.resume(); } catch(er) {}
+  sxTelaCheia(true);
+  sxDica();
+}
+function sxMexeu() {
+  document.body.classList.remove('sx-idle');
+  clearTimeout(sxIdleT);
+  if (sxTV) sxIdleT = setTimeout(() => document.body.classList.add('sx-idle'), 4000);
+}
+/** Modo TV: pede ao navegador para não apagar a tela (quando ele permite). */
+async function sxAcordado() {
+  try {
+    if (sxTV && document.visibilityState === 'visible' && !sxWake && navigator.wakeLock) {
+      sxWake = await navigator.wakeLock.request('screen');
+      sxWake.addEventListener('release', () => { sxWake = null; });
+    } else if (!sxTV && sxWake) { await sxWake.release(); sxWake = null; }
+  } catch(e) { sxWake = null; }
+}
+/** A TV fica dias aberta: quando o servidor ganha uma versão nova do painel, ela recarrega sozinha (continua no modo TV). */
+function sxConferirVersao() {
+  fetch('saude', {cache:'no-store', credentials:'same-origin'}).then(r => r.json()).then(j => {
+    if (!j || !j.versao) return;
+    if (!sxVersao) { sxVersao = j.versao; return; }
+    if (j.versao !== sxVersao && sxTV) location.reload();
   }).catch(() => {});
 }
 
@@ -2523,7 +2904,12 @@ function init() {
   $('fifoDoneDay').value=shiftDay(Date.now());
   setLanguage('pt');
   // Link com #saidas (botão do aviso no Feishu): abre direto em "Saídas próximas".
-  switchPage(/^#sa[ií]das/i.test(decodeURIComponent(location.hash || '')) ? SAIDAS : 'Portaria');
+  // V2.6: #tv (ou #tv-sc / #tv-dc) abre em modo TV — o endereço para deixar fixo na TV.
+  const hashIni = decodeURIComponent(location.hash || '');
+  const tvIni = hashIni.match(/^#tv(?:-(sc|dc))?$/i);
+  if (tvIni && tvIni[1]) sxFiltroTipo = tvIni[1].toUpperCase();
+  switchPage(tvIni || /^#sa[ií]das/i.test(hashIni) ? SAIDAS : 'Portaria');
+  if (tvIni) sxModoTV(true, false);
   loadVehicles();
   loadDocks();
 
@@ -2535,6 +2921,14 @@ function init() {
   // V2.5: Saídas próximas — a programação a cada 30 s (o servidor reaproveita a consulta ao Feishu), a contagem a cada 1 s.
   setInterval(() => { if (current === SAIDAS && document.visibilityState === 'visible') { loadExpedition(); sxStatusAvisos(); } },30000);
   setInterval(sxTick,1000);
+  // V2.6: modo TV — 1º toque liga som e tela cheia; cursor some parado; tela não apaga; versão nova do painel recarrega a TV.
+  ['pointerdown','keydown'].forEach(ev => document.addEventListener(ev, sxPrimeiroToque, true));
+  document.addEventListener('mousemove', sxMexeu, {passive:true});
+  document.addEventListener('visibilitychange', sxAcordado);
+  let sxRz = null;
+  window.addEventListener('resize', () => { clearTimeout(sxRz); sxRz = setTimeout(() => { if (current === SAIDAS) { sxGraficos(); sxCaber(); } }, 250); });
+  sxConferirVersao();
+  setInterval(sxConferirVersao, 5 * 60000);
   try { sxSom = localStorage.getItem('jt-sx-som') === '1'; } catch(e) {}
   sxBotaoSom();
 }

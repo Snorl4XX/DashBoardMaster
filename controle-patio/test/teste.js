@@ -560,6 +560,46 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
       'responsável por pessoa do Feishu, e-mail, telefone (+55) ou open_id');
   }
 
+  console.log('\n[16] V2.6: gráficos (coluna e pizza) e modo TV');
+  {
+    const vmG = require('vm'), ctxG = vmG.createContext({Intl, Date, Number, String, Math});
+    const linha = re => (pg.match(re) || [''])[0];
+    const bloco = nome => (pg.match(new RegExp('function ' + nome + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}')) || [''])[0];
+    vmG.runInContext([bloco('dateParts'), bloco('dateKey'), bloco('operationalDate'), bloco('norm'), bloco('yardStatus'), bloco('tipoExpedicao'),
+      linha(/const SX_SAIU = .*;/), linha(/function jaSaiu\(status\).*/), linha(/function sxSigla\(tipo\).*/), linha(/function sxCancelada\(v\).*/),
+      linha(/const sxHoraIdx = .*;/), bloco('sxDoDia'),
+      'var trips = []; var ms = x => (x == null ? null : Number(x)); var tripPatio = () => ({}); var sxSaiuPeloPatio = (v) => v.placaCavalo === "LIBERADA";',
+      'this.doDia = (t, a) => { trips = t; return sxDoDia(a); }; this.horaIdx = sxHoraIdx;'].join('\n'), ctxG);
+    const sp = (d, h, mi) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), h + 3, mi || 0); // horário de São Paulo
+    const agoraG = sp('2026-12-09', 14, 0);
+    const dia = ctxG.doDia([
+      {id: 'a', saida: sp('2026-12-09', 6, 0), status: 'SAIU', tipo: 'PRINCIPAL'},
+      {id: 'b', saida: sp('2026-12-09', 13, 30), status: 'CARREGANDO', tipo: 'SECUNDARIA'},
+      {id: 'c', saida: sp('2026-12-09', 23, 59), status: 'PLANEJADO', tipo: 'PRINCIPAL'},
+      {id: 'd', saida: sp('2026-12-10', 2, 0), status: '', tipo: 'DC'},
+      {id: 'e', saida: sp('2026-12-10', 7, 0), status: '', tipo: 'PRINCIPAL'},
+      {id: 'f', saida: sp('2026-12-09', 9, 0), status: 'Cancelada', tipo: 'PRINCIPAL'},
+      {id: 'g', saida: sp('2026-12-09', 5, 59), status: '', tipo: 'PRINCIPAL'},
+      {id: 'h', saida: sp('2026-12-09', 10, 0), status: 'CARREGANDO', tipo: 'PRINCIPAL', placaCavalo: 'LIBERADA'},
+      {id: 'i', saida: null, status: '', tipo: 'PRINCIPAL'}], agoraG);
+    const res = dia.map(x => x.v.id + ':' + x.sit + ':' + x.h + ':' + x.tipo).join(' ');
+    confere(res === 'a:saiu:0:SC h:saiu:4:SC b:atrasada:7:DC c:asair:17:SC d:asair:20:DC',
+      'dia operacional 06h → 05h59 (sem cancelada, sem a de amanhã); Saíram (status ou pátio), Atrasadas e A sair; hora 06h = 1ª coluna');
+    confere(ctxG.horaIdx(sp('2026-12-09', 6, 0)) === 0 && ctxG.horaIdx(sp('2026-12-09', 5, 59)) === 23 && ctxG.horaIdx(sp('2026-12-10', 0, 0)) === 18,
+      'colunas por hora: 06h … 23h, 00h … 05h');
+    confere(/<canvas id="sxColChart"/.test(pg) && /<canvas id="sxSitChart"/.test(pg) && /<canvas id="sxTipoChart"/.test(pg) &&
+      /new Chart\(\$\('sxColChart'\), \{type:'bar'/.test(pg) && /type:'pie', plugins:\[sxPluginPizza\]/.test(pg) && /stacked:true/.test(pg),
+      'coluna empilhada por hora e 2 pizzas (situação e SC × DC)');
+    confere(/sxCharts\.col\.update\('none'\)/.test(pg) && /sxCharts\[nome\]\.update\('none'\)/.test(pg) && /sxAbrir\(/.test(pg),
+      'atualiza sem piscar (sem recriar) e o clique abre as viagens');
+    confere(/body\.sx-tv\{--u:calc\(100vh \/ 1080\)/.test(pg) && /body\.sx-tv \.sidebar/.test(pg) && /grid-template-areas:"top top top" "hero sit tipo" "col col col" "lanes lanes lanes"/.test(pg) &&
+      /tvIni = hashIni\.match\(\/\^#tv\(\?:-\(sc\|dc\)\)\?\$\/i\)/.test(pg) && /navigator\.wakeLock/.test(pg) && /fetch\('saude'/.test(pg) &&
+      /class="jt">J&amp;T<\/div><div><div class="logo-name">EXPRESS/.test(pg) && /function sxCaber\(\)/.test(pg),
+    'modo TV: link #tv/#tv-sc/#tv-dc, tela inteira na altura da TV, logo J&T, cartões que cabem, tela acesa e recarga com versão nova');
+    const vers = await (await fetch(A.url + '/saude')).json();
+    confere(vers.versao === require('../package.json').version, '/saude diz a versão (a TV recarrega quando ela muda)');
+  }
+
   saidas.forEach(s => s.filho.kill());
   feishu.close();
   fs.rmSync(pastaTeste, {recursive: true, force: true});

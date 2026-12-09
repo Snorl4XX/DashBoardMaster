@@ -1,6 +1,28 @@
 J&T · CONTROLE DE PÁTIO | SP GRU — Node.js (Portaria, Fila FIFO, Docas e Expedição do Feishu)
 =============================================================================================
 
+Novidades da 2.6 (TV: gráficos e modo TV)
+-----------------------------------------
+- "Saídas próximas" ganhou 3 gráficos (clique numa coluna, fatia ou legenda para ver as viagens):
+    Coluna — saídas de hoje por hora (dia operacional 06h → 05h59), empilhadas: Saíram (azul), Atrasadas (vermelho) e
+             A sair (cinza); a hora atual fica marcada em vermelho;
+    Pizza  — situação das saídas de hoje (Saíram / Atrasadas / A sair, com quantidade e %);
+    Pizza  — Expedição SC × DC de hoje.
+  "Saíram" = STATUS de saída na programação ou caminhão LIBERADO no pátio. Canceladas não entram.
+- MODO TV (TVs de 32" e 43"): tela cheia no padrão J&T, sem rolagem, com letras grandes para ler de longe — logo J&T
+  EXPRESS, relógio, próxima saída com contagem regressiva, as 2 pizzas, a coluna por hora e as colunas Atrasadas / 15 /
+  30 / 60 min / Próximas 6 h (cada coluna mostra os cartões que cabem e "+N viagens"). Tudo se ajusta ao tamanho da TV
+  (1366×768, 1920×1080 ou 4K).
+  Endereço para deixar fixo na TV (favorito ou página inicial do navegador da TV):
+      https://NOME.ts.net/patio/#tv        (Oracle com o Painel Operacional — o mesmo endereço do painel, com /patio/#tv)
+      https://NOME.ts.net:10000/#tv        (Oracle, link próprio do Controle de Pátio)
+      https://NOTEBOOK.ts.net/patio/#tv    (notebook com Windows)
+  Só SC ou só DC numa TV: #tv-sc ou #tv-dc no lugar de #tv. Ou clique em "📺 Modo TV" na tela Saídas próximas.
+  Ao ligar a TV: clique uma vez na tela (ou OK no controle) — liga o som dos alertas e a tela cheia.
+  A TV fica sempre atualizada: dados a cada 30 s, relógio a cada segundo, e recarrega sozinha quando o servidor recebe uma
+  versão nova do painel. Pede ao navegador para não apagar a tela (quando a TV permite). O cursor some parado.
+  Se o painel tiver senha, entre uma vez na TV (o acesso fica guardado por 30 dias).
+
 Novidades da 2.5 (Saídas próximas + aviso no Feishu pessoal)
 -------------------------------------------------------------
 - Tela nova "Saídas próximas" (no menu do painel e no Painel Operacional > Controle de Pátio): as viagens da

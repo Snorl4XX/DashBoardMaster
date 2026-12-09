@@ -15,7 +15,8 @@ O Painel Operacional só junta os dois no mesmo endereço (porta 3800, link na 4
 
 Link direto para uma tela (para favoritos): https://NOME.ts.net/#recebimento/deslacre ou https://NOME.ts.net/#patio/docas
 (telas: geral, transito, concluido, deslacre · portaria, fifo, docas, expedicao-dc, expedicao-sc, saidas).
-Na TV da expedição: https://NOME.ts.net/#patio/saidas (Saídas próximas, do Controle de Pátio 2.5 ou mais novo).
+Na TV da expedição (tela cheia, sem menu): https://NOME.ts.net/patio/#tv (Controle de Pátio 2.6 ou mais novo;
+#tv-sc ou #tv-dc para só uma expedição). Dentro do menu: https://NOME.ts.net/#patio/saidas.
 
 COMO INSTALAR NO SERVIDOR DA ORACLE (uns 5 minutos)
 ---------------------------------------------------

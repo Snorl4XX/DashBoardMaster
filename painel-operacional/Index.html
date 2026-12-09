@@ -185,6 +185,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
     var f = document.createElement('iframe');
     f.title = APPS[k].pt;
     f.setAttribute('data-app', k);
+    f.setAttribute('allow', 'fullscreen; screen-wake-lock; autoplay'); // modo TV do Controle de Pátio (tela cheia, tela acesa e som)
     f.addEventListener('load', function () { preparar(k); aplicar(k); });
     f.src = APPS[k].url;
     $('area').appendChild(f);
