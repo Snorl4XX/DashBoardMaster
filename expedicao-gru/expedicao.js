@@ -116,6 +116,7 @@ function rodarModulos(cfg, mods, motivo) {
 
 /** Aba SERVIDOR (oculta): situação para a equipe ver pelo menu da planilha. Não mexe em B9 (pedido do menu). */
 function gravarSituacao(cfg, app, estado) {
+  colocarBotoes(app, cfg);
   try {
     const ss = app.openById(cfg.planilhaId);
     let sh = ss.getSheetByName(ABA_SERVIDOR);
@@ -142,17 +143,56 @@ function gravarSituacao(cfg, app, estado) {
   } catch (e) { log('aviso', 'Não consegui gravar a situação na aba SERVIDOR: ' + String(e.message).slice(0, 200)); }
 }
 
-/** Pedido do menu "Atualizar agora pelo servidor": número (data em ms) em SERVIDOR!B9. */
-function lerPedido(cfg, g) {
+/** Botão "🔄 ATUALIZAR" (caixa de seleção) no cabeçalho das programações: marcou → o servidor atualiza e desmarca. */
+const BOTOES = [{aba: 'PROGRAMACAO_EXPEDICAO', col: 19}, {aba: 'PROGRAMACAO_SECUNDARIA', col: 22}];
+const letraCol = n => String.fromCharCode(64 + n);
+function colocarBotoes(app, cfg) {
   try {
-    const j = g.chamar('GET', '/v4/spreadsheets/' + encodeURIComponent(cfg.planilhaId) + '/values/' + encodeURIComponent("'" + ABA_SERVIDOR + "'!" + CELULA_PEDIDO) +
-      '?valueRenderOption=UNFORMATTED_VALUE');
-    const v = Number(((j.values || [])[0] || [])[0]);
-    return Number.isFinite(v) && v > 0 ? v : 0;
+    const ss = app.openById(cfg.planilhaId);
+    BOTOES.forEach(b => {
+      const sh = ss.getSheetByName(b.aba);
+      if (!sh || sh.getLastRow() < 1) return;
+      if (sh.getMaxColumns() < b.col + 1) sh.insertColumnsAfter(sh.getMaxColumns(), b.col + 1 - sh.getMaxColumns());
+      const caixa = sh.getRange(1, b.col), rotulo = sh.getRange(1, b.col + 1);
+      const v = caixa.getValue();
+      caixa.setDataValidation(app.newDataValidation().requireCheckbox().build());
+      if (v !== true && v !== false) caixa.setValue(false);
+      caixa.setBackground('#E60012').setHorizontalAlignment('center').setVerticalAlignment('middle')
+        .setNote('Marque para o servidor atualizar a Troncal e a Secundária agora (1 a 3 minutos). Ele desmarca sozinho.');
+      rotulo.setValue('◀ 🔄 ATUALIZAR AGORA').setBackground('#E60012').setFontColor('#FFFFFF').setFontWeight('bold')
+        .setHorizontalAlignment('left').setVerticalAlignment('middle').setWrap(true);
+      sh.setColumnWidth(b.col, 60);
+      sh.setColumnWidth(b.col + 1, 190);
+    });
+    app.flush();
+  } catch (e) { log('aviso', 'Não consegui colocar o botão ATUALIZAR: ' + String(e.message).slice(0, 200)); }
+}
+function desmarcarBotoes(app, cfg) {
+  const ss = app.openById(cfg.planilhaId);
+  BOTOES.forEach(b => { const sh = ss.getSheetByName(b.aba); if (sh && sh.getMaxColumns() >= b.col) sh.getRange(1, b.col).setValue(false); });
+  app.flush();
+}
+
+/** Pedidos: menu da planilha (SERVIDOR!B9, data em ms) e o botão ATUALIZAR (caixa marcada). → {menu, botao} */
+function lerPedido(cfg, g) {
+  const base = '/v4/spreadsheets/' + encodeURIComponent(cfg.planilhaId) + '/values';
+  const faixas = ["'" + ABA_SERVIDOR + "'!" + CELULA_PEDIDO].concat(BOTOES.map(b => "'" + b.aba + "'!" + letraCol(b.col) + '1'));
+  const ler = f => {
+    try {
+      const j = g.chamar('GET', base + '/' + encodeURIComponent(f) + '?valueRenderOption=UNFORMATTED_VALUE');
+      return ((j.values || [])[0] || [])[0];
+    } catch (e) { if (e.status === 400) return undefined; throw e; }
+  };
+  let vals;
+  try {
+    const j = g.chamar('GET', base + ':batchGet?valueRenderOption=UNFORMATTED_VALUE&' + faixas.map(f => 'ranges=' + encodeURIComponent(f)).join('&'));
+    vals = (j.valueRanges || []).map(x => ((x.values || [])[0] || [])[0]);
   } catch (e) {
-    if (e.status === 400) return 0; // ainda não existe a aba SERVIDOR
-    throw e;
+    if (e.status !== 400) throw e;
+    vals = faixas.map(ler); // alguma aba ainda não existe: lê uma por uma
   }
+  const menu = Number(vals[0]);
+  return {menu: Number.isFinite(menu) && menu > 0 ? menu : 0, botao: vals.slice(1).some(v => v === true || String(v).toUpperCase() === 'TRUE')};
 }
 
 function travar(cfg) {
@@ -176,16 +216,20 @@ function ciclo(cfg) {
       return !(estado[m] && estado[m].tentativa >= slot);
     });
     const g = google(cfg);
-    let pedido = 0;
-    try { pedido = lerPedido(cfg, g); estado.avisoPedido = ''; } catch (e) {
+    let pedido = 0, botao = false;
+    try { const p = lerPedido(cfg, g); pedido = p.menu; botao = p.botao; estado.avisoPedido = ''; } catch (e) {
       const aviso = String(e.message).slice(0, 200);
       if (estado.avisoPedido !== aviso) { log('aviso', 'Não consegui ler o pedido do menu: ' + aviso); estado.avisoPedido = aviso; gravarJson(cfg.arq.estado, estado); }
     }
-    const porPedido = pedido && pedido > (estado.pedidoAtendido || 0);
+    const porMenu = pedido && pedido > (estado.pedidoAtendido || 0);
+    const porPedido = porMenu || botao;
     const mods = porPedido ? Object.keys(MODULOS) : devidos;
     if (!mods.length) return 0;
-    if (porPedido) estado.pedidoAtendido = pedido;
-    const {res, app} = rodarModulos(cfg, mods, porPedido ? 'pedido pelo menu da planilha' : 'horário agendado');
+    if (porMenu) estado.pedidoAtendido = pedido;
+    if (botao) {
+      try { desmarcarBotoes(motor(cfg, g).app, cfg); } catch (e) { log('aviso', 'Não consegui desmarcar o botão ATUALIZAR: ' + String(e.message).slice(0, 200)); }
+    }
+    const {res, app} = rodarModulos(cfg, mods, botao ? 'botão ATUALIZAR da planilha' : porMenu ? 'pedido pelo menu da planilha' : 'horário agendado');
     mods.forEach(m => { estado[m] = Object.assign({tentativa: agora}, res[m]); });
     if (porPedido) estado.pedidoAtendidoEm = Date.now();
     gravarJson(cfg.arq.estado, estado);

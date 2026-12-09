@@ -118,6 +118,7 @@ function novaValidacao() {
   const b = {
     requireValueInList(lista, mostrar) { st.cond = {type: 'ONE_OF_LIST', values: Array.from(lista).map(v => ({userEnteredValue: String(v)}))}; st.ui = mostrar !== false; return b; },
     requireFormulaSatisfied(f) { st.cond = {type: 'CUSTOM_FORMULA', values: [{userEnteredValue: String(f)}]}; return b; },
+    requireCheckbox() { st.cond = {type: 'BOOLEAN'}; return b; },
     setAllowInvalid(v) { st.strict = !v; return b; },
     setHelpText(t) { st.ajuda = String(t || ''); return b; },
     build() {

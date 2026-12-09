@@ -116,6 +116,16 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   b = g.est.n.batch;
   r = await cli(['ciclo']);
   confere(g.est.n.batch === b, 'pedido já atendido não roda de novo');
+  const vS1 = g.abaDe(PLANILHA, 'PROGRAMACAO_EXPEDICAO').validacoes.get('0,18');
+  confere(vS1 && vS1.condition.type === 'BOOLEAN' && cel('PROGRAMACAO_EXPEDICAO', 1, 19).v === false && /ATUALIZAR/.test(cel('PROGRAMACAO_EXPEDICAO', 1, 20).f) &&
+    /ATUALIZAR/.test(cel('PROGRAMACAO_SECUNDARIA', 1, 23).f), 'botão ATUALIZAR (caixa) no cabeçalho das duas programações');
+  g.editar(PLANILHA, 'PROGRAMACAO_EXPEDICAO', 1, 19, true);
+  r = await cli(['ciclo']);
+  confere(/botão ATUALIZAR/.test(r.saida) && /Troncal: atualizada/.test(r.saida) && /Secundária: atualizada/.test(r.saida) && cel('PROGRAMACAO_EXPEDICAO', 1, 19).v === false,
+    'marcou o botão: atualiza as duas e desmarca');
+  b = g.est.n.batch;
+  r = await cli(['ciclo']);
+  confere(g.est.n.batch === b, 'botão desmarcado: não roda de novo');
   fs.unlinkSync(path.join(dados, 'estado.json'));
   r = await cli(['ciclo']);
   confere(/horário agendado|pedido pelo menu/.test(r.saida) && /Troncal: atualizada/.test(r.saida), 'sem histórico (estado apagado): roda de novo');

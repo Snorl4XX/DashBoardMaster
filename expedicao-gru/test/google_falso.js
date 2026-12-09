@@ -249,6 +249,24 @@ function criarGoogleFalso(opcoes) {
       }
       const auth = String(req.headers.authorization || '').replace(/^Bearer /, '');
       if (!est.tokens.has(auth)) { responder(401, {error: {code: 401, message: 'Request had invalid authentication credentials.', status: 'UNAUTHENTICATED'}}); return; }
+      const lerValor = (p, faixa) => {
+        const a = p && abaPorTitulo(p, faixa);
+        if (!a || !a.s) return null;
+        const cm = /^([A-Z]+)(\d+)$/.exec(a.a1);
+        const cell = a.s.cells.get(k(Number(cm[2]) - 1, cm[1].charCodeAt(0) - 65));
+        const uv = cell && cell.userEnteredValue;
+        const v = uv ? (uv.numberValue !== undefined ? uv.numberValue : uv.stringValue !== undefined ? uv.stringValue : uv.boolValue) : undefined;
+        return v === undefined ? {range: a.a1} : {range: a.a1, values: [[v]]};
+      };
+      const mb = /^\/v4\/spreadsheets\/([^/:]+)\/values:batchGet$/.exec(u.pathname);
+      if (mb && req.method === 'GET') {
+        est.n.values++;
+        const p = est.planilhas[decodeURIComponent(mb[1])];
+        const vr = u.searchParams.getAll('ranges').map(f => lerValor(p, f));
+        if (vr.some(x => !x)) { responder(400, {error: {code: 400, message: 'Unable to parse range'}}); return; }
+        responder(200, {valueRanges: vr});
+        return;
+      }
       let m = /^\/v4\/spreadsheets\/([^/:]+)\/values\/(.+)$/.exec(u.pathname);
       if (m && req.method === 'GET') {
         est.n.values++;
@@ -287,7 +305,7 @@ function criarGoogleFalso(opcoes) {
   }
   function editar(id, titulo, r, c, valor) {
     const s = abaDe(id, titulo), key = k(r - 1, c - 1), cell = s.cells.get(key) || {};
-    cell.userEnteredValue = typeof valor === 'number' ? {numberValue: valor} : {stringValue: String(valor)};
+    cell.userEnteredValue = typeof valor === 'number' ? {numberValue: valor} : typeof valor === 'boolean' ? {boolValue: valor} : {stringValue: String(valor)};
     s.cells.set(key, cell);
   }
   return {servidor, est, novaPlanilha, abaDe, celula, linhas, editar};
