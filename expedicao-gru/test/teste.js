@@ -130,6 +130,11 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   confere(r.codigo === 0 && /recusou um pedido \(setDataValidation\)/.test(r.saida) && linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTGO0001') > 0,
     'Google recusa um pedido: só ele é descartado, o resto grava');
   g.est.rejeitarFormulaId = false;
+  g.est.protegida = 'PROGRAMACAO_EXPEDICAO';
+  r = await cli(['rodar', 'troncal']);
+  confere(r.codigo === 1 && /PROTEGIDOS/.test(r.saida) && !/recusou um pedido \(updateCells\)/.test(r.saida),
+    'aba protegida: a gravação dos dados não é descartada em silêncio — para e diz como liberar o robô');
+  g.est.protegida = '';
   fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: 'token-vencido-999'}));
   r = await cli(['rodar', 'troncal']);
   confere(r.codigo === 1 && /O JMS recusou o token/.test(r.saida) && /ERRO/.test(cel('SERVIDOR', 2, 2).f + cel('SERVIDOR', 3, 3).f), 'token vencido: avisa no terminal e na aba SERVIDOR');
@@ -159,7 +164,7 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   const {gerar, ARQUIVOS} = require('../gerar-zip');
   const zipArq = gerar(path.join(pasta, 'dist'));
   const lista = execFileSync('unzip', ['-Z1', zipArq], {encoding: 'utf8'}).trim().split('\n');
-  confere(/EXPEDICAO_GRU_V\d+_\d+\.zip$/.test(zipArq) && lista.length === ARQUIVOS.length && !lista.some(f => /dados|config\.json|test\//.test(f)),
+  confere(/EXPEDICAO_GRU_V\d+_\d+(_\d+)?\.zip$/.test(zipArq) && lista.length === ARQUIVOS.length && !lista.some(f => /dados|config\.json|test\//.test(f)),
     'ZIP sem dados, chave, config e testes');
 
   g.servidor.close(); j.servidor.close();

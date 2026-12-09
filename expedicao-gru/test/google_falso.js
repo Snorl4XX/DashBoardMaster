@@ -20,7 +20,7 @@ function setPath(o, p, v) {
 const padraoData = p => /(d{1,2}|y{2,4})/i.test(String(p || ''));
 
 function criarGoogleFalso(opcoes) {
-  const est = {tokens: new Set(), n: {token: 0, get: 0, batch: 0, values: 0, pedidos: 0}, rejeitarFormulaId: false, planilhas: {}, porTipo: {}};
+  const est = {tokens: new Set(), n: {token: 0, get: 0, batch: 0, values: 0, pedidos: 0}, rejeitarFormulaId: false, protegida: '', planilhas: {}, porTipo: {}};
 
   function novaPlanilha(id, titulo) {
     est.planilhas[id] = {properties: {title: titulo, timeZone: 'America/Sao_Paulo', locale: 'pt_BR', autoRecalc: 'ON_CHANGE'}, sheets: []};
@@ -131,6 +131,10 @@ function criarGoogleFalso(opcoes) {
     updateSpreadsheetProperties(p, x) { x.fields.split(',').forEach(f => setPath(p.properties, f, getPath(x.properties, f))); },
     updateCells(p, x) {
       const campos = x.fields.split(',');
+      const sid = (x.start || x.range).sheetId, abaP = p.sheets.find(z => z.properties.sheetId === sid);
+      if (est.protegida && abaP && abaP.properties.title === est.protegida && campos.indexOf('userEnteredValue') >= 0) {
+        throw new Error('You are trying to edit a protected cell or object. Please contact the spreadsheet owner to remove protection if you need to edit.');
+      }
       if (x.rows && x.rows.length) {
         const st = x.start || {sheetId: x.range.sheetId, rowIndex: x.range.startRowIndex, columnIndex: x.range.startColumnIndex};
         const nc = Math.max(...x.rows.map(r => (r.values || []).length));

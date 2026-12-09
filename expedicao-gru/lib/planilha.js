@@ -230,6 +230,19 @@ function criarSpreadsheetApp(opcoes) {
     ss.descartados++;
     log('aviso', 'O Google recusou um pedido (' + Object.keys(pedido)[0] + '): ' + String(e.googleMsg || e.message).slice(0, 240) + ' — o restante foi gravado.');
   }
+  /** Pedidos sem os quais a planilha ficaria errada (valores, abas, linhas): recusou → para tudo e avisa, nunca descarta. */
+  function essencial(pedido) {
+    const t = Object.keys(pedido)[0], x = pedido[t] || {};
+    return (t === 'updateCells' && /userEnteredValue/.test(x.fields || '')) || ['addSheet', 'appendDimension', 'insertDimension'].indexOf(t) >= 0;
+  }
+  function erroEssencial(pedido, e) {
+    const msg = String(e.googleMsg || e.message || '');
+    if (/protected|protegid/i.test(msg)) {
+      return new Error('A planilha tem abas ou intervalos PROTEGIDOS e o robô do servidor não pode editar. Na planilha: Dados > Proteger páginas e intervalos > ' +
+        'em cada proteção, "Definir permissões" > adicione o e-mail do robô (node expedicao.js status mostra) — ou remova a proteção.');
+    }
+    return new Error('O Google recusou a gravação dos dados (' + Object.keys(pedido)[0] + '): ' + msg.slice(0, 300));
+  }
   function enviar(ss, lista) {
     if (!lista.length) return;
     try {
@@ -241,11 +254,12 @@ function criarSpreadsheetApp(opcoes) {
       const m = /requests\[(\d+)\]/.exec(e.googleMsg || e.message || '');
       if (m && Number(m[1]) < lista.length) {
         const i = Number(m[1]);
+        if (essencial(lista[i])) throw erroEssencial(lista[i], e);
         descartar(ss, lista[i], e);
         enviar(ss, lista.slice(0, i).concat(lista.slice(i + 1)));
         return;
       }
-      if (lista.length === 1) { descartar(ss, lista[0], e); return; }
+      if (lista.length === 1) { if (essencial(lista[0])) throw erroEssencial(lista[0], e); descartar(ss, lista[0], e); return; }
       const meio = Math.ceil(lista.length / 2);
       enviar(ss, lista.slice(0, meio));
       enviar(ss, lista.slice(meio));
