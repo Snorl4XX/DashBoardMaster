@@ -1,0 +1,92 @@
+J&T · EXPEDIÇÃO GRU NO SERVIDOR (Oracle) — Central Troncal + Secundária sem o limite do Apps Script
+=====================================================================================================
+
+O que é
+-------
+O mesmo código da sua planilha (Central V0.16 e Secundária V0.1.9, pasta gs/) passa a rodar no servidor da Oracle,
+junto do Controle de Pátio e do Monitor de Recebimento. Ele consulta o JMS e grava NA MESMA PLANILHA do Google, pela
+API do Google Sheets — em segundos, sem o limite de tempo do Apps Script.
+  - Troncal atualiza às :05 e :35 de cada hora; Secundária às :20 e :50 (mude em config.json).
+  - Não fica ligado o tempo todo: a cada minuto o sistema confere se é hora (ou se alguém pediu pelo menu), atualiza e desliga.
+  - Na planilha continuam: menus, "Ir para hoje", alertas de saída e a proteção de ID duplicado.
+  - Token do JMS: usa o mesmo do Monitor de Recebimento (atualizou lá, vale aqui). Ou um próprio: bash token.sh.
+  - A chave do Google fica em dados/google.json (só o seu usuário lê). Nunca vai no ZIP, na tela ou no registro.
+
+PASSO A PASSO
+=============
+
+1) Google Cloud — criar o "robô" que grava na planilha (uma vez, ~10 min, gratuito)
+   Use a MESMA conta Google dona da planilha.
+   a) Abra https://console.cloud.google.com  > no topo "Selecionar projeto" > NOVO PROJETO > nome: expedicao-gru > Criar.
+   b) Com o projeto selecionado: menu ☰ > APIs e serviços > Biblioteca > procure "Google Sheets API" > ATIVAR.
+   c) Menu ☰ > IAM e administrador > Contas de serviço > + CRIAR CONTA DE SERVIÇO > nome: expedicao-gru >
+      Criar e continuar > (pule as permissões) > Concluir.
+   d) Clique na conta criada > aba CHAVES > ADICIONAR CHAVE > Criar nova chave > JSON > Criar.
+      Baixa um arquivo .json — guarde, é a senha do robô (não mande por chat/e-mail).
+   e) Copie o e-mail da conta (algo como expedicao-gru@expedicao-gru-123456.iam.gserviceaccount.com).
+   f) Na PLANILHA: Compartilhar > cole o e-mail do robô > Editor > desmarque "Notificar" > Compartilhar.
+   Conta da EMPRESA e o passo (d) deu "criação de chave desativada pela política da organização"? Me avise:
+   usamos outra forma de login.
+
+2) Enviar o ZIP e a chave para o servidor
+   No console da Oracle, abra o Cloud Shell (ícone >_ no topo) > engrenagem > Upload > envie
+   EXPEDICAO_GRU_V1_0.zip e o arquivo .json da chave (renomeie antes para chave-google.json).
+     scp -i ~/chave.key ~/EXPEDICAO_GRU_V1_0.zip ~/chave-google.json ubuntu@IP_DO_SERVIDOR:~/
+     ssh -i ~/chave.key ubuntu@IP_DO_SERVIDOR
+   (o mesmo IP e a mesma chave .key que você usa para o Monitor e o Pátio)
+
+3) Instalar (no servidor)
+     cd ~ && unzip -o EXPEDICAO_GRU_V1_0.zip
+     cd ~/expedicao-gru && bash instalar-nuvem.sh
+   Ele pede:
+     - o link da planilha (copie a barra de endereço do navegador com a planilha aberta);
+     - o caminho da chave: Enter (ele acha ~/chave-google.json sozinho);
+     - o token do JMS só se não achar o do Monitor.
+   E testa. Tem que aparecer:
+       ok   login no Google
+       ok   planilha aberta: ...
+       ok   gravação na planilha (aba SERVIDOR, oculta)
+       ok   JMS respondeu ...
+       Tudo certo.
+   Depois apague a cópia da chave:   rm ~/chave-google.json
+
+4) Primeira atualização
+   Acontece sozinha no próximo horário. Para não esperar:
+     cd ~/expedicao-gru && node expedicao.js rodar tudo
+   Confira a planilha: PROGRAMACAO_EXPEDICAO e PROGRAMACAO_SECUNDARIA atualizadas, CONTROLE_VERSOES com a hora.
+
+5) Desligar o automático do Apps Script (senão os dois atualizam e a cota continua acabando)
+   Na planilha: Extensões > Apps Script > + (Adicionar arquivo) > Script > nome: Servidor >
+   apague o conteúdo e cole o arquivo apps-script/Servidor.gs deste ZIP > Salvar (💾) >
+   no topo escolha a função instalarServidorGRU > Executar (autorize se pedir).
+   Recarregue a planilha: aparece o menu 🖥️ SERVIDOR ORACLE:
+     "Atualizar agora pelo servidor" — o servidor atualiza em 1 a 3 minutos (não gasta cota);
+     "Ver situação do servidor"      — última atualização, próxima e último erro.
+   NÃO clique mais em "Ativar automático — 1 hora (ambas)" do menu EXPEDIÇÃO J&T.
+
+Comandos (pasta ~/expedicao-gru)
+--------------------------------
+  node expedicao.js status                 últimas atualizações, próximas, token e conta de serviço
+  node expedicao.js rodar tudo             atualizar agora (ou: rodar troncal | rodar secundaria)
+  node expedicao.js testar                 confere Google e JMS (não mexe nas programações)
+  bash configurar.sh                       trocar planilha ou chave do Google
+  bash token.sh                            token do JMS só para este app (rm dados/jms.json volta a usar o do Monitor)
+  sudo journalctl -u expedicao-gru -f      ver as atualizações acontecendo (Ctrl+C sai)
+  sudo systemctl stop expedicao-gru.timer  pausar o automático (start para voltar)
+
+config.json
+-----------
+  planilhaId, troncalMinutos [5, 35], secundariaMinutos [20, 50], ativo (false = pausa), monitorPasta (vazio = acha sozinho).
+  Mudou? Vale na próxima conferência (a cada minuto), sem reiniciar nada.
+
+Atualizar o código da planilha (nova versão da Central/Secundária)
+------------------------------------------------------------------
+Substitua gs/Central.gs e/ou gs/Secundaria.gs no servidor pelo código novo (o mesmo colado no Apps Script).
+Vale na próxima atualização. O script de Comunicação com transportadoras fica só na planilha.
+
+Se der problema
+---------------
+- "A conta de serviço não tem acesso a esta planilha": compartilhe a planilha com o e-mail do robô como Editor (passo 1f).
+- "A API do Google Sheets não está ativada": passo 1b; espere 2 minutos.
+- "O JMS recusou o token" / "Falta o token": atualize o token no Monitor de Recebimento (página /recebimento/token) ou bash token.sh.
+- Ver o que aconteceu: node expedicao.js status   e   tail -n 50 dados/expedicao.log

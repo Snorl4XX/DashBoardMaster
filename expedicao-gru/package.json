@@ -1,0 +1,15 @@
+{
+  "name": "jt-expedicao-gru",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Expedição GRU (Central Troncal + Secundária) rodando no servidor da Oracle e gravando na planilha do Google, sem o limite do Apps Script.",
+  "main": "expedicao.js",
+  "scripts": {
+    "test": "node test/teste.js",
+    "zip": "node gerar-zip.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED"
+}

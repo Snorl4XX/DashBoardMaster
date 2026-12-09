@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Testes da Expedição GRU no servidor com um Google e um JMS DE MENTIRA (dados fictícios).
+ * Uso: node test/teste.js
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const {execFile, execFileSync} = require('child_process');
+const {criarGoogleFalso} = require('./google_falso');
+const {criarJmsFalso} = require('./jms_falso');
+
+const APP = path.join(__dirname, '..');
+let certos = 0, errados = 0;
+function confere(c, nome) { if (c) { certos++; console.log('  ok   ' + nome); } else { errados++; console.log('  ERRO ' + nome); } }
+
+const PLANILHA = 'PLANILHATESTE0000000000000001';
+const EMAIL = 'robo-teste@projeto-teste.iam.gserviceaccount.com';
+const TOKEN = 'token-jms-teste-123456';
+const {privateKey, publicKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048});
+const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
+
+(async () => {
+  let urlGoogle = '';
+  const g = criarGoogleFalso({chavePublica: publicKey, email: EMAIL, url: () => urlGoogle});
+  const j = criarJmsFalso(TOKEN);
+  await new Promise(r => g.servidor.listen(0, '127.0.0.1', r));
+  await new Promise(r => j.servidor.listen(0, '127.0.0.1', r));
+  urlGoogle = 'http://127.0.0.1:' + g.servidor.address().port;
+  const urlJms = 'http://127.0.0.1:' + j.servidor.address().port;
+  g.novaPlanilha(PLANILHA, 'Expedição GRU (teste)');
+
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'exp-gru-'));
+  const dados = path.join(pasta, 'dados');
+  fs.mkdirSync(dados);
+  const chaveArq = path.join(pasta, 'chave-enviada.json');
+  fs.writeFileSync(chaveArq, JSON.stringify({type: 'service_account', project_id: 'projeto-teste', private_key_id: 'abc', private_key: PRIV,
+    client_email: EMAIL, token_uri: urlGoogle + '/token'}));
+  const env = Object.assign({}, process.env, {EXP_CONFIG: path.join(pasta, 'config.json'), EXP_DADOS: dados, EXP_SHEETS_URL: urlGoogle,
+    EXP_JMS_URL: urlJms, EXP_INTERVALO_GOOGLE_MS: '0'});
+  const saidas = [];
+  const cli = (args, entrada, extra) => new Promise(ok => {
+    const f = execFile(process.execPath, [path.join(APP, 'expedicao.js')].concat(args), {env: Object.assign({}, env, extra || {}), encoding: 'utf8', timeout: 120000},
+      (e, out, err) => { const s = String(out || '') + String(err || ''); saidas.push(s); ok({codigo: e ? (e.code || 1) : 0, saida: s}); });
+    f.stdin.end(entrada || '');
+  });
+  const cel = (aba, r, c) => g.celula(PLANILHA, aba, r, c);
+  const linhaDe = (aba, id) => g.linhas(PLANILHA, aba).findIndex(l => l[0] === id) + 1;
+
+  console.log('\n[1] Configuração');
+  let r = await cli(['rodar', 'tudo']);
+  confere(r.codigo === 1 && /Falta configurar/.test(r.saida), 'sem configurar: avisa o que falta');
+  r = await cli(['configurar'], 'https://docs.google.com/spreadsheets/d/' + PLANILHA + '/edit#gid=0\n' + chaveArq + '\n\n');
+  const cfgGravada = JSON.parse(fs.readFileSync(path.join(pasta, 'config.json'), 'utf8'));
+  confere(r.codigo === 0 && cfgGravada.planilhaId === PLANILHA && r.saida.indexOf(EMAIL) >= 0 && r.saida.indexOf('PRIVATE KEY') < 0,
+    'configurar: ID tirado do link, chave gravada e e-mail da conta de serviço para compartilhar');
+  confere((fs.statSync(path.join(dados, 'google.json')).mode & 0o777) === 0o600, 'dados/google.json só o dono lê (600)');
+  fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: TOKEN}));
+
+  console.log('\n[2] Teste de conexão');
+  r = await cli(['testar']);
+  confere(r.codigo === 0 && /login no Google/.test(r.saida) && /planilha aberta/.test(r.saida) && /gravação na planilha/.test(r.saida) && /JMS respondeu/.test(r.saida),
+    'testar: Google (login, abrir, gravar na aba SERVIDOR) e JMS');
+  confere(g.abaDe(PLANILHA, 'SERVIDOR') && g.abaDe(PLANILHA, 'SERVIDOR').properties.hidden === true, 'aba SERVIDOR criada e oculta');
+
+  console.log('\n[3] Atualização completa (Troncal + Secundária)');
+  r = await cli(['rodar', 'tudo']);
+  confere(r.codigo === 0 && /Troncal: atualizada/.test(r.saida) && /Secundária: atualizada/.test(r.saida), 'rodar tudo: as duas atualizadas');
+  const t = g.linhas(PLANILHA, 'PROGRAMACAO_EXPEDICAO');
+  confere(t[0][0] === 'ID DE VIAGEM' && t[0][17] === 'CORTE ORIGINAL', 'cabeçalho da Troncal (18 colunas)');
+  confere(t.some(l => /^PROGRAMAÇÃO — \d{2}\/\d{2}\/\d{4}$/.test(l[2])) && t.some(l => l[1] === 'LADO A') && t.some(l => l[1] === 'SEM LADO DEFINIDO'),
+    'faixas de data e de lado');
+  const iGo = linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTGO0001');
+  confere(iGo > 0 && cel('PROGRAMACAO_EXPEDICAO', iGo, 2).f === 'GO-GYN' && cel('PROGRAMACAO_EXPEDICAO', iGo, 5).f === 'PROGRAMADO' &&
+    cel('PROGRAMACAO_EXPEDICAO', iGo, 7).f === 'DOCA 05' && cel('PROGRAMACAO_EXPEDICAO', iGo, 9).f === '90000000001' &&
+    cel('PROGRAMACAO_EXPEDICAO', iGo, 16).f === 'LACRE-TSTGO0001' && cel('PROGRAMACAO_EXPEDICAO', iGo, 13).f === 'Transportadora Teste & Cia',
+  'viagem completa: destino, status, doca padrão, CPF do detalhe, lacre e transportadora');
+  confere(/^\d{2}\/\d{2}\/\d{4} - 14:00$/.test(cel('PROGRAMACAO_EXPEDICAO', iGo, 3).f) && typeof cel('PROGRAMACAO_EXPEDICAO', iGo, 3).v === 'number',
+    'corte gravado como data de verdade (14:00 em São Paulo)');
+  confere(linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTOUTRA06') === 0, 'viagem de outra origem fica de fora');
+  const iBau = linhaDe('PROGRAMACAO_EXPEDICAO', 'SPETST001');
+  confere(iBau > 0 && /Secundária/.test(cel('PROGRAMACAO_EXPEDICAO', iBau, 1).note), 'DC BAU da Secundária espelhado na Troncal (ESTEIRA)');
+  const iS2 = linhaDe('PROGRAMACAO_SECUNDARIA', 'SPETST002');
+  confere(iS2 > 0 && cel('PROGRAMACAO_SECUNDARIA', iS2, 9).f === '90000000007' && cel('PROGRAMACAO_SECUNDARIA', 1, 21).f === 'CORTE ORIGINAL',
+    'Secundária com CPF do detalhe e coluna U');
+  const aT = g.abaDe(PLANILHA, 'PROGRAMACAO_EXPEDICAO');
+  confere(aT.cf.length >= 10 && aT.validacoes.size > 0 && aT.properties.gridProperties.frozenColumnCount === 3 && aT.properties.gridProperties.frozenRowCount === 1,
+    'regras de cor (alertas de saída), validações, A:C e cabeçalho congelados');
+  confere(cel('PROGRAMACAO_EXPEDICAO', 1, 1).fmt.backgroundColor && Math.round(cel('PROGRAMACAO_EXPEDICAO', 1, 1).fmt.backgroundColor.red * 255) === 230,
+    'cabeçalho vermelho J&T');
+  confere(['CONTROLE_VERSOES', 'HISTORICO_EXPEDICAO', 'Página1', 'SERVIDOR'].every(n => g.abaDe(PLANILHA, n) && g.abaDe(PLANILHA, n).properties.hidden) &&
+    !g.abaDe(PLANILHA, 'PROGRAMACAO_EXPEDICAO').properties.hidden, 'abas auxiliares ocultas, programações visíveis');
+  confere(cel('CONTROLE_VERSOES', 8, 1).f === 'Última atualização' && /^\d{2}\/\d{2}\/\d{4}/.test(cel('CONTROLE_VERSOES', 8, 2).f), 'CONTROLE_VERSOES com a última atualização');
+  confere(cel('SERVIDOR', 2, 2).f === 'OK' && /^OK em/.test(cel('SERVIDOR', 3, 3).f), 'aba SERVIDOR: situação OK');
+
+  console.log('\n[4] Campos manuais preservados');
+  const lin = linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTCE0002');
+  g.editar(PLANILHA, 'PROGRAMACAO_EXPEDICAO', lin, 4, 'FALTA CIOT');
+  g.editar(PLANILHA, 'PROGRAMACAO_EXPEDICAO', lin, 7, 'DOCA 12');
+  const antesBatch = g.est.n.batch;
+  r = await cli(['rodar', 'troncal']);
+  const lin2 = linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTCE0002');
+  confere(r.codigo === 0 && cel('PROGRAMACAO_EXPEDICAO', lin2, 4).f === 'FALTA CIOT' && cel('PROGRAMACAO_EXPEDICAO', lin2, 7).f === 'DOCA 12',
+    'status operacional e doca digitados pela equipe continuam depois da atualização');
+  confere(g.est.n.batch - antesBatch <= 20, 'poucas gravações por atualização (' + (g.est.n.batch - antesBatch) + ' pacotes)');
+
+  console.log('\n[5] Agendamento e pedido pelo menu');
+  let b = g.est.n.batch;
+  r = await cli(['ciclo']);
+  confere(r.codigo === 0 && g.est.n.batch === b, 'ciclo logo depois: nada a fazer');
+  g.editar(PLANILHA, 'SERVIDOR', 9, 2, Date.now());
+  r = await cli(['ciclo']);
+  confere(r.codigo === 0 && /pedido pelo menu/.test(r.saida) && g.est.n.batch > b && /^\d{2}\/\d{2}/.test(cel('SERVIDOR', 8, 2).f), 'pedido do menu: atualiza as duas e marca o atendimento');
+  b = g.est.n.batch;
+  r = await cli(['ciclo']);
+  confere(g.est.n.batch === b, 'pedido já atendido não roda de novo');
+  fs.unlinkSync(path.join(dados, 'estado.json'));
+  r = await cli(['ciclo']);
+  confere(/horário agendado|pedido pelo menu/.test(r.saida) && /Troncal: atualizada/.test(r.saida), 'sem histórico (estado apagado): roda de novo');
+  const {ultimoHorario, proximoHorario} = require('../expedicao');
+  const base = Date.UTC(2026, 11, 9, 13, 7, 30); // 10:07:30 em SP
+  confere(ultimoHorario(base, [5, 35]) === Date.UTC(2026, 11, 9, 13, 5) && proximoHorario(base, [5, 35]) === Date.UTC(2026, 11, 9, 13, 35) &&
+    ultimoHorario(base, [20, 50]) === Date.UTC(2026, 11, 9, 12, 50), 'horários :05/:35 e :20/:50');
+
+  console.log('\n[6] Erros');
+  g.est.rejeitarFormulaId = true;
+  r = await cli(['rodar', 'troncal']);
+  confere(r.codigo === 0 && /recusou um pedido \(setDataValidation\)/.test(r.saida) && linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTGO0001') > 0,
+    'Google recusa um pedido: só ele é descartado, o resto grava');
+  g.est.rejeitarFormulaId = false;
+  fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: 'token-vencido-999'}));
+  r = await cli(['rodar', 'troncal']);
+  confere(r.codigo === 1 && /O JMS recusou o token/.test(r.saida) && /ERRO/.test(cel('SERVIDOR', 2, 2).f + cel('SERVIDOR', 3, 3).f), 'token vencido: avisa no terminal e na aba SERVIDOR');
+  fs.unlinkSync(path.join(dados, 'jms.json'));
+  r = await cli(['rodar', 'troncal'], '', {});
+  confere(r.codigo === 1 && /Falta o token do JMS/.test(r.saida), 'sem token: diz onde atualizar');
+
+  console.log('\n[7] Token do Monitor de Recebimento');
+  const mon = path.join(pasta, 'monitor-recebimento');
+  fs.mkdirSync(path.join(mon, 'dados'), {recursive: true});
+  const {DatabaseSync} = require('node:sqlite');
+  const db = new DatabaseSync(path.join(mon, 'dados', 'recebimento.db'));
+  db.exec('CREATE TABLE props (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  db.prepare('INSERT INTO props VALUES (?, ?)').run('JMS_HEADERS_JSON', JSON.stringify({Accept: '*/*', AuthToken: TOKEN}));
+  db.close();
+  fs.writeFileSync(path.join(pasta, 'config.json'), JSON.stringify(Object.assign(cfgGravada, {monitorPasta: mon})));
+  r = await cli(['rodar', 'secundaria']);
+  confere(r.codigo === 0, 'sem token próprio: usa o do Monitor');
+  r = await cli(['status']);
+  confere(/o do Monitor de Recebimento/.test(r.saida) && r.saida.indexOf(EMAIL) >= 0, 'status: conta de serviço e origem do token');
+
+  console.log('\n[8] Nada sensível no registro');
+  const tudo = saidas.join('\n') + fs.readFileSync(path.join(dados, 'expedicao.log'), 'utf8');
+  confere(!/9000000000\d/.test(tudo) && tudo.indexOf(TOKEN) < 0 && tudo.indexOf('PRIVATE KEY') < 0 && tudo.indexOf('Motorista Teste') < 0, 'sem CPF, nome, token ou chave');
+
+  console.log('\n[9] Pacote');
+  const {gerar, ARQUIVOS} = require('../gerar-zip');
+  const zipArq = gerar(path.join(pasta, 'dist'));
+  const lista = execFileSync('unzip', ['-Z1', zipArq], {encoding: 'utf8'}).trim().split('\n');
+  confere(/EXPEDICAO_GRU_V\d+_\d+\.zip$/.test(zipArq) && lista.length === ARQUIVOS.length && !lista.some(f => /dados|config\.json|test\//.test(f)),
+    'ZIP sem dados, chave, config e testes');
+
+  g.servidor.close(); j.servidor.close();
+  fs.rmSync(pasta, {recursive: true, force: true});
+  console.log('\n' + (errados ? 'FALHOU: ' + errados + ' com problema, ' + certos + ' certas.' : 'OK: ' + certos + ' conferências certas, 0 com problema.'));
+  process.exit(errados ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

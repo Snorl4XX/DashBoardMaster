@@ -31,3 +31,7 @@ rota_certa/dist/
 remessas_rota_errada/dados/
 remessas_rota_errada/config.json
 remessas_rota_errada/dist/
+# Expedição GRU no servidor: chave do Google, token, configuração e pacote gerado.
+expedicao-gru/dados/
+expedicao-gru/config.json
+expedicao-gru/dist/
