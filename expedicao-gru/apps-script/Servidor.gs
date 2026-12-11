@@ -1,4 +1,4 @@
-/** SERVIDOR ORACLE V1.1 — a atualização automática da Troncal e da Secundária passa a ser feita pelo servidor da Oracle
+/** SERVIDOR ORACLE V1.2 — a atualização automática da Troncal e da Secundária passa a ser feita pelo servidor da Oracle
  * (sem gastar a cota do Apps Script). Menus, "Ir para hoje", alertas de saída e a proteção de ID continuam aqui.
  *
  * Instalação (uma vez): Extensões > Apps Script > + (Adicionar arquivo) > Script > nome "Servidor" > cole este arquivo >
@@ -14,13 +14,22 @@
  *                                         pública do servidor (aba SERVIDOR, B10): a planilha não guarda o token e só o servidor
  *                                         consegue abrir. Em até 1 minuto a aba TOKEN JMS mostra se o JMS aceitou.
  * Atualizar de V1.0 para V1.1: cole este arquivo por cima do "Servidor" e Salvar. Não precisa rodar a instalação de novo.
+ * V1.2: funciona mesmo se este projeto do Apps Script não tiver o código da Central (antes dava "planilhaExp_ is not defined").
  * IMPORTANTE: não use mais "Ativar automático — 1 hora (ambas)" do menu EXPEDIÇÃO J&T (voltaria a gastar a cota).
  * "Atualizar tudo" desse menu ainda funciona, mas roda aqui no Apps Script (gasta cota); prefira o menu do servidor.
  */
 const SERVIDOR_GRU_ = Object.freeze({ABA: 'SERVIDOR', PEDIDO: 'B9'});
 
+/** V1.2: a planilha deste projeto — pela Central, se ela estiver aqui; senão, a planilha onde o script está. */
+function planilhaServidorGRU_() {
+  if (typeof planilhaExp_ === 'function') { try { return planilhaExp_(); } catch (e) { /* Central sem configurar: usa a planilha aberta */ } }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Abra o Apps Script pela planilha (Extensões > Apps Script) e execute de novo.');
+  return ss;
+}
+
 function instalarServidorGRU() {
-  const ss = planilhaExp_();
+  const ss = planilhaServidorGRU_();
   const nomes = new Set(['atualizarExpedicaoGRU', 'atualizarSecundariaGRU']);
   const gatilhos = ScriptApp.getProjectTriggers();
   let removidos = 0;
@@ -67,13 +76,13 @@ function abaServidorGRU_(ss) {
 }
 
 function pedirAtualizacaoServidorGRU() {
-  const ss = planilhaExp_(), sh = abaServidorGRU_(ss);
+  const ss = planilhaServidorGRU_(), sh = abaServidorGRU_(ss);
   sh.getRange(SERVIDOR_GRU_.PEDIDO).setValue(Date.now());
   ss.toast('Pedido enviado ao servidor. A planilha se atualiza em 1 a 3 minutos (Troncal e depois Secundária).', 'SERVIDOR ORACLE', 10);
 }
 
 function situacaoServidorGRU() {
-  const ss = planilhaExp_(), ui = SpreadsheetApp.getUi(), sh = ss.getSheetByName(SERVIDOR_GRU_.ABA);
+  const ss = planilhaServidorGRU_(), ui = SpreadsheetApp.getUi(), sh = ss.getSheetByName(SERVIDOR_GRU_.ABA);
   if (!sh || !sh.getRange('B2').getDisplayValue()) {
     ui.alert('Servidor Oracle', 'O servidor ainda não gravou a situação nesta planilha. No servidor, rode: node expedicao.js testar', ui.ButtonSet.OK);
     return;
@@ -84,7 +93,7 @@ function situacaoServidorGRU() {
 
 // ------------------------------------------------------------------ V1.1: trocar o token do JMS pela planilha
 function trocarTokenJmsGRU() {
-  const ss = planilhaExp_(), ui = SpreadsheetApp.getUi(), sh = abaServidorGRU_(ss);
+  const ss = planilhaServidorGRU_(), ui = SpreadsheetApp.getUi(), sh = abaServidorGRU_(ss);
   let chave = null;
   try { chave = JSON.parse(String(sh.getRange('B10').getValue() || '')); } catch (e) { chave = null; }
   if (!chave || !chave.n || !chave.e || !chave.id) {

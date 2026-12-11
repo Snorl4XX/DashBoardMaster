@@ -155,6 +155,15 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
       computeDigest: (alg, v) => Array.from(crypto.createHash(alg).update(Buffer.from(v.map(b => b & 255))).digest()).map(b => (b > 127 ? b - 256 : b)),
       base64Encode: v => Buffer.from(v.map(b => b & 255)).toString('base64')}});
     vm.runInContext(fs.readFileSync(path.join(APP, 'apps-script', 'Servidor.gs'), 'utf8'), ctxGs);
+    {
+      // V1.2: o menu instala mesmo num projeto do Apps Script SEM o código da Central
+      const so = vm.createContext({SpreadsheetApp: {getActiveSpreadsheet: () => 'planilha-aberta'}});
+      vm.runInContext(fs.readFileSync(path.join(APP, 'apps-script', 'Servidor.gs'), 'utf8'), so);
+      const semCentral = so.planilhaServidorGRU_();
+      vm.runInContext('function planilhaExp_(){ return "planilha-da-central"; }', so);
+      confere(semCentral === 'planilha-aberta' && so.planilhaServidorGRU_() === 'planilha-da-central',
+        'Servidor.gs funciona com ou sem a Central no mesmo projeto do Apps Script');
+    }
     const chave = JSON.parse(cel('SERVIDOR', 10, 2).f || '{}');
     confere(chave.n && chave.n.length >= 500 && chave.e && chave.id && (fs.statSync(path.join(dados, 'chave-token.pem')).mode & 0o777) === 0o600,
       'servidor publica a chave PÚBLICA na aba SERVIDOR e guarda a privada só para o dono (600)');

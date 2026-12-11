@@ -25,7 +25,9 @@ Agora (Troncal, Secundária e os dois históricos):
   - Larguras padrão: o servidor aplica UMA VEZ em cada aba. Depois disso, se você arrastar uma coluna para
     aumentar/diminuir, ela fica do seu jeito (o servidor não volta mais).
     Para voltar tudo à largura padrão:  cd ~/expedicao-gru && node expedicao.js colunas && node expedicao.js rodar tudo
-  - Não precisa mexer no Apps Script da planilha nesta versão.
+  - Não precisa mexer no Apps Script da planilha nesta versão (para o layout).
+  - Não aparece o menu 🖥️ SERVIDOR ORACLE na planilha? Instale o apps-script/Servidor.gs (V1.2) — passo 5 abaixo.
+    A V1.2 funciona mesmo se o projeto do Apps Script não tiver o código da Central.
   - Para atualizar na hora, use a caixa 🔄 ATUALIZAR AGORA ou o menu 🖥️ SERVIDOR ORACLE. O menu antigo
     🔄 EXPEDIÇÃO J&T > "Atualizar tudo" roda o código antigo dentro do Apps Script, que ainda redimensiona tudo;
     se alguém usar e as colunas mudarem, rode o comando "colunas" acima.
