@@ -1221,6 +1221,37 @@ function JTCoreFactory_() {
     };
   }
 
+  /**
+   * V4.39 (Triagem Errada, pedido "tabelas idênticas às tabelas dinâmicas"): agrupa as remessas por níveis (ex.: rota de
+   * carregamento → segmento → número do lote), como a tabela dinâmica do Excel. Cada nível vem do maior para o menor (empate:
+   * ordem alfabética, "N/A" por último). Contagem = soma do peso das linhas (Contagem de Remessa).
+   * Volta {total, nodes: [{value, count, leaves, children}], counts: [quantos valores distintos em cada nível]}.
+   */
+  function groupTree(rows, levels) {
+    var root = {children: {}}, total = 0, distinct = levels.map(function () { return {}; });
+    (rows || []).forEach(function (r) {
+      var w = weight(r), node = root;
+      total += w;
+      levels.forEach(function (k, i) {
+        var v = norm(r[k]);
+        distinct[i][levels.slice(0, i + 1).map(function (kk) { return norm(r[kk]); }).join('\u0001')] = 1;
+        if (!node.children[v]) node.children[v] = {value: v, count: 0, children: {}};
+        node = node.children[v];
+        node.count += w;
+      });
+    });
+    function finish(map, depth) {
+      return Object.keys(map).map(function (k) { return map[k]; })
+        .sort(function (a, b) { return b.count - a.count || compareText(a.value, b.value); })
+        .map(function (n) {
+          var kids = depth < levels.length - 1 ? finish(n.children, depth + 1) : [];
+          var leaves = kids.length ? kids.reduce(function (s, x) { return s + x.leaves; }, 0) : 1;
+          return {value: n.value, count: n.count, leaves: leaves, children: kids};
+        });
+    }
+    return {total: total, nodes: finish(root.children, 0), counts: distinct.map(function (m) { return Object.keys(m).length; })};
+  }
+
   // ---------- cartões ----------
   function computeCards(cfg, allRates, rows, filters, from, to, opts) {
     var goal = cfg.goal;
@@ -1442,9 +1473,9 @@ function JTCoreFactory_() {
     dateRange: dateRange, daysBetween: daysBetween, isoWeek: isoWeek, bucketKey: bucketKey,
     goalMet: goalMet, periodRate: periodRate, rateScale: rateScale, sumErrors: sumErrors, ratesBetween: ratesBetween,
     hasFilters: hasFilters, applyFilters: applyFilters, siteKey: siteKey, inSiteList: inSiteList, countBy: countBy, distinctCount: distinctCount,
-    facets: facets, buildChart: buildChart, buildEvolution: buildEvolution, summaryTable: summaryTable,
+    facets: facets, buildChart: buildChart, buildEvolution: buildEvolution, summaryTable: summaryTable, groupTree: groupTree,
     computeCards: computeCards, weight: weight, setFilterScopes: setFilterScopes, setFacetColumns: setFacetColumns, chartDefFor: chartDefFor, inScope: inScope, setColumnSets: setColumnSets, colMatch: colMatch, shiftSelection: shiftSelection, shiftShares: shiftShares, shiftPart: shiftPart, shiftSeries: shiftSeries, chartRows: chartRows, marginalsByDim: marginalsByDim, summaryChartRows: summaryChartRows, aggregateResults: aggregateResults, aggregateShiftResults: aggregateShiftResults, aggregateQtyResults: aggregateQtyResults,
-    encodeDataset: encodeDataset, decodeDataset: decodeDataset, markUnique: markUnique, localizeValue: localizeValue, compareText: compareText, median: median
+    encodeDataset: encodeDataset, decodeDataset: decodeDataset, markUnique: markUnique, localizeValue: localizeValue, compareText: compareText, median: median, norm: norm
   };
 }
 

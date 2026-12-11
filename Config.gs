@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.38.6',
+  VERSION: '4.39.0',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -864,6 +864,20 @@ const ALL_INDICATORS_ = Object.freeze({
       {key: 'dockStop', groupBy: ['dock', 'destination'], title: {pt: 'Docas mais afetadas', zh: '受影响最多的月台'}},
       {key: 'shiftDock', groupBy: ['shift', 'dock'], topPerGroup: 3, skipNA: true, title: {pt: 'Turno × docas mais ofensoras', zh: '各班次责任月台'}}
     ],
+    // V4.39 (pedido, prints das tabelas dinâmicas): duas tabelas no painel, no padrão da "Segmentos ofensores" do Envio Errado.
+    // layout 'tree' = células da rota e do segmento juntas (mescladas), uma linha por lote; 'outline' = linha da rota com o total
+    // e os segmentos embaixo. Cada tabela tem os próprios seletores de turno e de tipo de erro; a linha abre as remessas dela.
+    groupTables: {
+      selectors: ['shift', 'errorType'],
+      labels: {dockDest: {pt: 'Rota de carregamento', zh: '装车线路'}, segmentPair: {pt: 'Segmento (1º e 2º)', zh: '一段码+二段码'},
+        lot: {pt: 'Número do lote', zh: '包号'}, count: {pt: 'Contagem de remessa', zh: '运单号'}},
+      tables: [
+        {key: 'routeSegLot', layout: 'tree', levels: ['dockDest', 'segmentPair', 'lot'],
+          title: {pt: 'Rota de carregamento × segmento × lote', zh: '装车线路 × 段码 × 包号'}},
+        {key: 'routeSeg', layout: 'outline', levels: ['dockDest', 'segmentPair'],
+          title: {pt: 'Rota de carregamento × segmento', zh: '装车线路 × 段码'}}
+      ]
+    },
     table: [
       ['date', 'Data', '日期'], ['shipment', 'Remessa', '运单号'], ['shift', 'Turno', '班次'],
       ['offenderBase', 'Base ofensora', '责任网点'], ['segmentPair', 'Segmento (1º e 2º)', '一段码+二段码'], ['errorType', 'Tipo de triagem errada', '错分类型'],
@@ -2041,6 +2055,8 @@ function usedFields_(cfg) {
   (cfg.table || []).forEach(c => set[c[0]] = 1);
   (cfg.topCards || []).forEach(k => set[k] = 1);
   if (cfg.summaryTable) cfg.summaryTable.groupBy.forEach(k => set[k] = 1);
+  // V4.39: tabelas agrupadas (Triagem Errada) — os níveis e os seletores de cada tabela.
+  if (cfg.groupTables) { (cfg.groupTables.selectors || []).forEach(k => set[k] = 1); cfg.groupTables.tables.forEach(t => t.levels.forEach(k => set[k] = 1)); }
   (cfg.pivotTables || []).forEach(p => p.groupBy.forEach(k => set[k] = 1));
   (cfg.rankPanels || []).forEach(p => { set[p.dim] = 1; if (p.extra) set[p.extra] = 1; if (p.groupBy) set[p.groupBy] = 1; });
   (cfg.valueCards || []).forEach(v => { set[v.field] = 1; });
@@ -2089,6 +2105,7 @@ function catalogEntry_(cfg) {
     labels: usedFields_(cfg).reduce((o, k) => { o[k] = dimLabel_(cfg, k); return o; }, {}),
     charts: cfg.charts, table: cfg.table, topCards: cfg.topCards || [],
     summaryTable: cfg.summaryTable || null,
+    groupTables: cfg.groupTables || null,
     pivotTables: cfg.pivotTables || [],
     rankPanels: cfg.rankPanels || [],
     docks: cfg.docks || null,

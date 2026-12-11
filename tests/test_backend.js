@@ -1972,6 +1972,24 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     check(bd.map(x => x.label + ':' + x.value).join() === 'N/A:3,T1:1,T2:1', 'Turnos da janela: quantidade de cada turno (peso das linhas agrupadas)', bd);
     C.setColumnSets({});
   }
+  // V4.39: Triagem Errada — tabelas por rota (rota → segmento → lote): contagem por nível, ordem da maior, vazio = N/A no fim,
+  // linhas agrupadas pesam o qty e o número de itens distintos de cada nível (o mesmo lote em dois segmentos conta duas vezes).
+  {
+    const gt = C.groupTree([
+      {dockDest: 'ROTA B', segmentPair: 'SP,391-18', lot: 'L1'}, {dockDest: 'ROTA B', segmentPair: 'SP,391-18', lot: 'L1'},
+      {dockDest: 'ROTA B', segmentPair: 'SP,391-18', lot: ''}, {dockDest: 'ROTA B', segmentPair: 'MG,376-00', lot: 'L1'},
+      {dockDest: 'ROTA A', segmentPair: 'GRU,430-00', lot: 'L9', qty: 5}, {dockDest: '', segmentPair: 'SP,402-03', lot: 'L2'}],
+      ['dockDest', 'segmentPair', 'lot']);
+    const flat = n => n.value + ':' + n.count + '/' + n.leaves + (n.children.length ? '[' + n.children.map(flat).join() + ']' : '');
+    check(gt.total === 10 && gt.nodes.map(flat).join() === 'ROTA A:5/1[GRU,430-00:5/1[L9:5/1]],ROTA B:4/3[SP,391-18:3/2[L1:2/1,N/A:1/1],MG,376-00:1/1[L1:1/1]],N/A:1/1[SP,402-03:1/1[L2:1/1]]' &&
+      gt.counts.join() === '3,4,5' && C.groupTree([], ['dockDest']).total === 0 && C.groupTree(null, ['dockDest']).nodes.length === 0 &&
+      C.norm('') === 'N/A' && C.norm('x') === 'x',
+      'Tabelas por rota: rota → segmento → lote com a contagem, a ordem e as linhas de cada grupo', gt.nodes.map(flat).join());
+    const se = ctx.getIndicatorConfig_('sorting_error'), cat = ctx.catalogEntry_ ? ctx.catalogEntry_(se) : null;
+    check(!!se.groupTables && se.groupTables.tables.map(x => x.key + ':' + x.layout + ':' + x.levels.join('>')).join() === 'routeSegLot:tree:dockDest>segmentPair>lot,routeSeg:outline:dockDest>segmentPair' &&
+      se.groupTables.selectors.join() === 'shift,errorType' && (!cat || (cat.groupTables === se.groupTables && ['dockDest', 'segmentPair', 'lot', 'shift', 'errorType'].every(k => cat.labels[k]))),
+      'Triagem Errada: as duas tabelas por rota (seletores de turno e de tipo de erro) chegam ao painel', se.groupTables);
+  }
   // V4.38.2: Extravio — gráfico "Remessas mais caras": uma coluna por remessa com o valor extraviado, da maior para a menor.
   {
     const defA = ctx.getIndicatorConfig_('loss').charts.filter(d => d.key === 'topAmount')[0];

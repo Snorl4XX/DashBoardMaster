@@ -638,6 +638,32 @@ select:focus,input[type=date]:focus,.find input:focus{border-color:var(--red);bo
 .data-table td.num,.data-table th.num{text-align:right;font-variant-numeric:tabular-nums}
 .data-table td .mini-bar{display:inline-block;height:6px;border-radius:99px;background:var(--red);vertical-align:middle;margin-right:8px;opacity:.85}
 .data-table mark{background:var(--mark);color:#1F2430;border-radius:3px;padding:0 1px}
+/* V4.39: tabelas por rota (Triagem Errada) — células mescladas como na tabela dinâmica do Excel */
+#groupTables{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+#groupTables>.gt-card{min-width:0}
+#groupTables:empty{display:none}
+.gt-tools{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-top:12px}
+.gt-pick{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto}
+.gt-pick .select-wrap{width:340px;max-width:100%;min-width:0}
+.gt-tools .drill-shift-label{white-space:nowrap}
+.gt-pick select{height:36px;font-size:12.5px;border-radius:10px}
+.gt-table tbody tr:nth-child(even) td{background:none}
+.gt-table tbody td.gt-span{vertical-align:top;background:var(--card);border-right:1px solid var(--line);white-space:normal;min-width:120px;overflow:visible}
+/* o nome da rota/segmento acompanha a rolagem dentro do grupo (grupos com muitas linhas) */
+.gt-table .gt-stick{position:sticky;top:58px}
+.gt-table tbody td.gt-l0{font-weight:800;color:var(--ink)}
+.gt-table .gt-name{display:block}
+.gt-table .gt-sub{display:block;font-size:10.5px;font-weight:700;color:var(--muted);margin-top:2px}
+.gt-table tbody tr.gt-g0 td{border-top:2px solid var(--line)}
+.gt-table tbody tr.gt-g1 td{border-top:1px solid var(--line)}
+.gt-table tbody tr:first-child td{border-top:0}
+.gt-table tbody tr[data-drill]:hover td.gt-span{background:var(--card)}
+.gt-table tbody tr td.gt-span[data-drill]:hover{background:var(--red-50);cursor:pointer}
+.gt-table tbody tr.gt-group td{background:var(--soft-2);font-weight:800;border-top:2px solid var(--line)}
+.gt-table tbody tr.gt-group:first-child td{border-top:0}
+.gt-table tbody tr.gt-total td{background:var(--soft-2);border-top:2px solid var(--red);font-weight:800}
+.gt-table tbody tr.gt-group[data-drill]:hover td,.gt-table tbody tr.gt-total[data-drill]:hover td{background:var(--red-50)}
+.gt-note{margin:8px 2px 0}
 /* Painéis de docas (padrão dos gráficos da planilha "Falta Expedição") */
 #rankPanels{display:grid;gap:12px;margin-top:12px}
 #rankPanels:empty{display:none}

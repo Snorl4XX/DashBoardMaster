@@ -95,7 +95,9 @@
       fetchingDaysHint: 'Esses dias ainda não tinham a lista do JMS (download com erro ou ainda não feito). Já foram pedidos agora: os gráficos se completam sozinhos, sem recarregar a página.',
       renderFail: 'Parte do painel não pôde ser mostrada com este período; o resto foi atualizado. Mande um print deste aviso: {p}',
       partOrderKind: 'Pedidos principais/filhos', partCards: 'Cartões', partDetail: 'Situação do detalhe', partCharts: 'Gráficos',
-      partSummary: 'Resultados', partRank: 'Painéis de ranking', partMetric: 'Painéis de números', partCross: 'Tabelas cruzadas', partTable: 'Tabela',
+      partSummary: 'Resultados', partGroup: 'Tabelas por rota', gtType: 'Tipo de erro', gtAllTypes: 'Todos os tipos', gtTotal: 'Total geral',
+      gtN_dockDest: '{n} rotas', gtN_segmentPair: '{n} segmentos', gtN_lot: '{n} lotes', gtCapped: 'Mostrando {n} de {m} linhas. Escolha um turno ou um tipo de erro para ver o resto.',
+      gtShare: '% do total', partRank: 'Painéis de ranking', partMetric: 'Painéis de números', partCross: 'Tabelas cruzadas', partTable: 'Tabela',
       gapSoon: 'Lista com {a} de {b} do JMS: nova conferência em até 1 h',
       gapJms: 'O JMS entregou {a} de {b} remessas na lista: nova tentativa automática',
       gapBadge: 'Lista menor que o JMS em {d} dia(s)',
@@ -305,7 +307,9 @@
       fetchingDaysHint: '这些日期还没有 JMS 明细（下载出错或尚未下载），已立即请求：图表会自动补全，无需刷新页面。',
       renderFail: '该期间面板部分内容无法显示，其余已更新。请截图此提示：{p}',
       partOrderKind: '主/子单', partCards: '卡片', partDetail: '明细状态', partCharts: '图表',
-      partSummary: '结果', partRank: '排行面板', partMetric: '数字面板', partCross: '交叉表', partTable: '表格',
+      partSummary: '结果', partGroup: '线路表', gtType: '错分类型', gtAllTypes: '全部类型', gtTotal: '总计',
+      gtN_dockDest: '{n} 条线路', gtN_segmentPair: '{n} 个段码', gtN_lot: '{n} 个包号', gtCapped: '显示 {n} / {m} 行。选择班次或错分类型查看其余部分。',
+      gtShare: '占总数', partRank: '排行面板', partMetric: '数字面板', partCross: '交叉表', partTable: '表格',
       gapSoon: '明细 {a} / JMS {b} 票：1 小时内重新核对',
       gapJms: 'JMS 明细只返回了 {b} 票中的 {a} 票：将自动重试',
       gapBadge: '{d} 天明细少于 JMS',
@@ -1423,6 +1427,7 @@
     passo(t('partDetail'), function () { renderDetailStatus(c); });
     passo(t('partCharts'), function () { renderCharts(c); });
     passo(t('partSummary'), function () { renderSummaryTable(c); });
+    passo(t('partGroup'), function () { renderGroupTables(c); });
     passo(t('partRank'), function () { renderRankPanels(c); });
     passo(t('partMetric'), function () { renderMetricPanels(c); });
     passo(t('partCross'), function () { renderCrossTables(c); });
@@ -3672,6 +3677,162 @@
       '</h2></div><span class="count">' + esc(t('topOf', {n: st.rows.length, m: fmtInt(st.groups)})) + '</span></div>' +
       '<div class="table-scroll" style="max-height:420px"><table class="data-table"><thead><tr>' + head + '</tr></thead><tbody>' +
       (body || '<tr class="empty-row"><td colspan="' + (cols.length + 2) + '">' + esc(t('noRows')) + '</td></tr>') + '</tbody></table></div>';
+  }
+
+  // ------------------------------------------------------------------ tabelas por rota (Triagem Errada)
+  /**
+   * V4.39 (pedido, prints das tabelas dinâmicas do Excel): "Rota de carregamento × segmento × lote" com as células da rota e do
+   * segmento mescladas, e "Rota de carregamento × segmento" com a linha da rota (total) e os segmentos embaixo. No padrão da
+   * "Segmentos ofensores"; cada tabela tem os próprios seletores (turno e tipo de erro) e cada linha ou célula abre as remessas.
+   */
+  var GT_MAX_ROWS = 800;
+  function gtSel(key) {
+    var all = state.gtSel || (state.gtSel = {});
+    return all[key] || (all[key] = {});
+  }
+  function gtShiftOf(r) { var v = String(r.shift || ''); return /^T[123]$/.test(v) ? v : 'NA'; }
+  function renderGroupTables(c) {
+    var box = $('#groupTables');
+    if (!box) {
+      var sc = $('#summaryCard');
+      if (!sc) return;
+      box = document.createElement('section');
+      box.id = 'groupTables'; box.setAttribute('aria-live', 'polite');
+      sc.parentNode.insertBefore(box, sc.nextSibling);
+    }
+    var g = c.groupTables;
+    if (!g || !g.tables || !g.tables.length || !state.data || state.data.summary) { box.innerHTML = ''; return; }
+    box.innerHTML = g.tables.map(function (tb) { return '<section class="card table-card gt-card" data-gt="' + esc(tb.key) + '"></section>'; }).join('');
+    g.tables.forEach(function (tb) { renderGroupTable(c, tb); });
+  }
+  function renderGroupTable(c, tb, focusSel) {
+    var card = $$('[data-gt]').filter(function (x) { return x.getAttribute('data-gt') === tb.key; })[0];
+    if (!card) return;
+    var g = c.groupTables, keys = g.selectors || [], sel = gtSel(tb.key), base = state.filtered || [];
+    keys.forEach(function (k) { if (!sel[k]) sel[k] = 'all'; });
+    var valOf = function (r, k) { return k === 'shift' ? gtShiftOf(r) : Core.norm(r[k]); };
+    var pass = function (r, skip) {
+      for (var i = 0; i < keys.length; i++) { var k = keys[i]; if (k !== skip && sel[k] !== 'all' && valOf(r, k) !== sel[k]) return false; }
+      return true;
+    };
+    // Quantidade de cada opção com os outros seletores aplicados (como os turnos da janela de remessas).
+    var counts = {};
+    keys.forEach(function (k) {
+      var m = counts[k] = {all: 0};
+      base.forEach(function (r) { if (!pass(r, k)) return; var w = Core.weight(r), v = valOf(r, k); m[v] = (m[v] || 0) + w; m.all += w; });
+    });
+    var rows = base.filter(function (r) { return pass(r); });
+    var tree = Core.groupTree(rows, tb.levels), lv = tb.levels, nl = lv.length, layout = tb.layout === 'outline' ? 'outline' : 'tree';
+    var lab = function (k) { return (g.labels && g.labels[k]) || dimLabel(k); };
+    var kicker = L(c.name) + ' · ' + L(tb.title);
+    // Seletores escolhidos: viram filtro da janela (linhas já filtradas) e aparecem nos valores dela.
+    var extra = [], fixed = {};
+    keys.forEach(function (k) {
+      if (sel[k] === 'all') return;
+      if (k === 'shift') { extra.push([t('drillShiftLabel'), sel.shift === 'NA' ? t('drillNoShift') : sel.shift, SHIFT_HOURS[sel.shift] || '']); if (sel.shift !== 'NA') fixed.shift = sel.shift; }
+      else extra.push([k === 'errorType' ? t('gtType') : L(dimLabel(k)), vlabel(k, sel[k])]);
+    });
+    var spec = function (path, upto, n) {
+      var w = {}, names = [];
+      for (var j = 0; j <= upto; j++) { w[lv[j]] = path[j].value; names.push(vlabel(lv[j], path[j].value)); }
+      Object.keys(fixed).forEach(function (k) { w[k] = fixed[k]; });
+      return {kicker: kicker, title: names.join(' · '), where: w, base: rows, shown: n, shownLabel: t('drillShownTable'), total: tree.total, extra: extra};
+    };
+    var cnt = function (n, max) {
+      return '<td class="num"><span class="mini-bar" style="width:' + (max ? Math.round(n / max * 70) : 0) + 'px"></span>' + fmtInt(n) + '</td>' +
+        '<td class="num">' + fmtPct(tree.total ? n / tree.total * 100 : 0, 1) + '</td>';
+    };
+    var head, body = '', all = 0, shownN = 0, cols;
+    if (layout === 'tree') {
+      // Uma linha por item do último nível; as células dos níveis de cima ficam mescladas (rowspan), como no Excel.
+      var leaves = [];
+      (function walk(nodes, path) {
+        nodes.forEach(function (n) { var p = path.concat([n]); if (p.length < nl && n.children.length) walk(n.children, p); else leaves.push(p); });
+      })(tree.nodes, []);
+      var shown = leaves.slice(0, GT_MAX_ROWS), maxLeaf = 0;
+      all = leaves.length; shownN = shown.length; cols = nl + 2;
+      shown.forEach(function (p) { maxLeaf = Math.max(maxLeaf, p[nl - 1].count); });
+      head = lv.map(function (k) { return '<th>' + esc(L(lab(k))) + '<small>' + esc(Lo(lab(k))) + '</small></th>'; }).join('');
+      body = shown.map(function (p, i) {
+        var cells = '', start = -1;
+        for (var d = 0; d < nl - 1; d++) {
+          if (i > 0 && shown[i - 1][d] === p[d]) continue;
+          if (start < 0) start = d;
+          var span = 1;
+          while (i + span < shown.length && shown[i + span][d] === p[d]) span++;
+          cells += '<td class="gt-span gt-l' + d + '" rowspan="' + span + '"' + drillAttr('gt:' + tb.key + ':' + i + ':' + d, spec(p, d, p[d].count)) + '>' +
+            '<div class="gt-stick"><span class="gt-name">' + esc(vlabel(lv[d], p[d].value)) + '</span><small class="gt-sub">' + esc(fmtInt(p[d].count)) + '</small></div></td>';
+        }
+        var leaf = p[nl - 1];
+        return '<tr class="' + (start === 0 ? 'gt-g0' : start > 0 ? 'gt-g1' : '') + '"' + drillAttr('gt:' + tb.key + ':' + i, spec(p, nl - 1, leaf.count)) + '>' + cells +
+          '<td class="gt-leaf">' + esc(vlabel(lv[nl - 1], leaf.value)) + '</td>' + cnt(leaf.count, maxLeaf) + '</tr>';
+      }).join('');
+    } else {
+      // Linha da rota com o total e os itens de baixo recuados (layout "compacto" da tabela dinâmica).
+      var flat = [], maxD = [];
+      (function walk(nodes, path) {
+        nodes.forEach(function (n) {
+          var p = path.concat([n]), d = p.length - 1;
+          flat.push(p); maxD[d] = Math.max(maxD[d] || 0, n.count);
+          if (p.length < nl) walk(n.children, p);
+        });
+      })(tree.nodes, []);
+      var part = flat.slice(0, GT_MAX_ROWS);
+      all = flat.length; shownN = part.length; cols = 3;
+      head = '<th>' + esc(lv.map(function (k) { return L(lab(k)); }).join(' › ')) + '<small>' + esc(lv.map(function (k) { return Lo(lab(k)); }).join(' › ')) + '</small></th>';
+      body = part.map(function (p, i) {
+        var d = p.length - 1, n = p[d];
+        return '<tr class="gt-o gt-o' + d + (d < nl - 1 ? ' gt-group' : '') + '"' + drillAttr('gt:' + tb.key + ':' + i, spec(p, d, n.count)) + '>' +
+          '<td style="padding-left:' + (12 + d * 22) + 'px">' + esc(vlabel(lv[d], n.value)) + '</td>' + cnt(n.count, maxD[d]) + '</tr>';
+      }).join('');
+    }
+    var countLabel = lab('count');
+    head += '<th class="num">' + esc(L(countLabel)) + '<small>' + esc(Lo(countLabel)) + '</small></th><th class="num">' + esc(t('gtShare')) + '</th>';
+    if (body) {
+      body += '<tr class="gt-total"' + drillAttr('gt:' + tb.key + ':total', {kicker: kicker, title: L(tb.title) + ' · ' + t('gtTotal'), where: Object.keys(fixed).length ? fixed : {},
+        base: rows, shown: tree.total, shownLabel: t('drillShownTable'), total: tree.total, extra: extra}) + '><td colspan="' + (cols - 2) + '">' + esc(t('gtTotal')) + '</td>' +
+        '<td class="num">' + fmtInt(tree.total) + '</td><td class="num">' + fmtPct(100, 1) + '</td></tr>';
+    }
+    // Seletores: turno em botões (com as horas e a quantidade) e os outros campos numa lista.
+    var tools = keys.map(function (k) {
+      var m = counts[k];
+      if (k === 'shift') {
+        var opts = [['all', t('drillAllShifts'), m.all]].concat(['T1', 'T2', 'T3'].map(function (x) { return [x, x, m[x] || 0, SHIFT_HOURS[x]]; }))
+          .concat(m.NA || sel.shift === 'NA' ? [['NA', t('drillNoShift'), m.NA || 0]] : []);
+        return '<div class="drill-shifts gt-shifts"><span class="drill-shift-label">' + esc(t('drillShiftLabel')) + '</span><div class="seg" role="tablist">' + opts.map(function (o) {
+          var on = sel.shift === o[0];
+          return '<button type="button" role="tab" data-gts="' + o[0] + '" aria-selected="' + on + '"' + (o[2] || on || o[0] === 'all' ? '' : ' disabled') + '>' +
+            (SHIFT_COLORS[o[0]] ? '<i class="dot" style="background:' + SHIFT_COLORS[o[0]] + '"></i>' : '') + esc(o[1]) +
+            (o[3] ? '<span class="sh-h"> · ' + esc(o[3]) + '</span>' : '') + ' <em>' + fmtInt(o[2]) + '</em></button>';
+        }).join('') + '</div></div>';
+      }
+      var vals = Object.keys(m).filter(function (v) { return v !== 'all'; });
+      if (sel[k] !== 'all' && vals.indexOf(sel[k]) < 0) { vals.push(sel[k]); m[sel[k]] = 0; }
+      vals.sort(function (a, b) { return m[b] - m[a] || Core.compareText(a, b); });
+      var name = k === 'errorType' ? t('gtType') : L(dimLabel(k));
+      return '<label class="gt-pick"><span class="drill-shift-label">' + esc(name) + '</span><span class="select-wrap"><select data-gtk="' + esc(k) + '" aria-label="' + esc(name) + '">' +
+        '<option value="all">' + esc((k === 'errorType' ? t('gtAllTypes') : t('drillAllShifts')) + ' (' + fmtInt(m.all) + ')') + '</option>' +
+        vals.map(function (v) { return '<option value="' + esc(v) + '"' + (sel[k] === v ? ' selected' : '') + '>' + esc(vlabel(k, v) + ' (' + fmtInt(m[v]) + ')') + '</option>'; }).join('') +
+        '</select></span></label>';
+    }).join('');
+    var counted = lv.map(function (k, i) {
+      var s = t('gtN_' + k, {n: fmtInt(tree.counts[i])});
+      return s === 'gtN_' + k ? fmtInt(tree.counts[i]) + ' ' + L(lab(k)) : s;
+    }).join(' · ');
+    card.innerHTML = '<div class="section-head"><div><span class="kicker">' + esc(t('details')) + '</span><h2>' + esc(L(tb.title)) +
+      ' <small class="muted" style="font-weight:600">' + esc(Lo(tb.title)) + '</small>' + (detailIsPartial() ? '<span class="partial-tag">' + esc(t('partial')) + '</span>' : '') +
+      '</h2></div><span class="count">' + esc(counted) + '</span></div>' +
+      (tools ? '<div class="gt-tools">' + tools + '</div>' : '') +
+      '<div class="table-scroll"><table class="data-table gt-table gt-' + layout + '"><thead><tr>' + head + '</tr></thead><tbody>' +
+      (body || '<tr class="empty-row"><td colspan="' + cols + '">' + esc(t('noRows')) + '</td></tr>') + '</tbody></table></div>' +
+      (shownN < all ? '<p class="note gt-note">' + esc(t('gtCapped', {n: fmtInt(shownN), m: fmtInt(all)})) + '</p>' : '');
+    $$('button[data-gts]', card).forEach(function (b) {
+      b.addEventListener('click', function () { sel.shift = b.getAttribute('data-gts'); renderGroupTable(c, tb, 'button[data-gts="' + sel.shift + '"]'); });
+    });
+    $$('select[data-gtk]', card).forEach(function (s) {
+      s.addEventListener('change', function () { var k = s.getAttribute('data-gtk'); sel[k] = s.value; renderGroupTable(c, tb, 'select[data-gtk="' + k + '"]'); });
+    });
+    if (focusSel) { var f = card.querySelector(focusSel); if (f) try { f.focus(); } catch (e) { /* sem foco */ } }
   }
 
   // ------------------------------------------------------------------ painéis de docas (padrão dos gráficos da planilha "Falta Expedição")

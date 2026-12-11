@@ -4,6 +4,26 @@ Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, p
 
 *Feito por Caike Oliveira.*
 
+## V4.39.0 — Triagem Errada: tabelas por rota de carregamento
+
+Pedido: duas tabelas iguais às tabelas dinâmicas dos prints, no padrão da tabela "Segmentos ofensores", com a escolha do turno,
+a escolha do tipo de erro e o clique na linha mostrando as remessas.
+
+- **Rota de carregamento × segmento × lote** (装车线路 × 段码 × 包号): Rota de carregamento | Segmento (1º e 2º) | Número do
+  lote | Contagem de remessa. As células da rota e do segmento ficam **mescladas**, como no Excel, com o total do grupo embaixo do
+  nome. Em rota com muitas linhas, o nome acompanha a rolagem.
+- **Rota de carregamento × segmento** (装车线路 × 段码): a linha da rota com o total (ex.: DC GRU-SP 227) e os segmentos embaixo.
+- **Ordem:** da maior contagem para a menor (rota, depois segmento, depois lote). Linha **Total geral** no fim. Coluna "% do
+  total" e barrinha vermelha, como na "Segmentos ofensores".
+- **Turno em cada tabela:** Todos / T1 (06h–14h) / T2 (14h–22h) / T3 (22h–06h), com a quantidade de cada um ("Sem turno" aparece
+  só quando houver).
+- **Tipo de erro em cada tabela:** "Todos os tipos" ou um tipo da lista, com a quantidade. Cada tabela guarda a própria escolha.
+  Os filtros do topo do painel continuam valendo para as duas.
+- **Clique:** na linha do lote, na célula da rota, na célula do segmento, na linha da rota ou no Total geral. Abre a janela de
+  remessas (Excel e CSV), já com o turno e o tipo escolhidos na tabela.
+- **Lote vazio** aparece como VOLUMOSOS (regra do painel desde a V4.25; no Excel aparece "(em branco)"). Rota sem cadastro de
+  doca aparece como "Sem informação".
+
 ## V4.38.6 — Extravio sem espaço vazio: gráficos lado a lado
 
 Pedido: "Não deixe espaço vazio no Extravio, deixa um do lado do outro" (prints de "Origens do pedido com mais extravios" e
