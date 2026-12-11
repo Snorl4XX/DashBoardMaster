@@ -12,6 +12,30 @@ API do Google Sheets — em segundos, sem o limite de tempo do Apps Script.
   - Token do JMS: usa o mesmo do Monitor de Recebimento (atualizou lá, vale aqui). Ou um próprio: bash token.sh.
   - A chave do Google fica em dados/google.json (só o seu usuário lê). Nunca vai no ZIP, na tela ou no registro.
 
+VERSÃO 1.4 — trocar o token do JMS pela planilha (sem entrar na Oracle)
+=======================================================================
+  - Nova aba TOKEN JMS: mostra qual token está em uso, se o JMS aceitou e o passo a passo.
+  - Menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS: cole o authToken e OK. Em até 1 minuto a aba TOKEN JMS mostra se o
+    JMS aceitou; se aceitou, o servidor já atualiza as programações.
+    SEGURANÇA: o token NÃO fica na planilha. Ele vai criptografado com a chave pública do servidor (aba SERVIDOR, B10);
+    só o servidor abre (chave privada em dados/chave-token.pem, nunca vai no ZIP). NÃO cole o token em nenhuma célula:
+    ficaria no histórico de versões e qualquer editor veria.
+  - TOKEN DO JMS DESATUALIZADO: quando o JMS recusa o token, aparece em vermelho no topo das programações (ao lado do
+    botão ATUALIZAR), na aba TOKEN JMS e num aviso que abre sozinho para quem abrir a planilha.
+  - Token colado (planilha ou bash token.sh) venceu, mas o do Monitor de Recebimento funciona? O servidor volta sozinho
+    para o do Monitor.
+
+Como atualizar para a 1.4
+  1) No servidor (NÃO reinstale e NÃO apague a pasta dados/):
+       cd ~ && sudo systemctl stop expedicao-gru.timer
+       cp -a expedicao-gru "expedicao-gru-backup-$(date +%Y%m%d-%H%M)"
+       unzip -o EXPEDICAO_GRU_V1_4.zip
+       cd ~/expedicao-gru && node expedicao.js rodar tudo
+       sudo systemctl start expedicao-gru.timer
+  2) Na planilha: Extensões > Apps Script > arquivo "Servidor" > apague tudo e cole o apps-script/Servidor.gs deste ZIP >
+     Salvar (💾). Não precisa rodar a instalação de novo. Recarregue a planilha: o menu 🖥️ SERVIDOR ORACLE ganha
+     "🔑 Trocar token do JMS".
+
 VERSÃO 1.3 — hoje, amanhã e depois voltam a atualizar
 =====================================================
 O que travava (achado em teste com a planilha e o JMS simulados):
@@ -35,7 +59,7 @@ Agora:
 Como atualizar para a 1.3 (no servidor; NÃO reinstale e NÃO apague a pasta dados/)
   cd ~ && sudo systemctl stop expedicao-gru.timer
   cp -a expedicao-gru "expedicao-gru-backup-$(date +%Y%m%d-%H%M)"
-  unzip -o EXPEDICAO_GRU_V1_3.zip
+  unzip -o EXPEDICAO_GRU_V1_4.zip
   cd ~/expedicao-gru && node expedicao.js rodar tudo
   node expedicao.js diagnosticar
   sudo systemctl start expedicao-gru.timer

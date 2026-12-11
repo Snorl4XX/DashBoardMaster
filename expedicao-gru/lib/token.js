@@ -50,11 +50,15 @@ function tokenJms(cfg) {
   return {token: '', fonte: ''};
 }
 
-function gravarToken(cfg, texto) {
+function gravarToken(cfg, texto, origem) {
   const t = limparToken(texto);
   if (!/^[\x21-\x7e]{8,}$/.test(t)) throw new Error('Isso não parece um AuthToken do JMS. Copie só o valor (sem espaços).');
-  fs.writeFileSync(cfg.arq.jms, JSON.stringify({authtoken: t, salvoEm: new Date().toISOString()}), {mode: 0o600});
+  fs.writeFileSync(cfg.arq.jms, JSON.stringify({authtoken: t, salvoEm: new Date().toISOString(), origem: origem || 'servidor'}), {mode: 0o600});
   return t;
 }
+/** De onde veio o token próprio: {origem: 'planilha' | 'servidor', salvoEm} (sem o token). */
+function infoTokenProprio(cfg) {
+  try { const j = JSON.parse(fs.readFileSync(cfg.arq.jms, 'utf8')); return {origem: j.origem || 'servidor', salvoEm: j.salvoEm || ''}; } catch (e) { return null; }
+}
 
-module.exports = {tokenJms, gravarToken, limparToken, tokenDoMonitor};
+module.exports = {tokenJms, gravarToken, limparToken, tokenDoMonitor, infoTokenProprio};

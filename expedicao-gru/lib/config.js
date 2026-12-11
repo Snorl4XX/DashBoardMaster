@@ -43,7 +43,8 @@ function carregarConfig() {
   fs.mkdirSync(cfg.pastaDados, {recursive: true, mode: 0o700});
   const d = n => path.join(cfg.pastaDados, n);
   cfg.arq = {chave: d('google.json'), tokenGoogle: d('google-token.json'), jms: d('jms.json'), propriedades: d('propriedades.json'),
-    cache: d('cache.json'), estado: d('estado.json'), registro: d('expedicao.log'), trava: d('rodando.lock')};
+    cache: d('cache.json'), estado: d('estado.json'), registro: d('expedicao.log'), trava: d('rodando.lock'),
+    chaveToken: d('chave-token.pem')};
   const candidatos = [cfg.monitorPasta, path.join(PASTA_APP, '..', 'monitor-recebimento'), path.join(os.homedir(), 'monitor-recebimento')].filter(Boolean);
   cfg.monitorPasta = candidatos.find(p => fs.existsSync(path.join(p, 'dados', 'recebimento.db'))) || candidatos[0];
   cfg.sheetsUrl = process.env.EXP_SHEETS_URL || '';

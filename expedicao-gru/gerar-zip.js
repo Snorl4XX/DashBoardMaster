@@ -12,7 +12,7 @@ const {version} = require('./package.json');
 
 const ARQUIVOS = ['expedicao.js', 'package.json', 'LEIA-ME.txt', 'instalar-nuvem.sh', 'configurar.sh', 'token.sh',
   'gs/Central.gs', 'gs/Secundaria.gs', 'apps-script/Servidor.gs',
-  'lib/config.js', 'lib/fetch-worker.js', 'lib/google.js', 'lib/planilha.js', 'lib/script.js', 'lib/syncfetch.js', 'lib/token.js'];
+  'lib/cofre.js', 'lib/config.js', 'lib/fetch-worker.js', 'lib/google.js', 'lib/planilha.js', 'lib/script.js', 'lib/syncfetch.js', 'lib/token.js'];
 
 function gerar(saida) {
   const faltando = fs.readdirSync(path.join(__dirname, 'lib')).map(f => 'lib/' + f).filter(f => ARQUIVOS.indexOf(f) < 0);

@@ -257,7 +257,8 @@ function ocultarAbasAuxiliaresExp_(ss){
   for(const s of programacoes)if(s.isSheetHidden())s.showSheet();
   const atual=ss.getActiveSheet();
   if(atual&&!nomes.has(atual.getName()))ss.setActiveSheet(programacoes[0]);
-  for(const s of ss.getSheets())if(!nomes.has(s.getName())&&!s.isSheetHidden())s.hideSheet();
+  // Servidor V1.4: a aba TOKEN JMS (trocar o token pela planilha) fica visível.
+  for(const s of ss.getSheets())if(!nomes.has(s.getName())&&s.getName()!=='TOKEN JMS'&&!s.isSheetHidden())s.hideSheet();
 }
 function fundoLinhasExp_(sh,start,rows,N){
   sh.getRange(start,1,rows.length,N).setBackgrounds(rows.map((r,i)=>Array(N).fill(ficticiaExp_(r)?'#FFF2CC':(i%2?'#F5F6F8':'#FFFFFF')))).setFontColor('#151515');

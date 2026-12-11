@@ -120,6 +120,49 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   confere(r.codigo === 0 && /JMS — Troncal/.test(r.saida) && /só PLANEJADO/.test(r.saida) && /TSTDIGITADO1/.test(r.saida) && r.saida.indexOf(TOKEN) < 0,
     'diagnosticar: JMS por dia e status, e a linha sem corte apontada (sem o token)');
 
+  console.log('\n[4c] V1.4: trocar o token do JMS pela planilha (aba TOKEN JMS)');
+  {
+    const vm = require('vm');
+    // o mesmo código que vai na planilha (apps-script/Servidor.gs), com o Utilities do Apps Script
+    const ctxGs = vm.createContext({Utilities: {DigestAlgorithm: {SHA_256: 'sha256'}, getUuid: () => crypto.randomUUID(),
+      computeDigest: (alg, v) => Array.from(crypto.createHash(alg).update(Buffer.from(v.map(b => b & 255))).digest()).map(b => (b > 127 ? b - 256 : b)),
+      base64Encode: v => Buffer.from(v.map(b => b & 255)).toString('base64')}});
+    vm.runInContext(fs.readFileSync(path.join(APP, 'apps-script', 'Servidor.gs'), 'utf8'), ctxGs);
+    const chave = JSON.parse(cel('SERVIDOR', 10, 2).f || '{}');
+    confere(chave.n && chave.n.length >= 500 && chave.e && chave.id && (fs.statSync(path.join(dados, 'chave-token.pem')).mode & 0o777) === 0o600,
+      'servidor publica a chave PÚBLICA na aba SERVIDOR e guarda a privada só para o dono (600)');
+    const NOVO = 'token-novo-pela-planilha-' + crypto.randomBytes(120).toString('hex'); // longo: vai em vários blocos
+    const cifra = ctxGs.cifrarTokenGRU_(NOVO, chave);
+    confere(/^v1\.[0-9a-f]{8}(\.[A-Za-z0-9+/=]+){2,}$/.test(cifra) && cifra.indexOf('token-novo') < 0, 'a planilha grava só o texto embaralhado (sem o token)');
+    j.est.token = NOVO; // o token antigo venceu; o JMS só aceita o novo
+    g.editar(PLANILHA, 'SERVIDOR', 11, 2, cifra);
+    r = await cli(['ciclo']);
+    const salvo = JSON.parse(fs.readFileSync(path.join(dados, 'jms.json'), 'utf8'));
+    confere(r.codigo === 0 && salvo.authtoken === NOVO && salvo.origem === 'planilha' && /token novo colado pela planilha/.test(r.saida),
+      'servidor abre, confere no JMS, troca o token e já atualiza as programações');
+    confere(cel('SERVIDOR', 11, 2).f === '' && /^✅ O JMS aceitou o token novo/.test(cel('TOKEN JMS', 3, 2).f) && /colado aqui pela planilha/.test(cel('TOKEN JMS', 2, 2).f) &&
+      !g.abaDe(PLANILHA, 'TOKEN JMS').properties.hidden, 'célula limpa e aba TOKEN JMS (visível) mostra que o JMS aceitou');
+    g.editar(PLANILHA, 'SERVIDOR', 11, 2, ctxGs.cifrarTokenGRU_('token-errado-12345678', chave));
+    r = await cli(['ciclo']);
+    confere(JSON.parse(fs.readFileSync(path.join(dados, 'jms.json'), 'utf8')).authtoken === NOVO && /^❌ O JMS RECUSOU/.test(cel('TOKEN JMS', 3, 2).f) &&
+      cel('SERVIDOR', 11, 2).f === '', 'token errado pela planilha: o bom continua em uso e a aba avisa que foi recusado');
+    const todasCelulas = g.est.planilhas[PLANILHA].sheets.map(sh => [...sh.cells.values()].map(c => JSON.stringify(c.userEnteredValue || '')).join('|')).join('|');
+    const reg = saidas.join('\n') + fs.readFileSync(path.join(dados, 'expedicao.log'), 'utf8');
+    confere(todasCelulas.indexOf(NOVO) < 0 && todasCelulas.indexOf('token-errado') < 0 && reg.indexOf(NOVO) < 0 && reg.indexOf('token-errado') < 0,
+      'o token não aparece em nenhuma célula da planilha nem no registro');
+    // aviso ao abrir a planilha (Apps Script): só quando o servidor marcou o token como desatualizado
+    const alertas = [];
+    let marca = '';
+    ctxGs.SpreadsheetApp = {getActive: () => ({getSheetByName: () => ({getRange: () => ({getDisplayValue: () => marca})})}),
+      getUi: () => ({alert: (t, m) => alertas.push(t + ' | ' + m), ButtonSet: {OK: 'OK'}})};
+    ctxGs.avisoTokenGRU_();
+    marca = '11/12/2026 15:35';
+    ctxGs.avisoTokenGRU_();
+    confere(alertas.length === 1 && /TOKEN DO JMS DESATUALIZADO/.test(alertas[0]) && /Desde 11\/12\/2026 15:35/.test(alertas[0]) && /Trocar token do JMS/.test(alertas[0]),
+      'ao abrir a planilha com o token vencido aparece o aviso "TOKEN DO JMS DESATUALIZADO" (e nada quando está ok)');
+    j.est.token = TOKEN; fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: TOKEN}));
+  }
+
   console.log('\n[5] Agendamento e pedido pelo menu');
   let b = g.est.n.batch;
   r = await cli(['ciclo']);
@@ -162,6 +205,9 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: 'token-vencido-999'}));
   r = await cli(['rodar', 'troncal']);
   confere(r.codigo === 1 && /O JMS recusou o token/.test(r.saida) && /ERRO/.test(cel('SERVIDOR', 2, 2).f + cel('SERVIDOR', 3, 3).f), 'token vencido: avisa no terminal e na aba SERVIDOR');
+  confere(/^🔴 TOKEN DO JMS DESATUALIZADO desde .* NÃO estão atualizando[\s\S]*Trocar token do JMS/.test(cel('PROGRAMACAO_EXPEDICAO', 1, 21).f) &&
+    /^🔴 TOKEN DO JMS DESATUALIZADO/.test(cel('TOKEN JMS', 3, 2).f) && /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(cel('SERVIDOR', 12, 2).f),
+    'token vencido: mensagem "TOKEN DO JMS DESATUALIZADO" no topo da programação, na aba TOKEN JMS e a marca para o aviso ao abrir');
   fs.unlinkSync(path.join(dados, 'jms.json'));
   r = await cli(['rodar', 'troncal'], '', {});
   confere(r.codigo === 1 && /Falta o token do JMS/.test(r.saida), 'sem token: diz onde atualizar');
@@ -176,7 +222,11 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   db.close();
   fs.writeFileSync(path.join(pasta, 'config.json'), JSON.stringify(Object.assign(cfgGravada, {monitorPasta: mon})));
   r = await cli(['rodar', 'secundaria']);
-  confere(r.codigo === 0, 'sem token próprio: usa o do Monitor');
+  confere(r.codigo === 0 && cel('SERVIDOR', 12, 2).f === '' && !/DESATUALIZADO/.test(cel('TOKEN JMS', 3, 2).f), 'sem token próprio: usa o do Monitor (e a mensagem de desatualizado some)');
+  fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: 'token-proprio-vencido-1', origem: 'planilha'}));
+  r = await cli(['rodar', 'troncal']);
+  confere(r.codigo === 0 && /voltei a usar o do Monitor/.test(r.saida) && !fs.existsSync(path.join(dados, 'jms.json')),
+    'token colado venceu e o do Monitor funciona: volta sozinho para o do Monitor e atualiza');
   r = await cli(['status']);
   confere(/o do Monitor de Recebimento/.test(r.saida) && r.saida.indexOf(EMAIL) >= 0, 'status: conta de serviço e origem do token');
 

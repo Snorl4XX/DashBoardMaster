@@ -11,6 +11,9 @@
  *   node expedicao.js status              situação: últimas atualizações, próximas, token e conta de serviço
  *   node expedicao.js diagnosticar        SÓ LÊ: viagens do JMS por dia/status (hoje e 2 dias) e linhas da planilha sem corte
  *
+ * V1.4: o token do JMS também pode ser trocado PELA PLANILHA (menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS, aba TOKEN JMS):
+ * vai criptografado com a chave pública do servidor (lib/cofre.js) — o token nunca fica visível na planilha.
+ *
  * A planilha continua sendo a mesma: menus, "Ir para hoje", alertas e a proteção de ID seguem no Apps Script dela.
  */
 const fs = require('fs');
@@ -18,12 +21,16 @@ const path = require('path');
 const {carregarConfig, salvarConfig, idDaPlanilha} = require('./lib/config');
 const {criarGoogle, lerChave} = require('./lib/google');
 const {carregarScript, lerJson, gravarJson} = require('./lib/script');
-const {tokenJms, gravarToken} = require('./lib/token');
+const {tokenJms, gravarToken, limparToken, infoTokenProprio, tokenDoMonitor} = require('./lib/token');
+const cofre = require('./lib/cofre');
 const {fetchAllSync} = require('./lib/syncfetch');
 const VERSAO = require('./package.json').version;
 
 const ABA_SERVIDOR = 'SERVIDOR';
 const CELULA_PEDIDO = 'B9';
+const CELULA_CHAVE = 'B10';  // chave PÚBLICA do servidor (não é segredo)
+const CELULA_TOKEN = 'B11';  // token novo, criptografado pelo menu da planilha
+const ABA_TOKEN = 'TOKEN JMS';
 const MODULOS = {troncal: {nome: 'Troncal', fn: 'atualizarExpedicaoGRU'}, secundaria: {nome: 'Secundária', fn: 'atualizarSecundariaGRU'}};
 
 // ------------------------------------------------------------------ registro (sem CPF, token ou chave)
@@ -59,8 +66,8 @@ function motor(cfg, g) {
 /** Erro do script em português direto, com o que fazer. */
 function amigavel(msg) {
   const m = String(msg || '');
-  if (/Configure JMS_AUTHTOKEN/i.test(m)) return 'Falta o token do JMS: atualize o token no Monitor de Recebimento (página /recebimento/token) ou rode bash token.sh.';
-  if (/sessão expirada|Resposta JMS inválida|HTTP 401|HTTP 403/i.test(m)) return 'O JMS recusou o token (sessão expirada): pegue um token novo e atualize no Monitor de Recebimento (ou bash token.sh). Detalhe: ' + m.slice(0, 160);
+  if (/Configure JMS_AUTHTOKEN/i.test(m)) return 'Falta o token do JMS: na planilha, menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS (ou no Monitor de Recebimento / bash token.sh).';
+  if (/sessão expirada|Resposta JMS inválida|HTTP 401|HTTP 403/i.test(m)) return 'O JMS recusou o token (sessão expirada): cole um token novo na planilha, menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS (veja a aba TOKEN JMS). Detalhe: ' + m.slice(0, 120);
   return m.slice(0, 400);
 }
 function faltando(cfg) {
@@ -114,8 +121,10 @@ function rodarModulos(cfg, mods, motivo) {
   const {ctx, app} = motor(cfg, g);
   const res = {};
   log('info', 'Atualizando ' + mods.map(m => MODULOS[m].nome).join(' + ') + ' (' + motivo + ').');
-  for (const m of mods) {
-    const inicio = Date.now();
+  const fila = mods.slice();
+  let trocouToken = false;
+  for (let i = 0; i < fila.length; i++) {
+    const m = fila[i], inicio = Date.now();
     try {
       ctx[MODULOS[m].fn]();
       app.flush();
@@ -129,6 +138,17 @@ function rodarModulos(cfg, mods, motivo) {
       if (res[m].avisoJms) log('aviso', MODULOS[m].nome + ': ' + res[m].avisoJms);
     } catch (e) {
       try { app.flush(); } catch (e2) { /* o erro principal é o que importa */ }
+      // V1.4: o token próprio (planilha ou token.sh) venceu, mas o do Monitor de Recebimento funciona → volta a usar o do Monitor e tenta de novo
+      if (!trocouToken && /sessão expirada|Resposta JMS inválida/i.test(String(e && e.message)) && tokenJms(cfg).fonte === 'proprio') {
+        const mon = tokenDoMonitor(cfg);
+        if (mon && mon !== tokenJms(cfg).token && conferirTokenJms(cfg, mon).ok) {
+          trocouToken = true;
+          try { fs.unlinkSync(cfg.arq.jms); } catch (e3) { /* já não existia */ }
+          log('aviso', 'O token colado (planilha/servidor) venceu; o do Monitor de Recebimento funciona — voltei a usar o do Monitor.');
+          fila.splice(i + 1, 0, m); // roda este módulo de novo, já com o token do Monitor
+          continue;
+        }
+      }
       res[m] = {ok: false, em: inicio, s: Math.round((Date.now() - inicio) / 1000), erro: amigavel(e && e.message)};
       log('erro', MODULOS[m].nome + ': ' + res[m].erro);
     }
@@ -141,6 +161,7 @@ function rodarModulos(cfg, mods, motivo) {
 /** Aba SERVIDOR (oculta): situação para a equipe ver pelo menu da planilha. Não mexe em B9 (pedido do menu). */
 function gravarSituacao(cfg, app, estado) {
   colocarBotoes(app, cfg, estado);
+  abaToken(cfg, app, estado);
   try {
     const ss = app.openById(cfg.planilhaId);
     let sh = ss.getSheetByName(ABA_SERVIDOR);
@@ -161,10 +182,117 @@ function gravarSituacao(cfg, app, estado) {
       ['Último erro', erros[0] || '', ''],
       ['Pedido do menu atendido em', d(estado.pedidoAtendidoEm), '']]);
     sh.getRange('A9').setValue('Pedido do menu (não editar)');
+    sh.getRange('A10:B10').setValues([['Chave pública do token (não é segredo; não editar)', cofre.chaves(cfg).publica]]);
+    sh.getRange('A11').setValue('Token novo criptografado (não editar)');
+    sh.getRange('A12:B12').setValues([['Token desatualizado desde (não editar)', estado.tokenDesatualizadoDesde ? horaSp(estado.tokenDesatualizadoDesde).replace(/,/, '').replace(/:\d{2}$/, '') : '']]);
     sh.getRange(3, 2, 6, 1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
     sh.getRange(1, 1, 9, 1).setFontWeight('bold');
     app.flush();
   } catch (e) { log('aviso', 'Não consegui gravar a situação na aba SERVIDOR: ' + String(e.message).slice(0, 200)); }
+}
+
+/** V1.4: token desatualizado? Marca desde quando o JMS recusa o token (limpa quando uma atualização volta a dar certo). */
+const erroDeToken = r => !!(r && !r.ok && /recusou o token|Falta o token/i.test(String(r.erro || '')));
+function marcarToken(estado, res) {
+  const ms = Object.keys(res);
+  if (ms.some(m => erroDeToken(res[m]))) estado.tokenDesatualizadoDesde = estado.tokenDesatualizadoDesde || Date.now();
+  else if (ms.some(m => res[m] && res[m].ok)) delete estado.tokenDesatualizadoDesde;
+}
+const MSG_TOKEN = 'Troque pela planilha: menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS.';
+
+/** V1.4: aba TOKEN JMS (visível): de onde vem o token, se o JMS aceitou e como trocar pela planilha. Nunca mostra o token. */
+function abaToken(cfg, app, estado) {
+  try {
+    const ss = app.openById(cfg.planilhaId);
+    let sh = ss.getSheetByName(ABA_TOKEN);
+    if (!sh) sh = ss.insertSheet(ABA_TOKEN);
+    if (sh.isSheetHidden()) sh.showSheet();
+    const t = tokenJms(cfg), info = t.fonte === 'proprio' ? infoTokenProprio(cfg) : null;
+    const quando = iso => (iso ? horaSp(Date.parse(iso)).replace(/:\d{2}$/, '') : '');
+    const emUso = t.fonte === 'monitor' ? 'o do Monitor de Recebimento (página /recebimento/token)'
+      : t.fonte === 'proprio' ? (info && info.origem === 'planilha' ? 'colado aqui pela planilha em ' + quando(info.salvoEm) : 'colado no servidor (bash token.sh) em ' + quando(info && info.salvoEm))
+      : 'NENHUM — cole um token pelo menu';
+    const tk = estado.token || {}, ult = ['troncal', 'secundaria'].map(m => estado[m]).filter(r => r && r.em).sort((a, b) => b.em - a.em)[0];
+    const hm = t => horaSp(t).replace(/:\d{2}$/, '');
+    let situacao;
+    if (estado.tokenDesatualizadoDesde || (ult && erroDeToken(ult) && (!tk.em || ult.em > tk.em))) {
+      situacao = '🔴 TOKEN DO JMS DESATUALIZADO' + (estado.tokenDesatualizadoDesde ? ' desde ' + hm(estado.tokenDesatualizadoDesde) : '') +
+        ': o JMS recusa o token e as programações NÃO estão atualizando. Cole um token novo pelo menu (passos abaixo).';
+    } else if (tk.em && !tk.ok && (!ult || tk.em >= ult.em)) {
+      situacao = '❌ O JMS RECUSOU o token colado em ' + hm(tk.em) + ' (' + String(tk.erro || '').slice(0, 160) + '). O token anterior continua em uso. Pegue outro e cole de novo.';
+    } else if (tk.em && tk.ok && (!ult || ult.em - tk.em < 15 * 60000)) {
+      situacao = '✅ O JMS aceitou o token novo em ' + hm(tk.em) + '.' + (ult && ult.em >= tk.em ? (ult.ok ? ' As programações já foram atualizadas com ele.'
+        : ' A atualização seguinte deu erro: ' + String(ult.erro || '').slice(0, 140)) : ' As programações atualizam em seguida.');
+    } else if (ult) {
+      situacao = ult.ok ? '✅ Token funcionando (última atualização OK em ' + hm(ult.em) + ').'
+        : '⚠ Token ok, mas a última atualização (' + hm(ult.em) + ') deu outro erro: ' + String(ult.erro || '').slice(0, 160);
+    } else situacao = 'Aguardando a primeira atualização.';
+    const ok = /^✅/.test(situacao) && !estado.tokenDesatualizadoDesde;
+    const linhas = [
+      ['🔑 TOKEN DO JMS — EXPEDIÇÃO GRU', ''],
+      ['Token em uso', emUso],
+      ['Situação', situacao],
+      ['', ''],
+      ['COMO TROCAR O TOKEN (sem entrar na Oracle)', ''],
+      ['1', 'No Chrome em que você usa o JMS (logado): aperte F12, abra a aba Rede (Network) e atualize a página (F5).'],
+      ['2', 'Clique numa linha de gw.jtjms-br.com e, em Cabeçalhos da solicitação (Request Headers), copie o valor de authToken.'],
+      ['3', 'Aqui na planilha: menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS > cole o token > OK.'],
+      ['4', 'Em até 1 minuto esta aba mostra se o JMS aceitou. Aceitou: o servidor já atualiza as programações na hora.'],
+      ['', ''],
+      ['SEGURANÇA', 'NÃO cole o token em nenhuma célula (fica no histórico de versões e qualquer editor veria). Pelo menu ele vai ' +
+        'criptografado: só o servidor consegue abrir, e a planilha não guarda o token.']];
+    sh.getRange(1, 1, linhas.length, 2).setValues(linhas);
+    sh.getRange(1, 1, 1, 2).setBackground('#E60012').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(13);
+    sh.getRange(3, 2).setBackground(ok ? '#E8F5E9' : '#FDECEC').setFontColor(ok ? '#1B5E20' : '#B71C1C').setFontWeight('bold');
+    sh.getRange(5, 1).setFontWeight('bold').setFontColor('#E60012');
+    sh.getRange(11, 1).setFontWeight('bold').setFontColor('#B71C1C');
+    sh.getRange(2, 1, 2, 1).setFontWeight('bold');
+    sh.getRange(1, 2, linhas.length, 1).setWrap(true).setVerticalAlignment('middle');
+    sh.setColumnWidth(1, 230);
+    sh.setColumnWidth(2, 720);
+    app.flush();
+  } catch (e) { log('aviso', 'Não consegui atualizar a aba ' + ABA_TOKEN + ': ' + String(e.message).slice(0, 200)); }
+}
+
+/** O JMS aceita este token? (consulta de 1 viagem de hoje) → {ok, erro} */
+function conferirTokenJms(cfg, token) {
+  const hoje = new Date().toLocaleDateString('sv-SE', {timeZone: 'America/Sao_Paulo'});
+  const base = (cfg.jmsUrl || 'https://gw.jtjms-br.com').replace(/\/+$/, '');
+  const url = base + '/transportation/tmsShipment/page?current=1&size=1&startCode=30001&startDateTime=' + encodeURIComponent(hoje + ' 00:00:00') +
+    '&endDateTime=' + encodeURIComponent(hoje + ' 23:59:59') + '&searchType=manage';
+  const r = fetchAllSync([{url, method: 'get', headers: {Authtoken: token, Accept: 'application/json, text/plain, */*', Lang: 'PT', Langtype: 'PT', Timezone: 'GMT-03:00'}, timeoutMs: 60000}], 70000)[0];
+  let j = null;
+  try { j = JSON.parse(Buffer.from(r.body || []).toString('utf8')); } catch (e) { j = null; }
+  if (r.error) return {ok: false, erro: 'sem acesso ao JMS (' + r.error + ')', rede: true};
+  if (r.code !== 200 || !j || j.succ === false || j.fail === true || (j.code != null && Number(j.code) !== 1)) return {ok: false, erro: 'o JMS recusou (sessão expirada ou token errado)'};
+  return {ok: true, viagensHoje: (j.data && j.data.total) || 0};
+}
+
+/** V1.4: token novo vindo da planilha (SERVIDOR!B11, criptografado) → abre, confere no JMS, grava e limpa a célula. */
+function tokenDaPlanilha(cfg, g, estado, cifra) {
+  const agora = Date.now();
+  estado.cifraTratada = cofre.marca(cifra);
+  let ok = false;
+  try {
+    const tok = limparToken(cofre.abrir(cfg, cifra));
+    if (!/^[\x21-\x7e]{8,}$/.test(tok)) throw new Error('isso não parece um AuthToken do JMS (copie só o valor)');
+    const c = conferirTokenJms(cfg, tok);
+    if (!c.ok) throw new Error(c.erro);
+    gravarToken(cfg, tok, 'planilha');
+    estado.token = {ok: true, em: agora};
+    delete estado.tokenDesatualizadoDesde;
+    ok = true;
+    log('info', 'Token do JMS trocado pela planilha: o JMS aceitou.');
+  } catch (e) {
+    estado.token = {ok: false, em: agora, erro: String(e.message || e).slice(0, 200)};
+    log('aviso', 'Token colado pela planilha NÃO foi usado: ' + estado.token.erro);
+  }
+  try { // limpa a célula (o texto embaralhado não fica parado na planilha)
+    const app = motor(cfg, g).app, sh = app.openById(cfg.planilhaId).getSheetByName(ABA_SERVIDOR);
+    if (sh) { sh.getRange(CELULA_TOKEN).setValue(''); app.flush(); }
+  } catch (e) { log('aviso', 'Não consegui limpar a célula do token: ' + String(e.message).slice(0, 160)); }
+  gravarJson(cfg.arq.estado, estado);
+  return ok;
 }
 
 /** Botão "🔄 ATUALIZAR" (caixa de seleção) no cabeçalho das programações: marcou → o servidor atualiza e desmarca. */
@@ -181,7 +309,9 @@ function colocarBotoes(app, cfg, estado) {
       const r = estado && estado[['troncal', 'secundaria'][i]];
       if (r && r.em) {
         const quando = horaSp(r.em).replace(/:\d{2}$/, '');
-        const txt = r.ok ? '✅ Atualizada ' + quando + (r.dias ? '\n' + resumoDias(r.dias) : '') + (r.avisoJms ? '\n⚠ ' + r.avisoJms.slice(0, 160) : '')
+        const txt = erroDeToken(r) ? '🔴 TOKEN DO JMS DESATUALIZADO' + (estado.tokenDesatualizadoDesde ? ' desde ' + horaSp(estado.tokenDesatualizadoDesde).replace(/:\d{2}$/, '') : '') +
+            ' — as programações NÃO estão atualizando.\n' + MSG_TOKEN
+          : r.ok ? '✅ Atualizada ' + quando + (r.dias ? '\n' + resumoDias(r.dias) : '') + (r.avisoJms ? '\n⚠ ' + r.avisoJms.slice(0, 160) : '')
           : '⚠ NÃO ATUALIZOU (' + quando + '): ' + String(r.erro || '').slice(0, 220);
         sh.getRange(1, b.col + 2).setValue(txt).setBackground(r.ok && !r.avisoJms ? '#E8F5E9' : '#FDECEC').setFontColor(r.ok && !r.avisoJms ? '#1B5E20' : '#B71C1C')
           .setFontWeight('bold').setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('left');
@@ -210,7 +340,7 @@ function desmarcarBotoes(app, cfg) {
 /** Pedidos: menu da planilha (SERVIDOR!B9, data em ms) e o botão ATUALIZAR (caixa marcada). → {menu, botao} */
 function lerPedido(cfg, g) {
   const base = '/v4/spreadsheets/' + encodeURIComponent(cfg.planilhaId) + '/values';
-  const faixas = ["'" + ABA_SERVIDOR + "'!" + CELULA_PEDIDO].concat(BOTOES.map(b => "'" + b.aba + "'!" + letraCol(b.col) + '1'));
+  const faixas = ["'" + ABA_SERVIDOR + "'!" + CELULA_PEDIDO, "'" + ABA_SERVIDOR + "'!" + CELULA_TOKEN].concat(BOTOES.map(b => "'" + b.aba + "'!" + letraCol(b.col) + '1'));
   const ler = f => {
     try {
       const j = g.chamar('GET', base + '/' + encodeURIComponent(f) + '?valueRenderOption=UNFORMATTED_VALUE');
@@ -225,8 +355,8 @@ function lerPedido(cfg, g) {
     if (e.status !== 400) throw e;
     vals = faixas.map(ler); // alguma aba ainda não existe: lê uma por uma
   }
-  const menu = Number(vals[0]);
-  return {menu: Number.isFinite(menu) && menu > 0 ? menu : 0, botao: vals.slice(1).some(v => v === true || String(v).toUpperCase() === 'TRUE')};
+  const menu = Number(vals[0]), cifra = typeof vals[1] === 'string' ? vals[1].trim() : '';
+  return {menu: Number.isFinite(menu) && menu > 0 ? menu : 0, cifra, botao: vals.slice(2).some(v => v === true || String(v).toUpperCase() === 'TRUE')};
 }
 
 function travar(cfg) {
@@ -250,21 +380,28 @@ function ciclo(cfg) {
       return !(estado[m] && estado[m].tentativa >= slot);
     });
     const g = google(cfg);
-    let pedido = 0, botao = false;
-    try { const p = lerPedido(cfg, g); pedido = p.menu; botao = p.botao; estado.avisoPedido = ''; } catch (e) {
+    let pedido = 0, botao = false, tokenNovo = false, tokenTratado = false;
+    try {
+      const p = lerPedido(cfg, g); pedido = p.menu; botao = p.botao; estado.avisoPedido = '';
+      if (p.cifra && cofre.marca(p.cifra) !== estado.cifraTratada) { tokenTratado = true; tokenNovo = tokenDaPlanilha(cfg, g, estado, p.cifra); }
+    } catch (e) {
       const aviso = String(e.message).slice(0, 200);
       if (estado.avisoPedido !== aviso) { log('aviso', 'Não consegui ler o pedido do menu: ' + aviso); estado.avisoPedido = aviso; gravarJson(cfg.arq.estado, estado); }
     }
     const porMenu = pedido && pedido > (estado.pedidoAtendido || 0);
-    const porPedido = porMenu || botao;
+    const porPedido = porMenu || botao || tokenNovo;
     const mods = porPedido ? Object.keys(MODULOS) : devidos;
-    if (!mods.length) return 0;
+    if (!mods.length) {
+      if (tokenTratado) gravarSituacao(cfg, motor(cfg, g).app, estado); // token recusado: a aba TOKEN JMS mostra na hora
+      return 0;
+    }
     if (porMenu) estado.pedidoAtendido = pedido;
     if (botao) {
       try { desmarcarBotoes(motor(cfg, g).app, cfg); } catch (e) { log('aviso', 'Não consegui desmarcar o botão ATUALIZAR: ' + String(e.message).slice(0, 200)); }
     }
-    const {res, app} = rodarModulos(cfg, mods, botao ? 'botão ATUALIZAR da planilha' : porMenu ? 'pedido pelo menu da planilha' : 'horário agendado');
+    const {res, app} = rodarModulos(cfg, mods, tokenNovo ? 'token novo colado pela planilha' : botao ? 'botão ATUALIZAR da planilha' : porMenu ? 'pedido pelo menu da planilha' : 'horário agendado');
     mods.forEach(m => { estado[m] = Object.assign({tentativa: agora}, res[m]); });
+    marcarToken(estado, res);
     if (porPedido) estado.pedidoAtendidoEm = Date.now();
     gravarJson(cfg.arq.estado, estado);
     gravarSituacao(cfg, app, estado);
@@ -384,7 +521,10 @@ function status(cfg) {
   console.log('Expedição GRU no servidor v' + VERSAO);
   console.log('  Planilha:          ' + (cfg.planilhaId || 'FALTA (bash configurar.sh)'));
   console.log('  Conta de serviço:  ' + email);
-  console.log('  Token do JMS:      ' + (t.fonte === 'monitor' ? 'o do Monitor de Recebimento' : t.fonte === 'proprio' ? 'deste app (dados/jms.json)' : 'FALTA'));
+  const info = t.fonte === 'proprio' ? infoTokenProprio(cfg) : null;
+  console.log('  Token do JMS:      ' + (t.fonte === 'monitor' ? 'o do Monitor de Recebimento' : t.fonte === 'proprio' ? 'deste app (dados/jms.json' +
+    (info && info.origem === 'planilha' ? ', colado pela planilha em ' + horaSp(Date.parse(info.salvoEm)) : '') + ')' : 'FALTA'));
+  if (estado.token && estado.token.em) console.log('  Última troca pela planilha: ' + horaSp(estado.token.em) + ' — ' + (estado.token.ok ? 'o JMS aceitou' : 'RECUSADO: ' + estado.token.erro));
   console.log('  Automático:        ' + (cfg.ativo === false ? 'DESLIGADO (config.json "ativo": false)' : 'ligado'));
   Object.keys(MODULOS).forEach(m => {
     const r = estado[m] || {};
@@ -462,6 +602,7 @@ async function main(argv) {
       const estado = lerJson(cfg.arq.estado, {}) || {};
       const {res, app} = rodarModulos(cfg, mods, 'comando no terminal');
       mods.forEach(m => { estado[m] = Object.assign({tentativa: Date.now()}, res[m]); });
+      marcarToken(estado, res);
       gravarJson(cfg.arq.estado, estado);
       gravarSituacao(cfg, app, estado);
       return mods.every(m => res[m].ok) ? 0 : 1;
