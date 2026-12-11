@@ -12,6 +12,35 @@ API do Google Sheets — em segundos, sem o limite de tempo do Apps Script.
   - Token do JMS: usa o mesmo do Monitor de Recebimento (atualizou lá, vale aqui). Ou um próprio: bash token.sh.
   - A chave do Google fica em dados/google.json (só o seu usuário lê). Nunca vai no ZIP, na tela ou no registro.
 
+VERSÃO 1.3 — hoje, amanhã e depois voltam a atualizar
+=====================================================
+O que travava (achado em teste com a planilha e o JMS simulados):
+  1) Uma única linha com ID e SEM data de corte (ex.: ID digitado ou colado na coluna A, ou a coluna CORTE apagada),
+     na Troncal OU na Secundária, fazia o servidor parar com "sem data de corte válida" / "Corte inválido" — e aí
+     NENHUMA atualização gravava mais nada. Os dias antigos não mudam, então o que aparecia era hoje, 12 e 13 parados.
+     O erro só aparecia na aba oculta SERVIDOR.
+  2) Na versão 1.2 (pacote de fora), um dia sem viagens que o JMS devolve vazio ({data: null}) derrubava tudo.
+Agora:
+  - Linha sem corte não trava mais: fica no dia da faixa em que está (ou é ignorada, com aviso no registro).
+  - O JMS é consultado DIA A DIA: hoje, amanhã e depois primeiro. Um dia com erro não derruba os outros (ele fica
+    como estava). Nos 3 dias da frente o servidor também pede à parte as viagens PLANEJADAS e PROGRAMADAS
+    (Troncal e Secundária), para o planejamento aparecer mesmo se o JMS deixar essas fora da consulta sem status.
+  - Ao lado do botão 🔄 ATUALIZAR de cada aba aparece o resultado da última atualização:
+      ✅ Atualizada 11/12/2026, 15:35 — hoje 118 · 12/12 95 · 13/12 40
+      ⚠ NÃO ATUALIZOU (horário): motivo (ex.: token do JMS vencido)
+  - Novo comando (só lê, não grava nada):  node expedicao.js diagnosticar
+      mostra quantas viagens o JMS tem para hoje e os 2 próximos dias (sem status, só PLANEJADO e só PROGRAMADO),
+      e as linhas da planilha com ID sem corte.
+
+Como atualizar para a 1.3 (no servidor; NÃO reinstale e NÃO apague a pasta dados/)
+  cd ~ && sudo systemctl stop expedicao-gru.timer
+  cp -a expedicao-gru "expedicao-gru-backup-$(date +%Y%m%d-%H%M)"
+  unzip -o EXPEDICAO_GRU_V1_3.zip
+  cd ~/expedicao-gru && node expedicao.js rodar tudo
+  node expedicao.js diagnosticar
+  sudo systemctl start expedicao-gru.timer
+  (O backup tem a chave do Google e o token: deixe só no servidor e apague quando a 1.3 estiver ok.)
+
 PASSO A PASSO
 =============
 
@@ -89,4 +118,5 @@ Se der problema
 - "A conta de serviço não tem acesso a esta planilha": compartilhe a planilha com o e-mail do robô como Editor (passo 1f).
 - "A API do Google Sheets não está ativada": passo 1b; espere 2 minutos.
 - "O JMS recusou o token" / "Falta o token": atualize o token no Monitor de Recebimento (página /recebimento/token) ou bash token.sh.
-- Ver o que aconteceu: node expedicao.js status   e   tail -n 50 dados/expedicao.log
+- Ver o que aconteceu: olhe a célula ao lado do botão ATUALIZAR, ou  node expedicao.js status  e  tail -n 50 dados/expedicao.log
+- Hoje/amanhã/depois vazios?  node expedicao.js diagnosticar  — mostra se o JMS tem as viagens desses dias.

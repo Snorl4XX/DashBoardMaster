@@ -106,6 +106,20 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
     'status operacional e doca digitados pela equipe continuam depois da atualização');
   confere(g.est.n.batch - antesBatch <= 20, 'poucas gravações por atualização (' + (g.est.n.batch - antesBatch) + ' pacotes)');
 
+  console.log('\n[4b] V1.3: o que travava hoje, amanhã e depois');
+  // alguém digita um ID numa linha sem corte (coluna C vazia): antes parava TODAS as atualizações (Troncal e Secundária)
+  const ultima = g.linhas(PLANILHA, 'PROGRAMACAO_EXPEDICAO').length;
+  g.editar(PLANILHA, 'PROGRAMACAO_EXPEDICAO', ultima + 1, 1, 'TSTDIGITADO1');
+  j.est.troncal.push({shipmentNo: 'TSTNOVA0009', endName: 'GO-GYN', shipmentState: 0, plannedDepartureTime: j.est.amanha + ' 20:00:00', startCode: '30001', updateTime: j.est.hoje + ' 11:00:00'});
+  r = await cli(['rodar', 'tudo']);
+  confere(r.codigo === 0 && linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTNOVA0009') > 0 && linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTDIGITADO1') > 0,
+    'linha com ID e sem corte não trava mais: viagem nova de amanhã entrou e a linha digitada ficou no dia dela');
+  confere(/^✅ Atualizada/.test(cel('PROGRAMACAO_EXPEDICAO', 1, 21).f) && /hoje \d+ · \d{2}\/\d{2} \d+ · \d{2}\/\d{2} \d+/.test(cel('PROGRAMACAO_EXPEDICAO', 1, 21).f) &&
+    /^✅ Atualizada/.test(cel('PROGRAMACAO_SECUNDARIA', 1, 24).f), 'resultado da atualização à vista ao lado do botão ATUALIZAR (hoje, amanhã e depois)');
+  r = await cli(['diagnosticar']);
+  confere(r.codigo === 0 && /JMS — Troncal/.test(r.saida) && /só PLANEJADO/.test(r.saida) && /TSTDIGITADO1/.test(r.saida) && r.saida.indexOf(TOKEN) < 0,
+    'diagnosticar: JMS por dia e status, e a linha sem corte apontada (sem o token)');
+
   console.log('\n[5] Agendamento e pedido pelo menu');
   let b = g.est.n.batch;
   r = await cli(['ciclo']);

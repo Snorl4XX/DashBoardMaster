@@ -9,6 +9,7 @@
  *   node expedicao.js rodar [troncal|secundaria|tudo]   atualiza agora
  *   node expedicao.js ciclo               o que o agendamento roda a cada minuto (horários do config.json + pedido do menu)
  *   node expedicao.js status              situação: últimas atualizações, próximas, token e conta de serviço
+ *   node expedicao.js diagnosticar        SÓ LÊ: viagens do JMS por dia/status (hoje e 2 dias) e linhas da planilha sem corte
  *
  * A planilha continua sendo a mesma: menus, "Ir para hoje", alertas e a proteção de ID seguem no Apps Script dela.
  */
@@ -91,6 +92,23 @@ function proximoHorario(agora, minutos) {
 }
 
 // ------------------------------------------------------------------ execução
+const ABAS = {troncal: 'PROGRAMACAO_EXPEDICAO', secundaria: 'PROGRAMACAO_SECUNDARIA'};
+const diaSp = desloc => new Date(Date.now() + (desloc || 0) * 86400000).toLocaleDateString('sv-SE', {timeZone: 'America/Sao_Paulo'});
+const tresDias = () => [diaSp(0), diaSp(1), diaSp(2)];
+/** V1.3: quantas viagens a aba mostra em cada dia (pelas faixas "PROGRAMAÇÃO — dd/mm/aaaa") e IDs sem corte. */
+function contarAba(app, cfg, aba) {
+  const ss = app.openById(cfg.planilhaId), sh = ss.getSheetByName(aba), porDia = {}, semCorte = [];
+  if (!sh || sh.getLastRow() < 2) return {porDia, semCorte};
+  let atual = null;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(r => {
+    const id = String(r[0] || '').trim(), m = /PROGRAMAÇÃO — (\d{2})\/(\d{2})\/(\d{4})/.exec(String(r[2] || ''));
+    if (!id) { if (m) { atual = m[3] + '-' + m[2] + '-' + m[1]; porDia[atual] = porDia[atual] || 0; } return; }
+    if (atual) porDia[atual] = (porDia[atual] || 0) + 1;
+    if (!(r[2] && typeof r[2].getTime === 'function' && !isNaN(r[2].getTime()))) semCorte.push(id); // Date do contexto do script (outro "realm")
+  });
+  return {porDia, semCorte};
+}
+const resumoDias = porDia => tresDias().map((d, i) => (i === 0 ? 'hoje' : d.slice(8) + '/' + d.slice(5, 7)) + ' ' + (porDia[d] || 0)).join(' · ');
 function rodarModulos(cfg, mods, motivo) {
   const g = google(cfg);
   const {ctx, app} = motor(cfg, g);
@@ -102,7 +120,13 @@ function rodarModulos(cfg, mods, motivo) {
       ctx[MODULOS[m].fn]();
       app.flush();
       res[m] = {ok: true, em: inicio, s: Math.round((Date.now() - inicio) / 1000)};
-      log('info', MODULOS[m].nome + ': atualizada em ' + res[m].s + ' s.');
+      try {
+        res[m].dias = contarAba(app, cfg, ABAS[m]).porDia;
+        const r = m === 'troncal' ? ctx.EXP_RESUMO_ : null, erros = r && r.erros ? Object.keys(r.erros).sort() : [];
+        if (erros.length) res[m].avisoJms = 'o JMS deu erro em ' + erros.map(d => d.slice(8) + '/' + d.slice(5, 7)).join(', ') + ' (esses dias ficaram como estavam): ' + r.erros[erros[0]];
+      } catch (e) { /* contagem é só informativa */ }
+      log('info', MODULOS[m].nome + ': atualizada em ' + res[m].s + ' s' + (res[m].dias ? ' — na planilha: ' + resumoDias(res[m].dias) : '') + '.');
+      if (res[m].avisoJms) log('aviso', MODULOS[m].nome + ': ' + res[m].avisoJms);
     } catch (e) {
       try { app.flush(); } catch (e2) { /* o erro principal é o que importa */ }
       res[m] = {ok: false, em: inicio, s: Math.round((Date.now() - inicio) / 1000), erro: amigavel(e && e.message)};
@@ -116,7 +140,7 @@ function rodarModulos(cfg, mods, motivo) {
 
 /** Aba SERVIDOR (oculta): situação para a equipe ver pelo menu da planilha. Não mexe em B9 (pedido do menu). */
 function gravarSituacao(cfg, app, estado) {
-  colocarBotoes(app, cfg);
+  colocarBotoes(app, cfg, estado);
   try {
     const ss = app.openById(cfg.planilhaId);
     let sh = ss.getSheetByName(ABA_SERVIDOR);
@@ -124,7 +148,7 @@ function gravarSituacao(cfg, app, estado) {
     const agora = Date.now(), d = t => (t ? new Date(t) : '');
     const linha = m => {
       const r = estado[m] || {};
-      return [MODULOS[m].nome + ' — última', d(r.em), r.em ? (r.ok ? 'OK em ' + r.s + ' s' : 'ERRO: ' + r.erro) : 'ainda não rodou'];
+      return [MODULOS[m].nome + ' — última', d(r.em), r.em ? (r.ok ? 'OK em ' + r.s + ' s' + (r.dias ? ' · ' + resumoDias(r.dias) : '') + (r.avisoJms ? ' · ' + r.avisoJms : '') : 'ERRO: ' + r.erro) : 'ainda não rodou'];
     };
     const erros = ['troncal', 'secundaria'].map(m => estado[m]).filter(r => r && !r.ok).map(r => r.erro);
     sh.getRange(1, 1, 8, 3).setValues([
@@ -146,13 +170,23 @@ function gravarSituacao(cfg, app, estado) {
 /** Botão "🔄 ATUALIZAR" (caixa de seleção) no cabeçalho das programações: marcou → o servidor atualiza e desmarca. */
 const BOTOES = [{aba: 'PROGRAMACAO_EXPEDICAO', col: 19}, {aba: 'PROGRAMACAO_SECUNDARIA', col: 22}];
 const letraCol = n => String.fromCharCode(64 + n);
-function colocarBotoes(app, cfg) {
+function colocarBotoes(app, cfg, estado) {
   try {
     const ss = app.openById(cfg.planilhaId);
-    BOTOES.forEach(b => {
+    BOTOES.forEach((b, i) => {
       const sh = ss.getSheetByName(b.aba);
       if (!sh || sh.getLastRow() < 1) return;
-      if (sh.getMaxColumns() < b.col + 1) sh.insertColumnsAfter(sh.getMaxColumns(), b.col + 1 - sh.getMaxColumns());
+      if (sh.getMaxColumns() < b.col + 2) sh.insertColumnsAfter(sh.getMaxColumns(), b.col + 2 - sh.getMaxColumns());
+      // V1.3: resultado da última atualização à vista na própria aba (antes o erro ficava só na aba oculta SERVIDOR)
+      const r = estado && estado[['troncal', 'secundaria'][i]];
+      if (r && r.em) {
+        const quando = horaSp(r.em).replace(/:\d{2}$/, '');
+        const txt = r.ok ? '✅ Atualizada ' + quando + (r.dias ? '\n' + resumoDias(r.dias) : '') + (r.avisoJms ? '\n⚠ ' + r.avisoJms.slice(0, 160) : '')
+          : '⚠ NÃO ATUALIZOU (' + quando + '): ' + String(r.erro || '').slice(0, 220);
+        sh.getRange(1, b.col + 2).setValue(txt).setBackground(r.ok && !r.avisoJms ? '#E8F5E9' : '#FDECEC').setFontColor(r.ok && !r.avisoJms ? '#1B5E20' : '#B71C1C')
+          .setFontWeight('bold').setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('left');
+        sh.setColumnWidth(b.col + 2, 380);
+      }
       const caixa = sh.getRange(1, b.col), rotulo = sh.getRange(1, b.col + 1);
       const v = caixa.getValue();
       caixa.setDataValidation(app.newDataValidation().requireCheckbox().build());
@@ -354,11 +388,51 @@ function status(cfg) {
   console.log('  Automático:        ' + (cfg.ativo === false ? 'DESLIGADO (config.json "ativo": false)' : 'ligado'));
   Object.keys(MODULOS).forEach(m => {
     const r = estado[m] || {};
-    console.log('  ' + (MODULOS[m].nome + ':').padEnd(19) + (r.em ? horaSp(r.em) + ' — ' + (r.ok ? 'OK (' + r.s + ' s)' : 'ERRO: ' + r.erro) : 'ainda não rodou') +
+    console.log('  ' + (MODULOS[m].nome + ':').padEnd(19) + (r.em ? horaSp(r.em) + ' — ' + (r.ok ? 'OK (' + r.s + ' s)' + (r.dias ? ' · ' + resumoDias(r.dias) : '') + (r.avisoJms ? ' · ' + r.avisoJms : '') : 'ERRO: ' + r.erro) : 'ainda não rodou') +
       ' · próxima ' + horaSp(proximoHorario(agora, cfg[m + 'Minutos'])));
   });
   if (estado.pedidoAtendidoEm) console.log('  Último pedido do menu atendido: ' + horaSp(estado.pedidoAtendidoEm));
   return 0;
+}
+
+/** V1.3 — SÓ LEITURA: o que o JMS devolve para hoje e os 2 próximos dias (sem e com status), e linhas da planilha sem corte. */
+function diagnosticar(cfg) {
+  const f = faltando(cfg);
+  if (f.length) { console.log('Falta configurar: ' + f.join(' e ') + '. Rode: bash configurar.sh'); return 1; }
+  const t = tokenJms(cfg);
+  if (!t.token) { console.log('ERRO: falta o token do JMS (Monitor de Recebimento ou bash token.sh).'); return 1; }
+  const g = google(cfg), {ctx, app} = motor(cfg, g);
+  console.log('Diagnóstico (só leitura) — token ' + (t.fonte === 'monitor' ? 'do Monitor de Recebimento' : 'deste app'));
+  const NOMES = {0: 'PLANEJADO', 1: 'PROGRAMADO', 2: 'CARREGANDO', 3: 'EM TRÂNSITO', 4: 'CONCLUÍDO', 5: 'CANCELADO'};
+  let falhou = false;
+  console.log('\nJMS — Troncal (Consulta de Viagens, saindo de SP GRU):');
+  for (const dia of tresDias()) {
+    const base = '&size=100&startCode=30001&startDateTime=' + encodeURIComponent(dia + ' 00:00:00') + '&endDateTime=' + encodeURIComponent(dia + ' 23:59:59') + '&searchType=manage';
+    const linha = [];
+    for (const [rot, extra] of [['sem status', ''], ['só PLANEJADO', '&shipmentState=0'], ['só PROGRAMADO', '&shipmentState=1']]) {
+      try {
+        const lista = ctx.paginasJmsExp_(p => '/transportation/tmsShipment/page?current=' + p + base + extra, t.token, dia);
+        const daqui = lista.filter(x => x && (x.startCode == null || String(x.startCode) === '30001'));
+        const porSt = {}; daqui.forEach(x => { const k = NOMES[x.shipmentState] || ('status ' + x.shipmentState); porSt[k] = (porSt[k] || 0) + 1; });
+        const semCorte = daqui.filter(x => !ctx.dataExp_(x.plannedDepartureTime)).length;
+        linha.push(rot + ': ' + daqui.length + (Object.keys(porSt).length ? ' (' + Object.keys(porSt).map(k => k + ' ' + porSt[k]).join(', ') + ')' : '') +
+          (lista.length !== daqui.length ? ' [+' + (lista.length - daqui.length) + ' de outra origem]' : '') + (semCorte ? ' [' + semCorte + ' sem horário de corte]' : ''));
+        if (rot === 'sem status' && daqui[0]) console.log('  ' + dia + ' campos de data na resposta: ' + Object.keys(daqui[0]).filter(k => /time|date/i.test(k)).join(', '));
+      } catch (e) { falhou = true; linha.push(rot + ': ERRO ' + amigavel(e && e.message)); }
+    }
+    console.log('  ' + dia + ' → ' + linha.join(' | '));
+  }
+  console.log('\nPlanilha (o que está gravado agora):');
+  for (const m of Object.keys(ABAS)) {
+    try {
+      const c = contarAba(app, cfg, ABAS[m]);
+      console.log('  ' + ABAS[m] + ': ' + resumoDias(c.porDia) + (c.semCorte.length ? ' | linhas com ID e SEM corte válido: ' + c.semCorte.slice(0, 10).join(', ') +
+        (c.semCorte.length > 10 ? '…' : '') + ' (até a versão 1.2 isso PARAVA todas as atualizações)' : ''));
+    } catch (e) { falhou = true; console.log('  ' + ABAS[m] + ': ERRO ' + String(e.message).slice(0, 200)); }
+  }
+  const est = lerJson(cfg.arq.estado, {}) || {};
+  Object.keys(MODULOS).forEach(m => { const r = est[m] || {}; if (r.em) console.log('\nÚltima ' + MODULOS[m].nome + ': ' + horaSp(r.em) + ' — ' + (r.ok ? 'OK' : 'ERRO: ' + r.erro)); });
+  return falhou ? 1 : 0;
 }
 
 async function main(argv) {
@@ -375,6 +449,7 @@ async function main(argv) {
   }
   if (cmd === 'testar') return testar(cfg);
   if (cmd === 'status') return status(cfg);
+  if (cmd === 'diagnosticar') return diagnosticar(cfg);
   if (cmd === 'ciclo') return ciclo(cfg);
   if (cmd === 'rodar') {
     const f = faltando(cfg);
@@ -392,7 +467,7 @@ async function main(argv) {
       return mods.every(m => res[m].ok) ? 0 : 1;
     } finally { destravar(cfg); }
   }
-  console.log('Comandos: configurar | token | testar | rodar [troncal|secundaria|tudo] | ciclo | status');
+  console.log('Comandos: configurar | token | testar | rodar [troncal|secundaria|tudo] | ciclo | status | diagnosticar');
   return 1;
 }
 

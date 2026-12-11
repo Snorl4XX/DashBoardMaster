@@ -114,7 +114,11 @@ function isoAbaExp_(nome){return /^\d{2}-\d{2}-\d{4}$/.test(nome)?nome.split('-'
 function dataExp_(v){
   if(v instanceof Date) return isNaN(v.getTime())?null:v;
   if(!v) return null;
+  // Servidor V1.3: número de série do Sheets (célula de data sem o formato de data) e texto dd/MM/yyyy [- HH:mm].
+  if(typeof v==='number')return v>20000&&v<90000?new Date(Math.round((v-25569)*86400000)+3*3600000):null;
   let s=String(v).trim();
+  const br=/^(\d{2})\/(\d{2})\/(\d{4})(?:\s*-?\s*(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+  if(br)s=br[3]+'-'+br[2]+'-'+br[1]+'T'+(br[4]||'00')+':'+(br[5]||'00')+':'+(br[6]||'00')+'-03:00';
   if(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(s)) s=s.replace(' ','T')+'-03:00';
   const d=new Date(s); return isNaN(d.getTime())?null:d;
 }
@@ -127,7 +131,9 @@ function requisicaoExp_(path,token){return {url:EXP.URL+path,method:'get',header
 function jsonExp_(response){
   const http=response.getResponseCode(); if(http<200||http>=300) throw new Error('HTTP '+http);
   const j=JSON.parse(response.getContentText());
-  if(!j||j.fail===true||j.succ===false||(j.code!=null&&Number(j.code)!==1)||j.data==null) throw new Error('Resposta JMS inválida ou sessão expirada.');
+  if(!j||j.fail===true||j.succ===false||(j.code!=null&&Number(j.code)!==1)) throw new Error('Resposta JMS inválida ou sessão expirada.');
+  // Servidor V1.3: dia sem viagens pode vir como {code:1, data:null}. Antes isso derrubava a atualização inteira.
+  if(j.data==null){if(j.code!=null||j.succ===true)return {records:[],total:0,pages:0};throw new Error('Resposta JMS inválida ou sessão expirada.');}
   return j.data;
 }
 // V0.16: contabiliza tentativas (fetchAll conta cada requisição, não cada lote).
@@ -162,22 +168,63 @@ function marcarDetalhesExp_(ok, retry){
   try{const cache=CacheService.getScriptCache();if(Object.keys(ok).length)cache.putAll(ok,3600);if(Object.keys(retry).length)cache.putAll(retry,7200);}catch(e){console.warn('Não foi possível registrar o cache de detalhes.');}
 }
 
-function buscarProgramacaoExp_(token,dias){
-  const mapa=new Map(); if(!dias.length)return mapa; let pagina=1,pages=1;
-  do{
-    const path='/transportation/tmsShipment/page?current='+pagina+'&size=100&startCode='+EXP.ORIGEM+'&startDateTime='+encodeURIComponent(dias[0]+' 00:00:00')+'&endDateTime='+encodeURIComponent(dias[dias.length-1]+' 23:59:59')+'&searchType=manage';
-    const req=requisicaoExp_(path,token); const d=jsonExp_(fetchExp_(req.url,req));
-    if(!Array.isArray(d.records)) throw new Error('Programação: records ausente.');
-    pages=Number(d.pages??Math.ceil(Number(d.total||0)/100));
-    if(!Number.isFinite(pages)||pages<0||pages>1000)throw new Error('Paginação inválida.');
-    for(const it of d.records){
-      const id=String(it.shipmentNo||'').trim().toUpperCase(), corte=dataExp_(it.plannedDepartureTime);
-      if(!id||!corte||!dias.includes(diaExp_(corte)))continue;
-      if(String(it.startCode||'')!==EXP.ORIGEM)continue;
-      const old=mapa.get(id); if(!old||String(it.updateTime||'')>=String(old.updateTime||''))mapa.set(id,it);
+// Servidor V1.3 — consulta DIA A DIA: hoje, amanhã e depois de amanhã primeiro. Um dia com erro não derruba os outros
+// (o que já estava na planilha para aquele dia fica). Nos três dias da frente também pede à parte as viagens PLANEJADAS (0)
+// e PROGRAMADAS (1): o JMS pode deixá-las fora da consulta sem status. Resumo por dia em EXP_RESUMO_ (aba de controle e servidor).
+var EXP_RESUMO_ = null;
+function isoViagemExp_(it){const c=dataExp_(it&&it.plannedDepartureTime);return c?diaExp_(c):((it&&it.__diaConsulta)||'');}
+function paginasJmsExp_(montar,token,rotulo){
+  const todos=[];let ultima='';
+  for(let pagina=1;pagina<=300;pagina++){
+    const req=requisicaoExp_(montar(pagina),token),d=jsonExp_(fetchExp_(req.url,req));
+    const recs=Array.isArray(d.records)?d.records:Array.isArray(d.list)?d.list:Array.isArray(d.rows)?d.rows:null;
+    if(!recs)throw new Error(rotulo+': resposta sem lista de viagens.');
+    if(!recs.length)break;
+    const assinatura=recs.map(x=>String(x&&(x.shipmentNo||x.id)||'')).join('|');
+    if(assinatura===ultima)break; // o JMS repetiu a última página: acabou
+    ultima=assinatura;todos.push(...recs);
+    const pages=Number(d.pages),total=Number(d.total),tam=Number(d.size)||100;
+    if(Number.isFinite(pages)&&pages>0){if(pagina>=pages)break;}
+    else if(Number.isFinite(total)&&total>0){if(todos.length>=total)break;}
+    else if(recs.length<tam)break;
+  }
+  return todos;
+}
+function buscarProgramacaoExp_(token,dias,hoje){
+  const mapa=new Map(),jms={},erros={};
+  EXP_RESUMO_={jms,erros,dias:dias.slice(),hoje:hoje||diaExp_(new Date())};
+  if(!dias.length)return mapa;
+  hoje=EXP_RESUMO_.hoje;
+  const frente=[hoje,deslocarDiaExp_(hoje,1),deslocarDiaExp_(hoje,2)];
+  const ordem=frente.filter(d=>dias.includes(d)).concat(dias.filter(d=>!frente.includes(d)).reverse());
+  let ok=0,primeiroErro=null;
+  for(const dia of ordem){
+    const base='&size=100&startCode='+EXP.ORIGEM+'&startDateTime='+encodeURIComponent(dia+' 00:00:00')+'&endDateTime='+encodeURIComponent(dia+' 23:59:59')+'&searchType=manage';
+    const extras=frente.includes(dia)?['','&shipmentState=0','&shipmentState=1']:[''];
+    try{
+      for(const extra of extras){
+        const lista=paginasJmsExp_(p=>'/transportation/tmsShipment/page?current='+p+base+extra,token,'Programação '+dia);
+        for(const it of lista){
+          if(!it||typeof it!=='object')continue;
+          const id=String(it.shipmentNo||'').trim().toUpperCase();if(!id)continue;
+          if(it.startCode!=null&&String(it.startCode)!==''&&String(it.startCode)!==EXP.ORIGEM)continue;
+          if(!dataExp_(it.plannedDepartureTime))it.__diaConsulta=dia; // sem corte: fica no dia consultado
+          if(!dias.includes(isoViagemExp_(it)))continue;
+          const old=mapa.get(id);if(!old||String(it.updateTime||'')>=String(old.updateTime||''))mapa.set(id,it);
+        }
+      }
+      ok++;
+    }catch(e){
+      propagarCotaFetchExp_(e);
+      erros[dia]=String(e&&e.message||e).slice(0,200);if(!primeiroErro)primeiroErro=e;
+      console.warn('JMS '+dia+': '+erros[dia]+' — mantidas as viagens que já estavam na planilha para esse dia.');
     }
-    pagina++;
-  }while(pagina<=pages);
+  }
+  // Todos os dias falharam (ex.: token vencido): erro de verdade, como antes.
+  if(!ok&&primeiroErro)throw primeiroErro;
+  for(const it of mapa.values()){const iso=isoViagemExp_(it);jms[iso]=(jms[iso]||0)+1;}
+  console.log('JMS por dia (Troncal): '+frente.filter(d=>dias.includes(d)).map(d=>d.slice(8)+'/'+d.slice(5,7)+': '+(jms[d]||0)+(erros[d]?' (ERRO)':'')).join(' · ')+
+    (Object.keys(erros).length?' · dias com erro: '+Object.keys(erros).sort().join(', '):''));
   return mapa;
 }
 // Central V0.5: o primeiro corte OBSERVADO não muda quando o JMS altera o corte.
@@ -311,7 +358,7 @@ function lerAbasExp_(ss){
     if((unica||arquivo)&&extraHead&&extraHead!=='CORTE ORIGINAL')throw Error('Coluna R ocupada em '+sh.getName()+'. Preserve os dados antes de migrar.');
     const temOriginal=extraHead==='CORTE ORIGINAL';
     const n=sh.getLastRow()-1; const linhas=new Map(); let totalIds=0;
-    let secaoEspelho=false;
+    let secaoEspelho=false, secaoIso='';
     // A nota do ID identifica espelhos mesmo quando misturados com viagens nativas.
     const notas=unica&&n>0?sh.getRange(2,1,n,1).getNotes():[];
     const dados=n>0?sh.getRange(2,1,n,temOriginal?18:17).getValues():[];
@@ -321,6 +368,7 @@ function lerAbasExp_(ss){
       row.push(corteOriginalExp_(temOriginal?raw[17]:null,row[2]));
       const id=String(row[0]||'').trim().toUpperCase();
       if(!id){
+        const tit=/PROGRAMAÇÃO — (\d{2})\/(\d{2})\/(\d{4})/.exec(String(raw[2]||''));if(tit)secaoIso=tit[3]+'-'+tit[2]+'-'+tit[1];
         if(unica&&(raw[1]||raw[2])){
           secaoEspelho=String(raw[1])===TITULO_BAU_EXP_;
           if(secaoEspelho||String(raw[1])==='LADO ESTEIRA')layoutAntigo=true;
@@ -329,8 +377,9 @@ function lerAbasExp_(ss){
       }
       if(unica&&(secaoEspelho||notas[idx]?.[0]===NOTA_BAU_EXP_)){espelhos.set(id,row);continue;}
       totalIds++;
-      const corte=dataExp_(row[2]), data=corte?diaExp_(corte):iso;
-      if(!data)throw new Error('Viagem '+id+' sem data de corte válida; corrija antes de atualizar.');
+      const corte=dataExp_(row[2]), data=corte?diaExp_(corte):(iso||secaoIso);
+      // Servidor V1.3: antes uma única linha assim (ID digitado sem corte) parava TODAS as atualizações.
+      if(!data){console.warn('Viagem '+id+' em '+sh.getName()+' sem data de corte válida: ignorada nesta atualização (corrija a coluna CORTE).');continue;}
       if(!linhas.has(id))linhas.set(id,row);
       if(arquivo)arquivados.set(id,{row,iso:data});
       if(unica)ativosNativos.set(id,{row,iso:data});
@@ -472,7 +521,7 @@ function atualizarExpedicaoGRU(){
     ss=planilhaExp_(); const token=tokenExp_(), agora=new Date(), hoje=diaExp_(agora), dias=diasExp_(agora), corte=corteArquivoExp_(hoje);
     if(!dias.length)throw new Error('Período anterior ao início configurado.');
     const {abas,anteriores,arquivados,espelhos}=lerAbasExp_(ss);
-    const mapa=buscarProgramacaoExp_(token,dias);
+    const mapa=buscarProgramacaoExp_(token,dias,hoje);
     const recebidos=mapa.size;
     let congelados=0;
     // A listagem por período ainda pode retornar concluídos; não refazer detalhes nem sobrescrever seus dados.
@@ -481,7 +530,7 @@ function atualizarExpedicaoGRU(){
     const {resultados,falhas}=enriquecerExp_(mapa,anteriores,token);
     const todos=new Map(anteriores);
     for(const [id,it] of mapa){
-      const iso=diaExp_(dataExp_(it.plannedDepartureTime));
+      const iso=isoViagemExp_(it);
       todos.set(id,{iso,row:linhaExp_(id,it,anteriores.get(id)?.row,resultados.get(id))});
     }
     const porDia=new Map(dias.map(d=>[d,new Map()])),historico=new Map();
@@ -517,7 +566,7 @@ function atualizarExpedicaoGRU(){
     sh.showSheet();
     for(const {sh:antiga} of abas.values())antiga.hideSheet();
     controleExp_(ss); const ctl=ss.getSheetByName('CONTROLE_VERSOES');
-    ctl.getRange('A8:B12').setValues([['Última atualização',new Date()],['Viagens recebidas',recebidos],['Falhas nos detalhes',falhas+falhasArquivo],['Datas consultadas',dias[0]+' a '+dias[dias.length-1]],['Duração (s)',Math.round((Date.now()-inicio)/1000)]]);
+    ctl.getRange('A8:B12').setValues([['Última atualização',new Date()],['Viagens recebidas',recebidos],['Falhas nos detalhes',falhas+falhasArquivo],['Datas consultadas',dias[0]+' a '+dias[dias.length-1]+' · JMS '+[hoje,deslocarDiaExp_(hoje,1),deslocarDiaExp_(hoje,2)].map(d=>d.slice(8)+'/'+d.slice(5,7)+': '+((EXP_RESUMO_&&EXP_RESUMO_.jms[d])||0)).join(' · ')+(EXP_RESUMO_&&Object.keys(EXP_RESUMO_.erros).length?' · ERRO em '+Object.keys(EXP_RESUMO_.erros).sort().join(', '):'')],['Duração (s)',Math.round((Date.now()-inicio)/1000)]]);
     ctl.getRange('B8').setNumberFormat('dd/MM/yyyy HH:mm:ss');
     ajustarVisualControleExp_(ctl);
     ocultarAbasAuxiliaresExp_(ss);
