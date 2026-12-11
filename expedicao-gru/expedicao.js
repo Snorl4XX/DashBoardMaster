@@ -36,6 +36,8 @@ const MODULOS = {troncal: {nome: 'Troncal', fn: 'atualizarExpedicaoGRU'}, secund
 // ------------------------------------------------------------------ registro (sem CPF, token ou chave)
 let cfgGlobal = null;
 function horaSp(t) { return new Date(t === undefined ? Date.now() : t).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo'}); }
+/** dd/mm/aaaa hh:mm (sem vírgula e sem segundos) — o mesmo formato em todas as mensagens da planilha. */
+const hmSp = t => horaSp(t).replace(',', '').replace(/:\d{2}$/, '');
 function log(nivel, texto) {
   const linha = horaSp() + ' [' + nivel + '] ' + String(texto).replace(/\s+$/, '');
   (nivel === 'erro' ? console.error : console.log)(linha);
@@ -184,7 +186,7 @@ function gravarSituacao(cfg, app, estado) {
     sh.getRange('A9').setValue('Pedido do menu (não editar)');
     sh.getRange('A10:B10').setValues([['Chave pública do token (não é segredo; não editar)', cofre.chaves(cfg).publica]]);
     sh.getRange('A11').setValue('Token novo criptografado (não editar)');
-    sh.getRange('A12:B12').setValues([['Token desatualizado desde (não editar)', estado.tokenDesatualizadoDesde ? horaSp(estado.tokenDesatualizadoDesde).replace(/,/, '').replace(/:\d{2}$/, '') : '']]);
+    sh.getRange('A12:B12').setValues([['Token desatualizado desde (não editar)', estado.tokenDesatualizadoDesde ? hmSp(estado.tokenDesatualizadoDesde) : '']]);
     sh.getRange(3, 2, 6, 1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
     sh.getRange(1, 1, 9, 1).setFontWeight('bold');
     app.flush();
@@ -208,12 +210,13 @@ function abaToken(cfg, app, estado) {
     if (!sh) sh = ss.insertSheet(ABA_TOKEN);
     if (sh.isSheetHidden()) sh.showSheet();
     const t = tokenJms(cfg), info = t.fonte === 'proprio' ? infoTokenProprio(cfg) : null;
-    const quando = iso => (iso ? horaSp(Date.parse(iso)).replace(/:\d{2}$/, '') : '');
+    const quando = iso => (iso ? hmSp(Date.parse(iso)) : '');
     const emUso = t.fonte === 'monitor' ? 'o do Monitor de Recebimento (página /recebimento/token)'
-      : t.fonte === 'proprio' ? (info && info.origem === 'planilha' ? 'colado aqui pela planilha em ' + quando(info.salvoEm) : 'colado no servidor (bash token.sh) em ' + quando(info && info.salvoEm))
+      : t.fonte === 'proprio' ? (info && info.origem === 'planilha' ? 'colado aqui pela planilha' : 'colado no servidor (bash token.sh)') +
+        (info && info.salvoEm ? ' em ' + quando(info.salvoEm) : '')
       : 'NENHUM — cole um token pelo menu';
     const tk = estado.token || {}, ult = ['troncal', 'secundaria'].map(m => estado[m]).filter(r => r && r.em).sort((a, b) => b.em - a.em)[0];
-    const hm = t => horaSp(t).replace(/:\d{2}$/, '');
+    const hm = t => hmSp(t);
     let situacao;
     if (estado.tokenDesatualizadoDesde || (ult && erroDeToken(ult) && (!tk.em || ult.em > tk.em))) {
       situacao = '🔴 TOKEN DO JMS DESATUALIZADO' + (estado.tokenDesatualizadoDesde ? ' desde ' + hm(estado.tokenDesatualizadoDesde) : '') +
@@ -308,8 +311,8 @@ function colocarBotoes(app, cfg, estado) {
       // V1.3: resultado da última atualização à vista na própria aba (antes o erro ficava só na aba oculta SERVIDOR)
       const r = estado && estado[['troncal', 'secundaria'][i]];
       if (r && r.em) {
-        const quando = horaSp(r.em).replace(/:\d{2}$/, '');
-        const txt = erroDeToken(r) ? '🔴 TOKEN DO JMS DESATUALIZADO' + (estado.tokenDesatualizadoDesde ? ' desde ' + horaSp(estado.tokenDesatualizadoDesde).replace(/:\d{2}$/, '') : '') +
+        const quando = hmSp(r.em);
+        const txt = erroDeToken(r) ? '🔴 TOKEN DO JMS DESATUALIZADO' + (estado.tokenDesatualizadoDesde ? ' desde ' + hmSp(estado.tokenDesatualizadoDesde) : '') +
             ' — as programações NÃO estão atualizando.\n' + MSG_TOKEN
           : r.ok ? '✅ Atualizada ' + quando + (r.dias ? '\n' + resumoDias(r.dias) : '') + (r.avisoJms ? '\n⚠ ' + r.avisoJms.slice(0, 160) : '')
           : '⚠ NÃO ATUALIZOU (' + quando + '): ' + String(r.erro || '').slice(0, 220);
