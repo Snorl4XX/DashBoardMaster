@@ -20,7 +20,7 @@ function setPath(o, p, v) {
 const padraoData = p => /(d{1,2}|y{2,4})/i.test(String(p || ''));
 
 function criarGoogleFalso(opcoes) {
-  const est = {tokens: new Set(), n: {token: 0, get: 0, batch: 0, values: 0, pedidos: 0}, rejeitarFormulaId: false, protegida: '', planilhas: {}, porTipo: {}};
+  const est = {tokens: new Set(), n: {token: 0, get: 0, batch: 0, values: 0, pedidos: 0}, rejeitarFormulaId: false, protegida: '', planilhas: {}, porTipo: {}, autoResize: []};
 
   function novaPlanilha(id, titulo) {
     est.planilhas[id] = {properties: {title: titulo, timeZone: 'America/Sao_Paulo', locale: 'pt_BR', autoRecalc: 'ON_CHANGE'}, sheets: []};
@@ -185,6 +185,7 @@ function criarGoogleFalso(opcoes) {
     },
     autoResizeDimensions(p, x) {
       const d = x.dimensions, s = aba(p, d.sheetId), tz = p.properties.timeZone;
+      est.autoResize.push({aba: s.properties.title, dimensao: d.dimension});
       if (d.dimension !== 'COLUMNS') return;
       for (let c = d.startIndex; c < d.endIndex; c++) {
         let maior = 0;

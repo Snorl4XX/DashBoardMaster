@@ -12,6 +12,31 @@ API do Google Sheets — em segundos, sem o limite de tempo do Apps Script.
   - Token do JMS: usa o mesmo do Monitor de Recebimento (atualizou lá, vale aqui). Ou um próprio: bash token.sh.
   - A chave do Google fica em dados/google.json (só o seu usuário lê). Nunca vai no ZIP, na tela ou no registro.
 
+VERSÃO 1.5 — linhas e colunas arrumadas (o servidor não mexe mais no tamanho a cada atualização)
+=================================================================================================
+O que acontecia: a cada atualização o servidor media o conteúdo e redimensionava tudo sozinho (ajuste automático):
+as viagens ficavam com ~65 px de altura, as colunas mudavam de largura de hora em hora e o título
+"PROGRAMAÇÃO — dd/mm/aaaa" quebrava em 2 linhas e cortava.
+Agora (Troncal, Secundária e os dois históricos):
+  - Alturas sempre iguais: cabeçalho 42 px, faixa da data 38, faixa do lado 34 e CADA VIAGEM 28 px.
+  - Dados em 1 linha, centralizados e no meio da célula. Texto maior que a coluna é cortado na borda (clique na
+    célula para ver inteiro) — a linha não cresce mais.
+  - Título da data em 1 linha (coluna C com 260 px, fonte 12).
+  - Larguras padrão: o servidor aplica UMA VEZ em cada aba. Depois disso, se você arrastar uma coluna para
+    aumentar/diminuir, ela fica do seu jeito (o servidor não volta mais).
+    Para voltar tudo à largura padrão:  cd ~/expedicao-gru && node expedicao.js colunas && node expedicao.js rodar tudo
+  - Não precisa mexer no Apps Script da planilha nesta versão.
+  - Para atualizar na hora, use a caixa 🔄 ATUALIZAR AGORA ou o menu 🖥️ SERVIDOR ORACLE. O menu antigo
+    🔄 EXPEDIÇÃO J&T > "Atualizar tudo" roda o código antigo dentro do Apps Script, que ainda redimensiona tudo;
+    se alguém usar e as colunas mudarem, rode o comando "colunas" acima.
+
+Como atualizar para a 1.5 (no servidor; NÃO reinstale e NÃO apague a pasta dados/)
+  cd ~ && sudo systemctl stop expedicao-gru.timer
+  cp -a expedicao-gru "expedicao-gru-backup-$(date +%Y%m%d-%H%M)"
+  unzip -o EXPEDICAO_GRU_V1_5.zip
+  cd ~/expedicao-gru && node expedicao.js rodar tudo
+  sudo systemctl start expedicao-gru.timer
+
 VERSÃO 1.4 — trocar o token do JMS pela planilha (sem entrar na Oracle)
 =======================================================================
   - Nova aba TOKEN JMS: mostra qual token está em uso, se o JMS aceitou e o passo a passo.

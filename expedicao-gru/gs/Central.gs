@@ -10,8 +10,38 @@ const EXP = {
   OPS:['PROGRAMADO','CONFERIR PROGRAMAÇÃO','CONCLUÍDO','AGUARDANDO CONDUTOR','FALTA MDFe','NÃO PROGRAMADO','FALTA CIOT'],
   DOCAS:[...Array.from({length:20},(_,i)=>'DOCA '+String(i+5).padStart(2,'0')),...Array.from({length:7},(_,i)=>'DOCA '+String(i+38)),'BOLSÃO',...Array.from({length:22},(_,i)=>'ESTEIRA '+String(i+1).padStart(2,'0')),'ESTEIRA 23','ESTEIRA 24'],
   MANUAIS:[3,6,16], CORES:{A:'#B91C2C',B:'#B91C2C',C:'#B91C2C',ESTEIRA:'#B91C2C',X:'#B91C2C'},
-  LARGURAS:[185,115,190,220,140,145,125,110,140,120,120,235,235,175,175,280,115]
+  LARGURAS:[185,120,260,220,140,160,125,110,140,120,120,280,260,175,175,280,115]
 };
+/** V1.5 (servidor) — LAYOUT FIXO: o script não mede mais o conteúdo a cada atualização
+ * (autoResize deixava as linhas com ~65 px e as larguras mudando a cada hora).
+ * Larguras padrão: aplicadas UMA vez por aba; depois disso o que for ajustado à mão na planilha fica.
+ * Alturas: sempre as mesmas (as linhas são regravadas a cada atualização). Dados em 1 linha (sem quebra). */
+const LAYOUT_EXP={VERSAO:'L1',CAB:42,DATA:38,LADO:34,DADOS:28,VAZIA:21,
+  get LARG_TRONCAL(){return [...EXP.LARGURAS,190];},
+  get LARG_SEC(){return [...EXP.LARGURAS,175,175,280,190];}};
+function largurasPadraoExp_(sh,larguras){
+  const p=PropertiesService.getScriptProperties(),chave='EXP_GRU_LARG_'+LAYOUT_EXP.VERSAO+'_'+sh.getParent().getId()+'_'+sh.getSheetId();
+  if(p.getProperty(chave)===String(larguras.length))return false;
+  larguras.forEach((w,i)=>sh.setColumnWidth(i+1,w));
+  p.setProperty(chave,String(larguras.length));
+  return true;
+}
+function layoutFixoExp_(sh,N,n,datas,lados,larguras){
+  if(n<1)return;
+  largurasPadraoExp_(sh,larguras);
+  sh.getRange(1,1,n,N).setVerticalAlignment('middle');
+  sh.getRange(1,1,1,N).setWrap(true).setHorizontalAlignment('center');
+  // Dados: uma linha só, cortada na borda da célula (o texto inteiro aparece ao clicar).
+  if(n>1)sh.getRange(2,1,n-1,N).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  for(const r of datas)sh.getRange(r,3).setWrap(false).setHorizontalAlignment('center').setFontSize(12);
+  for(const r of lados)sh.getRange(r,2).setWrap(false).setHorizontalAlignment('center');
+  sh.setRowHeight(1,LAYOUT_EXP.CAB);
+  if(n>1)sh.setRowHeights(2,n-1,LAYOUT_EXP.DADOS);
+  for(const r of datas)sh.setRowHeight(r,LAYOUT_EXP.DATA);
+  for(const r of lados)sh.setRowHeight(r,LAYOUT_EXP.LADO);
+  // Linhas vazias que sobraram abaixo (de dias que saíram) voltam à altura normal.
+  if(sh.getMaxRows()>n)sh.setRowHeights(n+1,sh.getMaxRows()-n,LAYOUT_EXP.VAZIA);
+}
 function onOpen(e){
   SpreadsheetApp.getUi().createMenu('🔄 EXPEDIÇÃO J&T')
     .addItem('Atualizar tudo — Troncal + Secundária','atualizarTudoExpedicaoGRU')
@@ -609,14 +639,12 @@ function renderExp_(sh,porDia,idsBau=new Set(),corrigirDocaAntiga=false){
   target.setValues(grid);
   sh.getRange(1,1,1,N).setBackground('#E60012').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center').setWrap(true);
   sh.setRowHeight(1,42);sh.setFrozenRows(1);sh.setFrozenColumns(3);
-  [...EXP.LARGURAS,210].forEach((w,i)=>sh.setColumnWidth(i+1,w));
   const ops=SpreadsheetApp.newDataValidation().requireValueInList(EXP.OPS,true).setAllowInvalid(false).build();
   const docas=SpreadsheetApp.newDataValidation().requireValueInList(EXP.DOCAS,true).setAllowInvalid(false).build();
   for(const b of blocos){
     const {start,n,l}=b;
     sh.getRange(start,1,n,N).setHorizontalAlignment('center');
     fundoLinhasExp_(sh,start,grid.slice(start-1,start-1+n),N);
-    sh.setRowHeights(start,n,25);
     sh.getRange(start,1,n,N).setBorder(true,true,true,true,true,true,'#DDDDDD',SpreadsheetApp.BorderStyle.SOLID);
     for(const i of EXP.MANUAIS)sh.getRange(start,i+1,n,1).setFontWeight('bold');
     sh.getRange(start,18,n,1).setNumberFormat('dd/MM/yyyy - HH:mm');
@@ -633,7 +661,6 @@ function renderExp_(sh,porDia,idsBau=new Set(),corrigirDocaAntiga=false){
         for(const col of EXP.MANUAIS)sh.getRange(start+i,col+1).clearDataValidations().setNote('Espelho DC BAU. Alterações devem ser feitas na Secundária.');
       }
     }
-    sh.getRange(start,16,n,1).setWrap(true);
     // V0.4.1: fórmula sem separadores de argumentos (independente do locale).
     // Se o Sheets rejeitar a validação, o onEdit e a deduplicação da importação continuam ativos.
     const idRange = sh.getRange(start,1,n,1);
@@ -648,15 +675,13 @@ function renderExp_(sh,porDia,idsBau=new Set(),corrigirDocaAntiga=false){
   for(const s of secoes){
     const faixa=sh.getRange(s.linha,1,1,N);
     faixa.setBackground(EXP.CORES[s.l]).setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(12).setHorizontalAlignment('center').setBorder(true,null,true,null,null,null,'#941626',SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
-    sh.setRowHeight(s.linha,34);
   }
   for(const linha of datas){
-    sh.getRange(linha,1,1,N).setBackground('#29313B').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(13).setVerticalAlignment('middle');
+    sh.getRange(linha,1,1,N).setBackground('#29313B').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(12).setVerticalAlignment('middle');
     // A:C congeladas. Título em C, sem mesclagem atravessando C:D.
-    sh.getRange(linha,3).setHorizontalAlignment('center').setWrap(true);
-    sh.setRowHeight(linha,38);
+    sh.getRange(linha,3).setHorizontalAlignment('center');
   }
-  // V0.4.8: todas as colunas se ajustam ao conteúdo, com quebra de texto e altura automática.
+  // V1.5: layout fixo (larguras padrão uma vez por aba, alturas sempre iguais, dados em 1 linha).
   ajustarVisualExp_(sh);
   const reais=blocosReaisExp_(blocos,grid);
   const rules=[...regrasCorteAlteradoExp_(sh,reais,18),
@@ -680,27 +705,12 @@ function ajustarVisualExp_(sh){
   });
   // Migra históricos antigos sem reconstruir os dados.
   if(sh.getFrozenColumns()!==3)congelarABCExp_(sh);
-  for(const linha of datas)sh.getRange(linha,3).setHorizontalAlignment('center');
-  const area=sh.getRange(1,1,n,N);
-  // Medir o conteúdo sem quebra, depois reativar a quebra para respeitar a largura máxima.
-  area.setWrap(false);
-  SpreadsheetApp.flush();
-  sh.autoResizeColumns(1,N);
-  const maximos=[300,240,260,350,240,220,240,230,240,220,220,520,560,260,260,560,240,280];
-  for(let i=0;i<N;i++){
-    const largura=Math.max((EXP.LARGURAS[i]||210),Math.min(maximos[i],sh.getColumnWidth(i+1)+20));
-    sh.setColumnWidth(i+1,largura);
-  }
-  area.setWrap(true).setVerticalAlignment('middle');
-  SpreadsheetApp.flush();
-  if(n>1)sh.autoResizeRows(2,n-1);
-  sh.setRowHeight(1,42);
-  for(const linha of datas)sh.setRowHeight(linha,38);
   // V0.10: reaplicar o destaque também no histórico que não foi reconstruído.
   for(const linha of lados){
     sh.getRange(linha,1,1,N).setBackground(EXP.CORES.A).setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(12).setHorizontalAlignment('center').setBorder(true,null,true,null,null,null,'#941626',SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
-    sh.setRowHeight(linha,34);
   }
+  // V1.5: nada de autoResize — larguras padrão (uma vez por aba) e alturas fixas.
+  layoutFixoExp_(sh,N,n,datas,lados,LAYOUT_EXP.LARG_TRONCAL);
 }
 /** CENTRAL V0.12 — migração visual local: não consulta JMS nem altera valores. */
 function congelarABCExp_(sh){
@@ -716,8 +726,8 @@ function congelarABCExp_(sh){
       if(m.getColumn()===3 && m.getNumRows()===1 && m.getNumColumns()>1 && datas.has(m.getRow()))m.breakApart();
     }
     for(const linha of datas){
-      sh.getRange(linha,3).setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-      sh.setRowHeight(linha,38);
+      sh.getRange(linha,3).setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(false);
+      sh.setRowHeight(linha,LAYOUT_EXP.DATA);
     }
   }
   sh.setFrozenColumns(3);

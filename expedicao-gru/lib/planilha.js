@@ -348,6 +348,10 @@ function criarSpreadsheetApp(opcoes) {
         return formatar(rg, {verticalAlignment: v}, ['userEnteredFormat.verticalAlignment']);
       },
       setWrap(b) { return formatar(rg, {wrapStrategy: b ? 'WRAP' : 'OVERFLOW_CELL'}, ['userEnteredFormat.wrapStrategy']); },
+      setWrapStrategy(w) {
+        const v = ['WRAP', 'OVERFLOW_CELL', 'CLIP'].includes(String(w)) ? String(w) : 'OVERFLOW_CELL';
+        return formatar(rg, {wrapStrategy: v}, ['userEnteredFormat.wrapStrategy']);
+      },
       setBackgrounds(m) {
         if (!Array.isArray(m) || m.length !== nr) throw new Error('Cores não correspondem ao tamanho do intervalo em ' + f.titulo + '.');
         enfileirar(f, {updateCells: {range: rg._faixa(), rows: m.map(l => ({values: l.map(h => ({userEnteredFormat: {backgroundColor: cor(h) || {red: 1, green: 1, blue: 1}}}))})),

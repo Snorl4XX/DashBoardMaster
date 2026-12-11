@@ -10,9 +10,13 @@
  *   node expedicao.js ciclo               o que o agendamento roda a cada minuto (horários do config.json + pedido do menu)
  *   node expedicao.js status              situação: últimas atualizações, próximas, token e conta de serviço
  *   node expedicao.js diagnosticar        SÓ LÊ: viagens do JMS por dia/status (hoje e 2 dias) e linhas da planilha sem corte
+ *   node expedicao.js colunas             a próxima atualização volta as colunas das programações à largura padrão
  *
  * V1.4: o token do JMS também pode ser trocado PELA PLANILHA (menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS, aba TOKEN JMS):
  * vai criptografado com a chave pública do servidor (lib/cofre.js) — o token nunca fica visível na planilha.
+ *
+ * V1.5: layout FIXO nas programações e históricos — larguras padrão (uma vez por aba; depois vale o ajuste feito à mão),
+ * alturas sempre iguais e dados em 1 linha. Acabou o autoResize que deixava linhas altas e colunas mudando a cada hora.
  *
  * A planilha continua sendo a mesma: menus, "Ir para hoje", alertas e a proteção de ID seguem no Apps Script dela.
  */
@@ -594,6 +598,16 @@ async function main(argv) {
   if (cmd === 'status') return status(cfg);
   if (cmd === 'diagnosticar') return diagnosticar(cfg);
   if (cmd === 'ciclo') return ciclo(cfg);
+  if (cmd === 'colunas') {
+    // V1.5: as larguras padrão só são aplicadas uma vez por aba; isto libera para aplicar de novo.
+    const props = lerJson(cfg.arq.propriedades, {}) || {};
+    const chaves = Object.keys(props).filter(k => /^EXP_GRU_LARG_/.test(k));
+    chaves.forEach(k => { delete props[k]; });
+    gravarJson(cfg.arq.propriedades, props);
+    console.log('Pronto. Na próxima atualização as colunas das programações e dos históricos voltam à largura padrão' +
+      ' (para fazer agora: node expedicao.js rodar tudo).');
+    return 0;
+  }
   if (cmd === 'rodar') {
     const f = faltando(cfg);
     if (f.length) { console.log('Falta configurar: ' + f.join(' e ') + '. Rode: bash configurar.sh'); return 1; }
@@ -611,7 +625,7 @@ async function main(argv) {
       return mods.every(m => res[m].ok) ? 0 : 1;
     } finally { destravar(cfg); }
   }
-  console.log('Comandos: configurar | token | testar | rodar [troncal|secundaria|tudo] | ciclo | status | diagnosticar');
+  console.log('Comandos: configurar | token | testar | rodar [troncal|secundaria|tudo] | ciclo | status | diagnosticar | colunas');
   return 1;
 }
 

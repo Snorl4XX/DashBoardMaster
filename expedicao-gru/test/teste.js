@@ -95,6 +95,33 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
   confere(cel('CONTROLE_VERSOES', 8, 1).f === 'Última atualização' && /^\d{2}\/\d{2}\/\d{4}/.test(cel('CONTROLE_VERSOES', 8, 2).f), 'CONTROLE_VERSOES com a última atualização');
   confere(cel('SERVIDOR', 2, 2).f === 'OK' && /^OK em/.test(cel('SERVIDOR', 3, 3).f), 'aba SERVIDOR: situação OK');
 
+  console.log('\n[3b] V1.5: layout fixo (linhas e colunas alinhadas)');
+  const alt = (aba, lin) => g.abaDe(PLANILHA, aba).alturas[lin - 1];
+  const larg = (aba, col) => g.abaDe(PLANILHA, aba).larguras[col - 1];
+  const PT = 'PROGRAMACAO_EXPEDICAO', PS = 'PROGRAMACAO_SECUNDARIA';
+  const iData = t.findIndex(l => /^PROGRAMAÇÃO — /.test(l[2])) + 1, iLado = t.findIndex(l => l[1] === 'LADO A') + 1;
+  confere(alt(PT, 1) === 42 && alt(PT, iData) === 38 && alt(PT, iLado) === 34 && alt(PT, iGo) === 28,
+    'alturas fixas: cabeçalho 42, data 38, lado 34, viagem 28 (antes o autoResize deixava ~65)');
+  const viagensT = t.map((l, i) => i + 1).filter(n => n > 1 && t[n - 1][0]);
+  const ts = g.linhas(PLANILHA, PS), viagensS = ts.map((l, i) => i + 1).filter(n => n > 1 && ts[n - 1][0]);
+  confere(viagensT.length > 3 && viagensT.every(n => alt(PT, n) === 28) && viagensS.length > 0 && viagensS.every(n => alt(PS, n) === 28) && alt(PS, 1) === 42,
+    'todas as viagens com a mesma altura nas duas programações');
+  confere(larg(PT, 1) === 185 && larg(PT, 3) === 260 && larg(PT, 6) === 160 && larg(PT, 12) === 280 && larg(PT, 13) === 260 && larg(PT, 18) === 190 &&
+    larg(PS, 18) === 175 && larg(PS, 20) === 280 && larg(PS, 21) === 190, 'larguras padrão (C cabe o título da data; motorista 280, transportadora 260)');
+  confere(cel(PT, iGo, 13).fmt.wrapStrategy === 'CLIP' && cel(PT, iGo, 16).fmt.wrapStrategy === 'CLIP' && cel(PS, iS2, 20).fmt.wrapStrategy === 'CLIP' &&
+    cel(PT, iData, 3).fmt.wrapStrategy === 'OVERFLOW_CELL' && cel(PT, iData, 3).fmt.textFormat.fontSize === 12 && cel(PT, 1, 1).fmt.wrapStrategy === 'WRAP',
+  'dados em 1 linha (sem quebrar e aumentar a linha); título da data inteiro; cabeçalho pode quebrar');
+  confere(cel(PT, iGo, 1).fmt.verticalAlignment === 'MIDDLE' && cel(PT, iGo, 12).fmt.horizontalAlignment === 'CENTER', 'alinhado no meio e centralizado');
+  const prog = ['PROGRAMACAO_EXPEDICAO', 'PROGRAMACAO_SECUNDARIA', 'HISTORICO_EXPEDICAO', 'HISTORICO_SECUNDARIA'];
+  confere(!g.est.autoResize.some(x => prog.includes(x.aba)), 'nenhum ajuste automático de tamanho nas programações e históricos');
+  g.abaDe(PLANILHA, PT).larguras[11] = 333;
+  r = await cli(['rodar', 'tudo']);
+  confere(r.codigo === 0 && larg(PT, 12) === 333 && larg(PT, 3) === 260 && alt(PT, linhaDe(PT, 'TSTGO0001')) === 28,
+    'largura ajustada à mão na planilha continua depois da atualização');
+  r = await cli(['colunas']);
+  const r2 = await cli(['rodar', 'troncal']);
+  confere(r.codigo === 0 && r2.codigo === 0 && larg(PT, 12) === 280, 'comando colunas: volta as colunas à largura padrão');
+
   console.log('\n[4] Campos manuais preservados');
   const lin = linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTCE0002');
   g.editar(PLANILHA, 'PROGRAMACAO_EXPEDICAO', lin, 4, 'FALTA CIOT');
