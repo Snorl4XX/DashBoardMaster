@@ -199,6 +199,66 @@ const PRIV = privateKey.export({type: 'pkcs8', format: 'pem'});
     j.est.token = TOKEN; fs.writeFileSync(path.join(dados, 'jms.json'), JSON.stringify({authtoken: TOKEN}));
   }
 
+  console.log('\n[4d] V1.6: cabeçalho fora do lugar não trava mais as atualizações');
+  {
+    // mexe na aba como a equipe faria na planilha: inserir/apagar linha, inserir/apagar coluna
+    const mover = (aba, eixo, desde, delta) => {
+      const s = g.abaDe(PLANILHA, aba);
+      for (const campo of ['cells', 'validacoes']) {
+        const novo = new Map();
+        s[campo].forEach((v, key) => {
+          const p = key.split(',').map(Number), i = eixo === 'linha' ? 0 : 1;
+          if (p[i] >= desde) { if (delta < 0 && p[i] === desde) return; p[i] += delta; }
+          novo.set(p.join(','), v);
+        });
+        s[campo] = novo;
+      }
+    };
+    const ids = aba => g.linhas(PLANILHA, aba).map(l => l[0]).filter(x => x && x !== 'ID DE VIAGEM').sort().join(' ');
+    const manuais = () => { const l = linhaDe('PROGRAMACAO_EXPEDICAO', 'TSTCE0002'); return [4, 7, 17].map(c => cel('PROGRAMACAO_EXPEDICAO', l, c).f).join('|'); };
+    const T = 'PROGRAMACAO_EXPEDICAO', S = 'PROGRAMACAO_SECUNDARIA';
+    g.editar(PLANILHA, T, linhaDe(T, 'TSTCE0002'), 17, '80%');
+    const idsT = ids(T), idsS = ids(S), man = manuais();
+    confere(man === 'FALTA CIOT|DOCA 12|80%' && idsT.split(' ').length > 3 && idsS.length > 0, 'antes: campos manuais e viagens nas duas abas');
+
+    // 1) linha inserida acima do cabeçalho, com um título digitado (o erro do print: "Aba PROGRAMACAO_EXPEDICAO incompatível")
+    mover(T, 'linha', 0, 1);
+    g.editar(PLANILHA, T, 1, 1, 'TORRE DE CONTROLE DE EXPEDIÇÃO');
+    r = await cli(['rodar', 'tudo']);
+    confere(r.codigo === 0 && /Troncal: atualizada/.test(r.saida) && /Secundária: atualizada/.test(r.saida) && !/incompatível/.test(r.saida),
+      'linha inserida em cima do cabeçalho: Troncal e Secundária voltam a atualizar');
+    confere(cel(T, 1, 1).f === 'ID DE VIAGEM' && cel(T, 1, 3).f === 'CORTE' && ids(T) === idsT && manuais() === man,
+      'cabeçalho volta para a linha 1, com as mesmas viagens e os campos manuais (status operacional, doca, ocupação)');
+    confere(cel(T, 1, 19).v === false && /ATUALIZAR/.test(cel(T, 1, 20).f) && !/ATUALIZAR/.test(cel(T, 2, 20).f) && !g.abaDe(PLANILHA, T).validacoes.get('1,18'),
+      'botão ATUALIZAR fica só na linha 1 (o que desceu junto com o cabeçalho é retirado)');
+    confere(/cabeçalho achado na linha 2/.test(r.saida), 'o registro avisa que a aba foi arrumada');
+
+    // 2) linha do cabeçalho apagada
+    mover(T, 'linha', 0, -1);
+    r = await cli(['rodar', 'troncal']);
+    confere(r.codigo === 0 && cel(T, 1, 1).f === 'ID DE VIAGEM' && ids(T) === idsT && manuais() === man, 'linha do cabeçalho apagada: volta sozinha, sem perder nada');
+
+    // 3) A1 digitado por cima
+    g.editar(PLANILHA, T, 1, 1, 'x');
+    r = await cli(['rodar', 'tudo']);
+    confere(r.codigo === 0 && cel(T, 1, 1).f === 'ID DE VIAGEM' && ids(T) === idsT && manuais() === man, 'A1 digitado por cima: volta a ser "ID DE VIAGEM"');
+
+    // 4) o mesmo na Secundária
+    mover(S, 'linha', 0, -1);
+    r = await cli(['rodar', 'secundaria']);
+    confere(r.codigo === 0 && cel(S, 1, 1).f === 'ID DE VIAGEM' && ids(S) === idsS, 'Secundária com a linha do cabeçalho apagada: volta sozinha');
+
+    // 5) coluna inserida (campos deslocados): NÃO grava, para não misturar doca/status/lacre, e explica como desfazer
+    const antes = g.est.n.batch;
+    mover(T, 'coluna', 3, 1);
+    r = await cli(['rodar', 'troncal']);
+    confere(r.codigo !== 0 && /colunas estão fora do lugar/.test(r.saida) && /Histórico de versões/.test(r.saida) && cel(T, 1, 5).f === 'STATUS OPERACIONAL',
+      'coluna inserida: recusa com explicação e não regrava a aba');
+    mover(T, 'coluna', 3, -1);
+    r = await cli(['rodar', 'tudo']);
+    confere(r.codigo === 0 && ids(T) === idsT && manuais() === man && g.est.n.batch > antes, 'desfeita a coluna: atualiza de novo normalmente');
+  }
+
   console.log('\n[5] Agendamento e pedido pelo menu');
   let b = g.est.n.batch;
   r = await cli(['ciclo']);

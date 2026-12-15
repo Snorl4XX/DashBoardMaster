@@ -15,6 +15,7 @@
  * V1.4: o token do JMS também pode ser trocado PELA PLANILHA (menu 🖥️ SERVIDOR ORACLE > 🔑 Trocar token do JMS, aba TOKEN JMS):
  * vai criptografado com a chave pública do servidor (lib/cofre.js) — o token nunca fica visível na planilha.
  *
+ * V1.6: cabeçalho fora do lugar (linha inserida/apagada, A1 trocado) não trava mais: a aba é lida e regravada arrumada.
  * V1.5: layout FIXO nas programações e históricos — larguras padrão (uma vez por aba; depois vale o ajuste feito à mão),
  * alturas sempre iguais e dados em 1 linha. Acabou o autoResize que deixava linhas altas e colunas mudando a cada hora.
  *
@@ -311,7 +312,15 @@ function colocarBotoes(app, cfg, estado) {
     BOTOES.forEach((b, i) => {
       const sh = ss.getSheetByName(b.aba);
       if (!sh || sh.getLastRow() < 1) return;
+      // V1.6: só com o cabeçalho no lugar (A1 = ID DE VIAGEM e CORTE ORIGINAL logo antes do botão). Com uma coluna inserida, o botão
+      // caía em cima dos dados e, depois do Ctrl+Z, ficava na coluna CORTE ORIGINAL e travava a atualização de novo.
+      if (sh.getMaxColumns() < b.col - 1 || sh.getRange(1, 1).getDisplayValue() !== 'ID DE VIAGEM' ||
+        sh.getRange(1, b.col - 1).getDisplayValue() !== 'CORTE ORIGINAL') return;
       if (sh.getMaxColumns() < b.col + 2) sh.insertColumnsAfter(sh.getMaxColumns(), b.col + 2 - sh.getMaxColumns());
+      // V1.6: se a linha do cabeçalho saiu do lugar (linha inserida em cima), o botão antigo ficou numa linha de dados: tira de lá.
+      if (sh.getLastRow() > 1) sh.getRange(2, b.col + 1, sh.getLastRow() - 1, 1).getDisplayValues().forEach((l, k) => {
+        if (/ATUALIZAR AGORA/.test(l[0])) { const velho = sh.getRange(k + 2, b.col, 1, 3); velho.clearDataValidations(); velho.clear(); velho.clearNote(); }
+      });
       // V1.3: resultado da última atualização à vista na própria aba (antes o erro ficava só na aba oculta SERVIDOR)
       const r = estado && estado[['troncal', 'secundaria'][i]];
       if (r && r.em) {

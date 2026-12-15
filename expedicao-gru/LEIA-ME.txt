@@ -12,6 +12,28 @@ API do Google Sheets — em segundos, sem o limite de tempo do Apps Script.
   - Token do JMS: usa o mesmo do Monitor de Recebimento (atualizou lá, vale aqui). Ou um próprio: bash token.sh.
   - A chave do Google fica em dados/google.json (só o seu usuário lê). Nunca vai no ZIP, na tela ou no registro.
 
+VERSÃO 1.6 — "Aba PROGRAMACAO_EXPEDICAO incompatível": a planilha parava de atualizar tudo
+=========================================================================================
+O que acontecia: se a linha do cabeçalho (ID DE VIAGEM, SAÍDA, CORTE…) saía da linha 1 — alguém inseriu uma linha
+em cima, apagou a linha 1 ou digitou por cima da célula A1 —, o servidor recusava a aba ("incompatível. Preserve seus
+dados") e NADA mais atualizava: nem a Troncal nem a Secundária. O topo da aba também ficava sem o "✅ Atualizada".
+Agora:
+  - O servidor acha o cabeçalho em qualquer linha (ou percebe que ele foi apagado), lê as viagens e regrava a aba
+    arrumada, com o cabeçalho de volta na linha 1. Viagens e campos manuais (status operacional, doca, ocupação,
+    previsão/chegada/observação na Secundária) são mantidos. Vale para as programações e os históricos.
+  - O botão 🔄 ATUALIZAR AGORA que tinha descido junto com o cabeçalho é retirado; fica só na linha 1.
+  - Coluna inserida ou apagada (campos fora do lugar): o servidor NÃO grava, para não misturar doca, status e
+    lacre, e a mensagem diz como desfazer (Ctrl+Z ou Arquivo > Histórico de versões). Desfeito, ele volta sozinho.
+  - Dica: não insira linhas nem colunas nas abas PROGRAMACAO_*; o servidor regrava essas abas inteiras a cada atualização.
+
+Como atualizar para a 1.6 (no servidor; NÃO reinstale e NÃO apague a pasta dados/)
+  cd ~ && sudo systemctl stop expedicao-gru.timer
+  cp -a expedicao-gru "expedicao-gru-backup-$(date +%Y%m%d-%H%M)"
+  unzip -o EXPEDICAO_GRU_V1_6.zip
+  cd ~/expedicao-gru && node expedicao.js rodar tudo
+  sudo systemctl start expedicao-gru.timer
+O "rodar tudo" já deve mostrar "Troncal: atualizada" e "Secundária: atualizada" (e o aviso de que a aba foi arrumada).
+
 VERSÃO 1.5 — linhas e colunas arrumadas (o servidor não mexe mais no tamanho a cada atualização)
 =================================================================================================
 O que acontecia: a cada atualização o servidor media o conteúdo e redimensionava tudo sozinho (ajuste automático):

@@ -368,8 +368,47 @@ function aplicarAlertasSaidaGRU(){
   }finally{lock.releaseLock();}
 }
 
+/** Servidor V1.6 — CABEÇALHO FORA DO LUGAR. Antes, se a linha 1 não começasse com "ID DE VIAGEM" (linha inserida em cima,
+ * linha 1 apagada, A1 digitado por cima, aba classificada), a aba era recusada ("incompatível") e NADA mais atualizava,
+ * nem a Troncal nem a Secundária. Agora o cabeçalho é procurado em qualquer linha; se ele sumiu, a aba é aceita quando as
+ * colunas ainda batem (faixas "PROGRAMAÇÃO — dd/mm/aaaa" na C e status do JMS na E). A atualização seguinte regrava a aba
+ * do zero com o cabeçalho na linha 1, mantendo as viagens e os campos manuais.
+ * Coluna inserida ou apagada (campos deslocados) continua recusada: ler assim misturaria doca, status e lacre.
+ * cabecalhos: formatos aceitos ([0] = o atual). → {linhaCab (1…, 0 = sem cabeçalho), cab, formato, dados, notas, reparar} */
+function tabelaExp_(sh,cabecalhos,largura){
+  const nome=sh.getName(),lr=sh.getLastRow(),lc=Math.min(largura,sh.getMaxColumns());
+  const pad=l=>l.length<largura?l.concat(Array(largura-l.length).fill('')):l;
+  if(lr<1)return {linhaCab:1,cab:pad([]),formato:0,dados:[],notas:[],reparar:false};
+  const faixa=sh.getRange(1,1,lr,lc),disp=faixa.getDisplayValues().map(pad),vals=faixa.getValues().map(pad),notasA=sh.getRange(1,1,lr,1).getNotes();
+  const norm=v=>String(v==null?'':v).trim().toUpperCase();
+  // Quantos nomes estão na coluna certa; 0 se algum nome está na coluna vizinha (coluna inserida/apagada).
+  const casa=(l,h)=>{let n=0;for(let i=0;i<h.length;i++){const v=norm(l[i]);if(v===h[i])n++;else if(v&&(v===h[i-1]||v===h[i+1]))return 0;}return n;};
+  const heads=cabecalhos.map(h=>h.map(norm)),minimo=Math.ceil(heads[0].length*0.75);
+  let linhaCab=0,formato=0;
+  for(let r=0;r<lr&&!linhaCab;r++)for(let f=0;f<heads.length;f++)if(casa(disp[r],heads[f])>=minimo){linhaCab=r+1;formato=f;break;}
+  const deslocado=()=>disp.some(l=>l.filter(v=>heads[0].includes(norm(v))).length>=5);
+  const erroColunas='Aba '+nome+': as colunas estão fora do lugar (alguma coluna foi inserida ou apagada). Desfaça com Ctrl+Z ou em Arquivo > Histórico de versões; o servidor volta a atualizar sozinho.';
+  if(!linhaCab){
+    if(deslocado())throw new Error(erroColunas);
+    // Sem cabeçalho (linha 1 apagada): só aceita se as colunas ainda batem.
+    const titulo=l=>/PROGRAMAÇÃO — \d{2}\/\d{2}\/\d{4}/.test(String(l[2]));
+    const viagens=vals.filter(l=>String(l[0]||'').trim()&&dataExp_(l[2]));
+    const statusOk=l=>!norm(l[4])||/^(PLANEJADO|PROGRAMADO|CARREGANDO|EM TRÂNSITO|CONCLUÍDO|CANCELADO|STATUS\b)/.test(norm(l[4]));
+    const alinhada=(disp.some(titulo)||viagens.length>0)&&viagens.filter(statusOk).length>=Math.ceil(viagens.length*0.8);
+    if(!alinhada)throw new Error('Aba '+nome+': não achei o cabeçalho (ID DE VIAGEM, SAÍDA, CORTE…) nem as viagens no lugar certo. Desfaça a última mudança (Ctrl+Z) ou volte a aba em Arquivo > Histórico de versões; o servidor volta a atualizar sozinho.');
+  }
+  const cab=linhaCab?disp[linhaCab-1]:cabecalhos[0].concat(Array(Math.max(0,largura-cabecalhos[0].length)).fill(''));
+  const fora=new Set(linhaCab?[linhaCab-1]:[]);
+  const dados=vals.filter((_,r)=>!fora.has(r)),notas=notasA.filter((_,r)=>!fora.has(r));
+  const reparar=linhaCab!==1||cabecalhos[formato].some((x,i)=>norm(disp[0][i])!==norm(x));
+  if(reparar)console.warn('Aba '+nome+': '+(linhaCab?'cabeçalho achado na linha '+linhaCab+(linhaCab===1?' com células trocadas':''):'linha do cabeçalho não existe mais')+
+    '. A aba será regravada arrumada (cabeçalho na linha 1), mantendo as viagens e os campos manuais.');
+  return {linhaCab,cab,formato,dados,notas,reparar};
+}
+// Formato antigo da Troncal: STATUS na D e STATUS OPERACIONAL na M.
+function cabecalhosTroncalExp_(){const h=EXP.HEAD;return [h,[...h.slice(0,3),h[4],...h.slice(5,13),h[3],...h.slice(13)]];}
 function lerAbasExp_(ss){
-  const abas=new Map(), anteriores=new Map(), arquivados=new Map(), espelhos=new Map(), ativosNativos=new Map();
+  const abas=new Map(), anteriores=new Map(), arquivados=new Map(), espelhos=new Map(), ativosNativos=new Map(), reparar=new Set();
   let layoutAntigo=false;
   const unificada=ss.getSheetByName(EXP.ABA);
   const migrada=PropertiesService.getScriptProperties().getProperty('EXP_GRU_ABA_UNICA')===ss.getId();
@@ -380,19 +419,26 @@ function lerAbasExp_(ss){
   for(const sh of fontes){
     const unica=sh.getName()===EXP.ABA, arquivo=sh.getName()===EXP.HIST, iso=isoAbaExp_(sh.getName());
     if(sh.getLastRow()<1)continue;
-    if(sh.getRange(1,1).getDisplayValue()!==EXP.HEAD[0]){
-      if(unica||arquivo)throw new Error('Aba '+sh.getName()+' incompatível. Preserve seus dados antes de continuar.');
-      continue;
+    let antigo,temOriginal,dados,notas;
+    if(unica||arquivo){
+      // V1.6: acha o cabeçalho mesmo fora da linha 1 (antes: "Aba … incompatível" e nada mais atualizava).
+      const t=tabelaExp_(sh,cabecalhosTroncalExp_(),18);
+      if(t.reparar)reparar.add(sh.getName());
+      const extraHead=String(t.cab[17]||'').trim();
+      if(extraHead&&extraHead!=='CORTE ORIGINAL')throw Error('Coluna R ocupada em '+sh.getName()+'. Preserve os dados antes de migrar.');
+      antigo=t.formato===1; temOriginal=!t.linhaCab||extraHead==='CORTE ORIGINAL';
+      dados=t.dados.map(l=>l.slice(0,temOriginal?18:17));
+      // A nota do ID identifica espelhos mesmo quando misturados com viagens nativas.
+      notas=unica?t.notas:[];
+    }else{
+      if(sh.getRange(1,1).getDisplayValue()!==EXP.HEAD[0])continue;
+      antigo=sh.getRange(1,4).getDisplayValue()==='STATUS';
+      temOriginal=sh.getMaxColumns()>=18&&sh.getRange(1,18).getDisplayValue()==='CORTE ORIGINAL';
+      const n=sh.getLastRow()-1;
+      notas=[];dados=n>0?sh.getRange(2,1,n,temOriginal?18:17).getValues():[];
     }
-    const antigo=sh.getRange(1,4).getDisplayValue()==='STATUS';
-    const extraHead=sh.getMaxColumns()>=18?sh.getRange(1,18).getDisplayValue():'';
-    if((unica||arquivo)&&extraHead&&extraHead!=='CORTE ORIGINAL')throw Error('Coluna R ocupada em '+sh.getName()+'. Preserve os dados antes de migrar.');
-    const temOriginal=extraHead==='CORTE ORIGINAL';
-    const n=sh.getLastRow()-1; const linhas=new Map(); let totalIds=0;
+    const linhas=new Map(); let totalIds=0;
     let secaoEspelho=false, secaoIso='';
-    // A nota do ID identifica espelhos mesmo quando misturados com viagens nativas.
-    const notas=unica&&n>0?sh.getRange(2,1,n,1).getNotes():[];
-    const dados=n>0?sh.getRange(2,1,n,temOriginal?18:17).getValues():[];
     for(const [idx,raw] of dados.entries()){
       const base=raw.slice(0,17);
       const row=antigo?[...base.slice(0,3),base[12],...base.slice(3,12),...base.slice(13)]:base;
@@ -419,7 +465,7 @@ function lerAbasExp_(ss){
     }
     if(!unica&&!arquivo)abas.set(iso,{sh,linhas,totalIds,antigo});
   }
-  return {abas,anteriores,arquivados,espelhos,ativosNativos,layoutAntigo};
+  return {abas,anteriores,arquivados,espelhos,ativosNativos,layoutAntigo,reparar};
 }
 // O nome do array de motoristas não foi fornecido: procura objetos com driveCpf.
 function motoristasExp_(obj,out=[]){
@@ -535,10 +581,10 @@ function acrescentarBauExp_(porDia,espelhos){
 // Chamado ao fim da atualização SPE, com o lock já adquirido; sem nova consulta JMS.
 function sincronizarBauTroncalExp_(ss){
   const sh=ss.getSheetByName(EXP.ABA);if(!sh||!sh.getLastRow())return;
-  const {anteriores,ativosNativos,espelhos,layoutAntigo}=lerAbasExp_(ss);
+  const {anteriores,ativosNativos,espelhos,layoutAntigo,reparar}=lerAbasExp_(ss);
   const agora=new Date(),corte=corteArquivoExp_(diaExp_(agora));
   const novos=espelhosBauExp_(ss,anteriores,corte,espelhos);
-  if(!layoutAntigo&&novos.size===espelhos.size&&[...novos].every(([id,o])=>JSON.stringify(o.row)===JSON.stringify(espelhos.get(id))))return;
+  if(!layoutAntigo&&!reparar.has(EXP.ABA)&&novos.size===espelhos.size&&[...novos].every(([id,o])=>JSON.stringify(o.row)===JSON.stringify(espelhos.get(id))))return;
   const porDia=new Map(diasExp_(agora).map(d=>[d,new Map()]));
   for(const [id,o] of ativosNativos)inserirDiaExp_(porDia,o.iso,id,o.row);
   const ids=acrescentarBauExp_(porDia,novos);
@@ -551,7 +597,7 @@ function atualizarExpedicaoGRU(){
   try{
     ss=planilhaExp_(); const token=tokenExp_(), agora=new Date(), hoje=diaExp_(agora), dias=diasExp_(agora), corte=corteArquivoExp_(hoje);
     if(!dias.length)throw new Error('Período anterior ao início configurado.');
-    const {abas,anteriores,arquivados,espelhos}=lerAbasExp_(ss);
+    const {abas,anteriores,arquivados,espelhos,reparar}=lerAbasExp_(ss);
     const mapa=buscarProgramacaoExp_(token,dias,hoje);
     const recebidos=mapa.size;
     let congelados=0;
@@ -574,14 +620,13 @@ function atualizarExpedicaoGRU(){
       inserirDiaExp_(antigo?historico:porDia,o.iso,id,o.row);
     }
     const idsBau=acrescentarBauExp_(porDia,espelhosBauExp_(ss,todos,corte,espelhos));
+    // V1.6: o cabeçalho das duas abas já foi conferido por lerAbasExp_ (que aceita e arruma o cabeçalho fora do lugar).
     const sh=ss.getSheetByName(EXP.ABA)||ss.insertSheet(EXP.ABA);
-    if(sh.getLastRow()>0&&sh.getRange(1,1).getDisplayValue()!==EXP.HEAD[0])throw new Error('Aba existente incompatível: '+sh.getName());
     const hist=ss.getSheetByName(EXP.HIST)||ss.insertSheet(EXP.HIST);
-    if(hist.getLastRow()>0&&hist.getRange(1,1).getDisplayValue()!==EXP.HEAD[0])throw new Error('Aba existente incompatível: '+hist.getName());
     // Primeiro gravar e conferir histórico; só depois retirar registros da programação.
     // Evitar reconstruir o histórico quando não houve alteração.
     const listaHist=[...historico.values()].flatMap(m=>[...m.entries()]);
-    const alterouHist=hist.getLastRow()===0||hist.getMaxColumns()<18||hist.getRange(1,18).getDisplayValue()!=='CORTE ORIGINAL'||listaHist.length!==arquivados.size||listaHist.some(([id,row])=>JSON.stringify(row)!==JSON.stringify(arquivados.get(id)?.row));
+    const alterouHist=hist.getLastRow()===0||reparar.has(EXP.HIST)||hist.getMaxColumns()<18||hist.getRange(1,18).getDisplayValue()!=='CORTE ORIGINAL'||listaHist.length!==arquivados.size||listaHist.some(([id,row])=>JSON.stringify(row)!==JSON.stringify(arquivados.get(id)?.row));
     const faltaOriginalHist=!alterouHist&&hist.getLastRow()>1&&hist.getRange(2,1,hist.getLastRow()-1,18).getValues().some(r=>r[0]&&!dataExp_(r[17]));
     const propsVisual=PropertiesService.getScriptProperties();
     const revisarVisualHist=propsVisual.getProperty('EXP_GRU_VISUAL_HIST_V011')!==ss.getId();
