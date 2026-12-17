@@ -13,7 +13,9 @@ const STORE_FIELDS_ = ['date', 'shipment', 'eventTime', 'receiptTime', 'expediti
   // V4.30 (PA SHEIN): hora de chegada ao SC e horário do bipe de coleta (colunas da lista do JMS).
   'scArrival', 'collectTime',
   // V4.37 (Extravio): número do ticket, conclusão do ticket, peso da responsabilidade e extravio real / fora do prazo.
-  'ticket', 'closeTime', 'respShare', 'lossKind'];
+  'ticket', 'closeTime', 'respShare', 'lossKind',
+  // V4.40 (Envio Errado, eventRows): 2º, 3º… registro da mesma remessa no mesmo dia ('' no 1º): regNo.
+  'regNo'];
 /**
  * Campos extras lidos quando o indicador os configura (Fluxo de Lotes: entrada/saída, saca ecológica, itens, tipo, origem, chip;
  * Sem Movimentação: remessa, pedidos, tipo da última operação, aging, problemático, bases e destino).
@@ -300,15 +302,24 @@ function fillEmpty_(cfg) {
   return out;
 }
 
-/** Uma linha por (data, remessa): mantém o primeiro bipe do dia. */
-function dedupeDetailRows_(rows) {
-  const seen = {};
+/** Uma linha por (data, remessa): mantém o primeiro bipe do dia. V4.40: com eventRows, uma linha por registro do JMS. */
+function dedupeDetailRows_(rows, events) {
+  const seen = {}, perShip = {};
   return rows.slice().sort((a, b) => String(a.eventTime || '').localeCompare(String(b.eventTime || ''))).filter(r => {
-    const key = r.date + '|' + r.shipment;
+    const base = r.date + '|' + r.shipment, key = events ? base + '|' + eventSignature_(k => r[k]) : base;
     if (seen[key]) return false;
     seen[key] = 1;
+    if (events) { const c = (perShip[base] || 0) + 1; perShip[base] = c; r.regNo = c > 1 ? String(c) : ''; }
     return true;
   });
+}
+/**
+ * V4.40 — o que diferencia dois registros da mesma remessa no mesmo dia (Envio Errado: outro horário, outra próxima parada, outra
+ * saca, outro login). Registro igual em tudo isso é o mesmo registro vindo duas vezes (páginas que se sobrepõem): fica um só.
+ */
+const EVENT_KEY_FIELDS_ = ['eventTime', 'destination', 'lot', 'login', 'correctDest', 'segmentFull'];
+function eventSignature_(get) {
+  return EVENT_KEY_FIELDS_.map(f => { const v = get(f); return v === null || v === undefined ? '' : String(v); }).join('\u0001');
 }
 
 // ------------------------------------------------------------------ formato colunar
@@ -328,11 +339,11 @@ function chunkDataset_(rows) { return encodeDayFile_(rows); }
  * Script). Colunar + deduplicação por (data, remessa) mantendo o primeiro bipe,
  * exatamente como dedupeDetailRows_.
  */
-function DayAccumulator_() {
+function DayAccumulator_(events) {
   const fields = STORE_FIELDS_;
   const dict = {}, idx = {}, cols = {};
   fields.forEach(f => { dict[f] = []; idx[f] = new Map(); cols[f] = []; });
-  const byKey = new Map();
+  const byKey = new Map(), perShip = new Map();
   let n = 0;
   function intern(f, v) {
     const s = v === null || v === undefined ? '' : String(v);
@@ -341,15 +352,20 @@ function DayAccumulator_() {
     if (j === undefined) { j = dict[f].length; dict[f].push(s); m.set(s, j); }
     return j;
   }
-  function add(get) {
-    const key = get('date') + '|' + get('shipment');
+  function add(get0) {
+    const base = get0('date') + '|' + get0('shipment');
+    // V4.40 (eventRows, Envio Errado): cada registro do JMS é uma linha; o 2º, 3º… da mesma remessa no dia levam regNo = 2, 3…
+    const key = events ? base + '|' + eventSignature_(get0) : base;
     const at = byKey.get(key);
     if (at !== undefined) {
-      const ev = get('eventTime');
+      const ev = get0('eventTime');
       if (!(String(ev === null || ev === undefined ? '' : ev) < dict.eventTime[cols.eventTime[at]])) return;
-      fields.forEach(f => { cols[f][at] = intern(f, get(f)); });
+      fields.forEach(f => { if (f !== 'regNo') cols[f][at] = intern(f, get0(f)); });
       return;
     }
+    let evNo = '';
+    if (events) { const c = (perShip.get(base) || 0) + 1; perShip.set(base, c); evNo = c > 1 ? String(c) : ''; }
+    const get = f => (f === 'regNo' ? evNo : get0(f));
     byKey.set(key, n);
     fields.forEach(f => { cols[f].push(intern(f, get(f))); });
     n++;
@@ -424,7 +440,7 @@ function GroupAccumulator_(cfg) {
 /** Acumulador do dia conforme o indicador: remessa a remessa ou agrupado. */
 function dayAccumulatorFor_(indicatorKey) {
   const cfg = getIndicatorConfig_(indicatorKey);
-  return cfg.grouped ? GroupAccumulator_(cfg) : DayAccumulator_();
+  return cfg.grouped ? GroupAccumulator_(cfg) : DayAccumulator_(!!cfg.eventRows);
 }
 
 /** Linhas (objetos) de um arquivo: aceita a lista antiga ou o formato colunar. */

@@ -313,6 +313,63 @@ O aplicativo serve só para o **login** com a sua conta; ele **não** precisa se
 
 Para conferir a conta de um dia: Configurações → Executar função → **diagnosticarEficiencia** (data opcional, padrão ontem).
 `};
+// V4.40 (pedido "tirar o sem movimentação do dash principal e colocar em um link separado — ele não carrega por conta da quantidade
+// de remessas"): Sem Movimentação separada — outra pasta, porta 4100 (3000 principal … 4000 Eficiência), processo, fila e banco
+// próprios. As 3 portas do Funnel já têm dono: o link fica num caminho do link principal (https://NOME.xxxx.ts.net/sem-movimentacao).
+// importarDoPrincipal: na 1ª vez traz do banco do principal (C:\dashmaster) os dias já salvos e o AuthToken (node/lib/importar.js).
+const SEM_MOV = 'no_move';
+const SEM_MOV_PACOTE = {so: SEM_MOV, fora: '', nome: 'Sem Movimentação'};
+const SEM_MOV_NODE = {folder: 'dashmaster-sem-movimentacao', zip: 'SEM_MOVIMENTACAO_NODE', pacote: SEM_MOV_PACOTE, readmeName: 'LEIA_SEM_MOVIMENTACAO.md',
+  padrao: {porta: 4100, portaLink: 443, caminho: '/sem-movimentacao', importarDoPrincipal: SEM_MOV, linkVersao: 1},
+  replace: {'node/iniciar-com-windows.bat': [['JT DashMaster.lnk', 'JT DashMaster Sem Movimentacao.lnk'], ['"JT DashMaster"', '"JT DashMaster Sem Movimentacao"'],
+    ['o DashMaster vai abrir', 'o painel da Sem Movimentacao vai abrir']],
+    'node/iniciar.bat': [['title J^&T DashMaster (Node.js)', 'title J^&T DashMaster Sem Movimentacao (Node.js) - porta 4100']]},
+  readme: v => `# Sem Movimentação (Node.js) — J&T DashMaster ${v}
+
+Painel **separado** do principal (V4.40), com a **Sem Movimentação** (JMS › Indicadores de Negócios › Monitoramento de movimentação
+em tempo real): o mesmo painel que estava no principal — cartões, linha do horário mais recente, gráficos, filtros, tabela, PDF/Excel,
+PT ⇄ 中文 e a **Fonte de dados** Tempo real / Histórico.
+
+**Por que separado:** a lista da Sem Movimentação é muito grande e fazia o painel principal não carregar. Aqui ela tem processo,
+fila de downloads e banco próprios: se ela demorar, o principal não sente nada.
+
+| | Painel principal | Sem Movimentação |
+|---|---|---|
+| Pasta | C:\\dashmaster | **C:\\dashmaster-sem-movimentacao** |
+| Neste computador | http://localhost:3000 | **http://localhost:4100** |
+| Link do Tailscale | https://NOME.xxxx.ts.net | **https://NOME.xxxx.ts.net/sem-movimentacao** |
+
+## Dias anteriores
+- **Cada dia fica salvo** neste painel (a última foto do dia). Escolha a data ou um período no topo.
+- **Na primeira vez que abre**, ele traz sozinho do painel principal (C:\\dashmaster) os dias da Sem Movimentação que já estavam
+  salvos lá. A janela preta mostra "Dias trazidos do painel principal: N". Nada é apagado nem mudado no principal.
+- **Histórico do JMS:** em "Fonte de dados", escolha **Histórico** e as datas: o painel consulta o JMS e guarda esses dias.
+
+## AuthToken do JMS
+Vem sozinho do painel principal (na primeira vez e sempre que ele for trocado lá, em até 10 minutos). Se quiser, cole um
+aqui em **http://localhost:4100/config**: ele vale até o principal trocar o dele.
+
+## Instalar (uma vez)
+1. Extraia este ZIP em **C:\\** (fica a pasta C:\\dashmaster-sem-movimentacao). Não extraia por cima do C:\\dashmaster.
+2. Abra C:\\dashmaster-sem-movimentacao\\node e dê dois cliques em **iniciar.bat**. Deixe a janela preta aberta.
+3. Abra **http://localhost:4100**. Os dias do principal já aparecem; a foto de agora vem no próximo horário (a cada 2 h) ou no
+   botão **Atualizar**.
+4. Para abrir sozinho com o Windows: dois cliques em **iniciar-com-windows.bat** (cria o atalho "JT DashMaster Sem Movimentacao").
+5. **Link do Tailscale:** dois cliques em **link-publico.bat**. O link fica no mesmo endereço do principal, com /sem-movimentacao
+   no fim: https://NOME-DO-COMPUTADOR.xxxx.ts.net/sem-movimentacao. Coloque esse link em \`"linkPublico"\` no config.json e, se
+   quiser, uma \`"senha"\` (separada da do principal).
+
+Para tirar só este link do ar: \`"C:\\Program Files\\Tailscale\\tailscale.exe" funnel --https=443 --set-path=/sem-movimentacao off\`
+
+## Se o principal estiver em outra pasta
+No config.json deste painel (C:\\dashmaster-sem-movimentacao\\node\\config.json): \`"bancoPrincipal": "D:\\\\pasta\\\\node\\\\dados\\\\dashmaster.db"\`
+e reinicie. Para trazer os dias de novo, apague a propriedade IMPORTADO_DO_PRINCIPAL em Configurações → Propriedades.
+
+## Ajustes (Configurações → Propriedades)
+| Propriedade | Para que serve |
+|---|---|
+| SEM_MOVIMENTACAO_HORAS | de quantas em quantas horas a foto é tirada (padrão 2) |
+`};
 const PACOTE_RE = /^const PACOTE_PAINEIS_ = \{[^\n]*\};$/m;
 // V4.15.2 (pedido): a versão Node.js com os painéis do principal (sem Recebimento e Expedição). V4.21: e sem a Criação de Lotes.
 // V4.35 (pedido "adicionar o dash de eficiência no dash principal"): + a Eficiência SP GRU (painel separado; mais = vai junto).
@@ -333,9 +390,13 @@ Este pacote é o **painel principal**. Ele mostra:
 - Envio Errado e Triagem Errada;
 - Falta de Bipagem no Recebimento e na Expedição;
 - Expedição SC → SC e SC → DC;
-- Avaria, Extravio (V4.37) e Sem Movimentação;
+- Avaria e Extravio (V4.37);
 - Eficiência SP GRU (V4.35; V4.36: a da matriz, das planilhas do Feishu);
 - Resultados.
+
+**V4.40: a Sem Movimentação saiu do principal** (pedido: a lista dela é muito grande e o painel não carregava). Ela tem pacote
+próprio: \`JT_DASHMASTER_..._SEM_MOVIMENTACAO_NODE.zip\` (Node.js, porta 4100, link /sem-movimentacao). No Apps Script, quem quiser
+continuar vendo coloca a Propriedade do script \`REATIVAR_PAINEIS\` = \`no_move\`.
 
 **V4.35: o Deslacre (linha secundária e linha troncal) saiu do código** (pedido). Os dias já baixados dele ficam guardados, mas não
 são mais consultados nem mostrados.
@@ -671,8 +732,10 @@ if (require.main === module) {
   console.log('node (pa shein): ' + np.zip + ' (' + np.files.length + ' arquivos)');
   const ne = buildNode(out, {variant: EFICIENCIA_NODE});
   console.log('node (eficiencia): ' + ne.zip + ' (' + ne.files.length + ' arquivos)');
+  const nm = buildNode(out, {variant: SEM_MOV_NODE});
+  console.log('node (sem movimentacao): ' + nm.zip + ' (' + nm.files.length + ' arquivos)');
   const w = buildNetlify(out);
   console.log('netlify: ' + w.zip + ' (' + w.files.length + ' arquivos)');
 }
 
-module.exports = {build, buildNode, buildNetlify, netlifyPage, PACKAGES, LOTS_NODE, SORTER_NODE, PA_SHEIN_NODE, EFICIENCIA_NODE, MAIN_OUT};
+module.exports = {build, buildNode, buildNetlify, netlifyPage, PACKAGES, LOTS_NODE, SORTER_NODE, PA_SHEIN_NODE, EFICIENCIA_NODE, SEM_MOV_NODE, MAIN_OUT};

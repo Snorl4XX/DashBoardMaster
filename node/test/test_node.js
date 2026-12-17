@@ -127,7 +127,8 @@ function firstDiff(a, b, p) {
 (async function main() {
   const t0 = Date.now();
   // ---------- 1. Referência: simulação do Apps Script (a mesma dos 450+ testes de tests/test_backend.js) ----------
-  const ref = createContext({props: Object.assign({}, baseProps), jms: fakeJms(mkDays()), quiet: true});
+  // V4.40: a Sem Movimentação é painel separado — o servidor (código do repositório, sem pacote) não a tem; a referência também não.
+  const ref = createContext({props: Object.assign({}, baseProps), jms: fakeJms(mkDays()), quiet: true, semSemMovimentacao: true});
   ref.startFullHistory();
   let guard = 0;
   do { ref.processSyncQueue({budgetMs: 600000}); guard++; } while (guard < 8 && ref.pendingJobs_().length);

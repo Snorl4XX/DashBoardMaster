@@ -2037,7 +2037,27 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   // campo do valor dos gráficos de valores vai sempre para o navegador.
   {
     const us = ctx.getUpdateStamp(0), uf = ctx.clientFields_(ctx.getIndicatorConfig_('loss'));
-    check(us.version === vm.runInContext('APP_CONFIG.VERSION', ctx) && /^4\.38\./.test(us.version) && uf.indexOf('amount') >= 0, 'Versão na conferência de atualização; valor do Extravio no navegador', {v: us.version, uf});
+    check(us.version === vm.runInContext('APP_CONFIG.VERSION', ctx) && /^4\.\d+\.\d+$/.test(us.version) && uf.indexOf('amount') >= 0, 'Versão na conferência de atualização; valor do Extravio no navegador', {v: us.version, uf});
+  }
+  // V4.40 (Envio Errado: "não está puxando todos os dados do JMS"): a mesma remessa enviada errado duas vezes no dia são DOIS
+  // registros (como na lista do JMS e no cartão); o mesmo registro vindo duas vezes (páginas sobrepostas) continua um só.
+  {
+    const cw = ctx.getIndicatorConfig_('wrong_send');
+    const acc = ctx.dayAccumulatorFor_('wrong_send');
+    const base = {date: '2026-12-16', shipment: 'TSTW0001', login: 'L1', lot: 'S1', correctDest: 'DC A', segmentFull: 'GRU,1-1,1'};
+    acc.addRows([Object.assign({}, base, {eventTime: '2026-12-16 08:00:00', destination: 'DC X'}),
+      Object.assign({}, base, {eventTime: '2026-12-16 08:00:00', destination: 'DC X'}),
+      Object.assign({}, base, {eventTime: '2026-12-16 09:30:00', destination: 'DC Y', lot: 'S2'}),
+      Object.assign({}, base, {shipment: 'TSTW0002', eventTime: '2026-12-16 10:00:00', destination: 'DC X'})]);
+    const ds = acc.build(), dec = C.decodeDataset(JSON.parse(JSON.stringify(ds)));
+    const outro = ctx.dayAccumulatorFor_('missing_dispatch');
+    outro.addRows([{date: '2026-12-16', shipment: 'TSTM1', eventTime: '2026-12-16 08:00:00'}, {date: '2026-12-16', shipment: 'TSTM1', eventTime: '2026-12-16 09:00:00'}]);
+    const leg = ctx.dedupeDetailRows_([Object.assign({}, base, {eventTime: 'a', destination: 'X'}), Object.assign({}, base, {eventTime: 'b', destination: 'Y'})], true);
+    check(cw.eventRows === true && ds.n === 3 && dec.length === 3 && C.distinctCount(dec) === 3 && C.distinctCount(dec.slice()) === 3 &&
+      dec.filter(r => r.shipment === 'TSTW0001').map(r => r.destination).sort().join() === 'DC X,DC Y' &&
+      ctx.clientFields_(cw).indexOf('regNo') >= 0 && outro.build().n === 1 && leg.length === 2 && leg[1].regNo === '2',
+      'Envio Errado: a mesma remessa enviada errado 2 vezes no dia = 2 linhas (tabela e gráficos = cartão); registro repetido = 1',
+      {n: ds.n, dec: dec.length, dist: C.distinctCount(dec), leg: leg.length});
   }
   // V4.37.3: linha Total da captura = as 4 linhas somadas (sem Qtd pedidos em trânsito na captura: "—", não zero).
   const capTot = C.histPeriodTotal([{date: '2026-10-06', types: c06.raw.types}], '2026-10-06', '2026-10-06');
@@ -2462,9 +2482,10 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const pP = ctxOf('principal'), pL = ctxOf('lotes');
   // V4.21 (pedido): a Criação de Lotes sai do principal e tem pacote próprio. V4.26: sem o pacote dos fluxos.
   // V4.35 (pedido "adicionar o dash de eficiência no dash principal"): + a Eficiência SP GRU (painel separado; PACOTE_PAINEIS_.mais).
-  check(res.map(r => r.id).join() === 'principal,lotes' && keysOf(pP).length === full.length && keysOf(pP).every(k => k !== 'lot_flow') &&
+  // V4.40 (pedido): a Sem Movimentação também sai do principal (pacote próprio).
+  check(res.map(r => r.id).join() === 'principal,lotes' && keysOf(pP).length === full.length - 1 && keysOf(pP).every(k => k !== 'lot_flow' && k !== 'no_move') &&
     keysOf(pP).indexOf('efficiency') >= 0 && pP.getAppBootstrap().app.panel === '' && pP.getPublicCatalog_().some(c => c.key === 'efficiency' && c.efficiency),
-    'pacote principal: tudo menos a Criação de Lotes, com a Eficiência SP GRU (V4.35), sem precisar de propriedade', keysOf(pP));
+    'pacote principal: tudo menos a Criação de Lotes e a Sem Movimentação (V4.40), com a Eficiência SP GRU (V4.35), sem precisar de propriedade', keysOf(pP));
   check(keysOf(ctxOf('principal', {PAINEIS_FORA: 'efficiency'})).indexOf('efficiency') < 0 && full.indexOf('efficiency') < 0,
     'V4.35: a Eficiência no principal sai com PAINEIS_FORA = efficiency; no repositório (sem pacote) continua separada');
   check(/^## Arquivos/m.test(fsM.readFileSync(pathM.join(res[0].dir, 'LEIA_ESTE_PAINEL.md'), 'utf8')) &&
@@ -2505,9 +2526,12 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
   const keysOf = c => vmM.runInContext('Object.keys(INDICATORS)', c);
   const ctxNode = props => createContext({root, props: Object.assign({}, baseProps, props || {}), jms: fakeJms({}), quiet: true});
   const full = keysOf(createContext({props: baseProps, jms: fakeJms({}), quiet: true}));
-  check(keysOf(ctxNode()).length === full.length && keysOf(ctxNode()).every(k => k !== 'lot_flow') && keysOf(ctxNode()).indexOf('efficiency') >= 0,
-    'pacote Node.js: sem a Criação de Lotes (V4.21) e com a Eficiência SP GRU (V4.35), sem precisar de propriedade', keysOf(ctxNode()));
-  check(keysOf(ctxNode({PAINEIS_FORA: 'nenhum'})).length === full.length + 1, 'pacote Node.js: PAINEIS_FORA = nenhum traz todos de volta (com a Eficiência)');
+  check(keysOf(ctxNode()).length === full.length - 1 && keysOf(ctxNode()).every(k => k !== 'lot_flow' && k !== 'no_move') && keysOf(ctxNode()).indexOf('efficiency') >= 0,
+    'pacote Node.js: sem a Criação de Lotes (V4.21) e sem a Sem Movimentação (V4.40), com a Eficiência SP GRU (V4.35), sem precisar de propriedade', keysOf(ctxNode()));
+  // V4.40: a Sem Movimentação é separada: PAINEIS_FORA não a traz; REATIVAR_PAINEIS = no_move traz.
+  check(keysOf(ctxNode({PAINEIS_FORA: 'nenhum'})).length === full.length && keysOf(ctxNode({PAINEIS_FORA: 'nenhum'})).indexOf('no_move') < 0 &&
+    keysOf(ctxNode({REATIVAR_PAINEIS: 'lot_flow,no_move'})).indexOf('no_move') >= 0,
+    'pacote Node.js: PAINEIS_FORA = nenhum traz todos de volta (com a Eficiência); a Sem Movimentação só com REATIVAR_PAINEIS');
   const noLine = t => t.replace(/^const PACOTE_PAINEIS_ = .*$/m, '');
   const cfgRepo = fsM.readFileSync(pathM.join(__dirname, '..', 'Config.gs'), 'utf8'), cfgNode = fsM.readFileSync(pathM.join(root, 'Config.gs'), 'utf8');
   check(noLine(cfgNode) === noLine(cfgRepo) && /^const PACOTE_PAINEIS_ = \{so: '', fora: 'lot_flow', nome: '', mais: 'efficiency'\};$/m.test(cfgNode),
@@ -2686,6 +2710,89 @@ check(nUp === 4 && nUp2 === 0 && mapUp.main === 'MAIN' && mapUp.sub === 'SUB' &&
     usadas.concat([PA_SHEIN_NODE.padrao.porta]).indexOf(EFICIENCIA_NODE.padrao.porta) < 0 && keysOf(ctxNode()).indexOf('efficiency') >= 0 && full.indexOf('efficiency') < 0,
     'pacote Node.js da Eficiência: só o painel dela, porta 4000 livre, link /eficiencia na 443, planilhas do Feishu em Configurações; V4.35: também no principal',
     {keys: keysOf(ctxEf), porta: confE.porta, caminho: confE.caminho});
+  // V4.40 (pedido): Sem Movimentação separada — pasta dashmaster-sem-movimentacao, porta 4100, link /sem-movimentacao na 443, e na
+  // 1ª vez traz do banco do principal os dias já salvos e o AuthToken.
+  const {SEM_MOV_NODE} = require('../tools/gerar_paineis');
+  const zipM = fsM.readFileSync(buildNode(out, {variant: SEM_MOV_NODE}).zip), dirM = pathM.join(out, 'extraido-sem-mov');
+  for (let i = 0; zipM.readUInt32LE(i) === 0x04034b50;) {
+    const size = zipM.readUInt32LE(i + 18), nameLen = zipM.readUInt16LE(i + 26), start = i + 30 + nameLen + zipM.readUInt16LE(i + 28);
+    const file = pathM.join(dirM, zipM.slice(i + 30, i + 30 + nameLen).toString('utf8'));
+    fsM.mkdirSync(pathM.dirname(file), {recursive: true});
+    fsM.writeFileSync(file, zlibM.inflateRawSync(zipM.slice(start, start + size)));
+    i = start + size;
+  }
+  const rootM = pathM.join(dirM, 'dashmaster-sem-movimentacao');
+  const ctxM = createContext({root: rootM, props: {}, jms: fakeJms({}), quiet: true});
+  const cfgModM = require(pathM.join(rootM, 'node', 'lib', 'config.js'));
+  process.env.DASHMASTER_CONFIG = pathM.join(out, 'config-sem-mov.json');
+  const confM = cfgModM.loadConfig();
+  if (prevEnvP === undefined) delete process.env.DASHMASTER_CONFIG; else process.env.DASHMASTER_CONFIG = prevEnvP;
+  const batWM = fsM.readFileSync(pathM.join(rootM, 'node', 'iniciar-com-windows.bat'), 'utf8');
+  const principalReal = keysOf(createContext({root, props: {}, jms: fakeJms({}), quiet: true}));
+  check(keysOf(ctxM).join() === 'no_move' && ctxM.getAppBootstrap().app.panel === 'Sem Movimentação' && confM.porta === 4100 && confM.portaLink === 443 &&
+    confM.caminho === '/sem-movimentacao' && confM.importarDoPrincipal === 'no_move' && /JT DashMaster Sem Movimentacao\.lnk/.test(batWM) &&
+    fsM.existsSync(pathM.join(rootM, 'LEIA_SEM_MOVIMENTACAO.md')) && fsM.existsSync(pathM.join(rootM, 'node', 'lib', 'importar.js')) &&
+    !fsM.existsSync(pathM.join(rootM, 'node', 'config.json')) &&
+    usadas.concat([PA_SHEIN_NODE.padrao.porta, EFICIENCIA_NODE.padrao.porta]).indexOf(SEM_MOV_NODE.padrao.porta) < 0 &&
+    principalReal.indexOf('no_move') < 0 && principalReal.indexOf('wrong_send') >= 0 && vmM.runInContext('Object.keys(HISTORY_INDICATORS_).join()', ctxM) === 'no_move_hist' &&
+    vmM.runInContext('Object.keys(HISTORY_INDICATORS_).length', createContext({root, props: {}, jms: fakeJms({}), quiet: true})) === 0,
+    'pacote Node.js da Sem Movimentação: só ela (e o Histórico), porta 4100 livre, link /sem-movimentacao; o principal sem ela',
+    {keys: keysOf(ctxM), porta: confM.porta, caminho: confM.caminho, principal: principalReal});
+
+  // Os dias do principal vêm para o painel novo (uma vez), com as listas; o token vem e acompanha a troca no principal.
+  {
+    const {openDb} = require('../node/lib/db');
+    const imp = require(pathM.join(rootM, 'node', 'lib', 'importar.js'));
+    const base = pathM.join(out, 'dois-paineis');
+    const mainDir = pathM.join(base, 'dashmaster', 'node', 'dados'), semDir = pathM.join(base, 'dashmaster-sem-movimentacao', 'node', 'dados');
+    fsM.mkdirSync(pathM.join(mainDir, 'arquivos'), {recursive: true});
+    fsM.mkdirSync(semDir, {recursive: true});
+    const mdb = openDb(pathM.join(mainDir, 'dashmaster.db'));
+    mdb.prepare('INSERT INTO spreadsheets (id, name, tz, created) VALUES (?, ?, ?, ?)').run('db', 'Banco', 'America/Sao_Paulo', 1);
+    const aba = (name, head, rows) => {
+      const id = mdb.prepare('INSERT INTO sheets (ss, name, pos) VALUES (?, ?, ?)').run('db', name, 1).lastInsertRowid;
+      [head].concat(rows).forEach((v, i) => mdb.prepare('INSERT INTO rows (sheet, r, v) VALUES (?, ?, ?)').run(id, i + 1, JSON.stringify(v)));
+    };
+    aba('RATES', ['indicator', 'date', 'rate'], [['wrong_send', '2026-12-10', 1], ['no_move', {$d: Date.UTC(2026, 11, 10, 3)}, 2], ['no_move', '2026-12-11', 3],
+      ['no_move:Sem movimentação', '2026-12-11', 4], ['no_move_hist', '2026-12-09', 5]]);
+    aba('DAY_FILES', ['indicator', 'date', 'fileId'], [['no_move', '2026-12-11', 'arqSemMov1'], ['wrong_send', '2026-12-11', 'arqEnvio1']]);
+    aba('DAY_STATUS', ['indicator', 'date', 'summaryStatus'], [['no_move', '2026-12-11', 'COMPLETE'], ['sc_sc', '2026-12-11', 'COMPLETE']]);
+    ['arqSemMov1', 'arqEnvio1'].forEach(f => {
+      fsM.writeFileSync(pathM.join(mainDir, 'arquivos', f), 'conteudo-' + f);
+      mdb.prepare('INSERT INTO files (id, name, folder, type, size, created) VALUES (?, ?, ?, ?, ?, ?)').run(f, f + '.json.gz', 'pasta1', 'application/gzip', 10, 1);
+    });
+    mdb.prepare('INSERT INTO folders (id, name, created) VALUES (?, ?, ?)').run('pasta1', 'Arquivos', 1);
+    mdb.prepare('INSERT INTO props (k, v) VALUES (?, ?)').run('JMS_AUTHTOKEN', 'TOKEN_FICTICIO_PRINCIPAL_1');
+    mdb.prepare('INSERT INTO props (k, v) VALUES (?, ?)').run('JMS_AUTH_MODE', 'AUTHTOKEN');
+    const sdb = openDb(pathM.join(semDir, 'dashmaster.db'));
+    const cfgImp = {importarDoPrincipal: 'no_move', bancoPrincipal: '', dataDir: semDir, filesDir: pathM.join(semDir, 'arquivos')};
+    const logs = [];
+    const lg = (n, t) => logs.push(n + ' ' + t);
+    const r1 = imp.importDays(cfgImp, sdb, lg), r2 = imp.importDays(cfgImp, sdb, lg);
+    const linhas = name => {
+      const sh = sdb.prepare('SELECT id FROM sheets WHERE ss = ? AND name = ?').get('db', name);
+      return sh ? sdb.prepare('SELECT v FROM rows WHERE sheet = ? ORDER BY r').all(sh.id).map(x => JSON.parse(x.v)) : [];
+    };
+    const rates = linhas('RATES');
+    const t1 = imp.syncToken(cfgImp, sdb, lg);
+    const tok = () => (sdb.prepare('SELECT v FROM props WHERE k = ?').get('JMS_AUTHTOKEN') || {}).v;
+    const tokA = tok();
+    sdb.prepare('UPDATE props SET v = ? WHERE k = ?').run('TOKEN_FICTICIO_COLADO_AQUI', 'JMS_AUTHTOKEN');
+    const t2 = imp.syncToken(cfgImp, sdb, lg), tokB = tok();
+    mdb.prepare('UPDATE props SET v = ? WHERE k = ?').run('TOKEN_FICTICIO_PRINCIPAL_2', 'JMS_AUTHTOKEN');
+    const t3 = imp.syncToken(cfgImp, sdb, lg), tokC = tok();
+    check(r1.dias === 3 && r1.arquivos === 1 && r2.pulado === 'já importado' && rates.length === 5 && rates[0][0] === 'indicator' &&
+      rates.slice(1).every(r => /^no_move/.test(r[0])) && linhas('DAY_FILES').length === 2 && linhas('DAY_STATUS').length === 2 &&
+      fsM.readFileSync(pathM.join(semDir, 'arquivos', 'arqSemMov1'), 'utf8') === 'conteudo-arqSemMov1' && !fsM.existsSync(pathM.join(semDir, 'arquivos', 'arqEnvio1')) &&
+      sdb.prepare('SELECT COUNT(*) AS n FROM files').get().n === 1 && sdb.prepare('SELECT COUNT(*) AS n FROM folders').get().n === 1 &&
+      mdb.prepare('SELECT COUNT(*) AS n FROM rows').get().n === 12,
+      'Sem Movimentação separada: os dias dela (e só os dela) vêm do banco do principal uma vez, com as listas; o principal não muda',
+      {r1, r2, rates: rates.length});
+    check(t1 === 'copiado' && tokA === 'TOKEN_FICTICIO_PRINCIPAL_1' && t2 === 'igual' && tokB === 'TOKEN_FICTICIO_COLADO_AQUI' &&
+      t3 === 'copiado' && tokC === 'TOKEN_FICTICIO_PRINCIPAL_2' && logs.every(l => !/TOKEN_FICTICIO/.test(l)),
+      'AuthToken: vem do principal na 1ª vez; o colado aqui vale até o principal trocar o dele; nunca aparece no registro', {t1, t2, t3, logs});
+    mdb.close(); sdb.close();
+  }
   fsM.rmSync(out, {recursive: true, force: true});
 }
 

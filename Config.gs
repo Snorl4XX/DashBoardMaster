@@ -7,7 +7,7 @@
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'J&T Express · Painel de Indicadores',
   APP_NAME_ZH: 'J&T Express · 指标看板',
-  VERSION: '4.39.0',
+  VERSION: '4.40.0',
   TZ: 'America/Sao_Paulo',
   RED: '#E60012',
   DARK: '#1F2430',
@@ -725,6 +725,10 @@ const ALL_INDICATORS_ = Object.freeze({
     // V4.38.1 (pedido): na meta com a taxa ATÉ 1% (1,00% está na meta); acima de 1%, fora — pela taxa como aparece (2 casas).
     goal: {value: 1.00, direction: 'max', strict: false, roundTo: 2},
     apiProfile: 'wrong_send', detailMatchesErrors: true,
+    // V4.40 (pedido "não está puxando todos os dados do JMS"): a lista do JMS tem um registro por ENVIO ERRADO, e a mesma remessa
+    // pode ser enviada errado mais de uma vez no dia (outra saca, outro destino). O painel juntava as linhas por remessa e a
+    // tabela/gráficos ficavam com menos que o cartão. Agora cada registro é uma linha (eventRows), como na lista do JMS.
+    eventRows: true,
     summary: {
       endpoint: 'https://gw.jtjms-br.com/businessindicator/bigdataReport/detail/center_wrong_send_total',
       rateKeys: ['errorRate'], errorKeys: ['errorCount'], totalKeys: ['totalCount']
@@ -1508,7 +1512,10 @@ const ALL_INDICATORS_ = Object.freeze({
    * movimentação" de cada tipo (queryType 2), da nossa base como Unidade responsável.
    */
   no_move: {
-    key: 'no_move', order: 11, routeKey: 'NOMOVE',
+    // V4.40 (pedido "tirar o sem movimentação do dash principal, ele não carrega pela quantidade de remessas"): painel SEPARADO
+    // (separate) — só no pacote dele (dashmaster-sem-movimentacao, porta 4100, link /sem-movimentacao), com banco, fila e
+    // processo próprios. O principal não consulta, não baixa e não mostra mais a Sem Movimentação (nem o Histórico).
+    key: 'no_move', order: 11, routeKey: 'NOMOVE', separate: true,
     name: {pt: 'Sem Movimentação', zh: '断更'},
     subtitle: {pt: 'Pedidos sem movimentação (Monitoramento de movimentação em tempo real)', zh: '断更件（实时动态监控）'},
     // Sem meta. "Taxa" guardada = Taxa de sem mov 14+ dias, a mesma conta da coluna do JMS (dayRate14 = day14 ÷ total).
@@ -1966,7 +1973,9 @@ function activeIndicators_(all) {
 }
 /**
  * V4.3 — pacote instalado. O gerador (tools/gerar_paineis.js) troca a linha abaixo em cada pacote:
- *   painel principal  → {so: '', fora: 'lot_flow', nome: '', mais: 'efficiency'}  (V4.35: + Eficiência SP GRU)
+ *   painel principal  → {so: '', fora: 'lot_flow', nome: '', mais: 'efficiency'}  (V4.35: + Eficiência SP GRU; V4.40: sem a
+ *                        Sem Movimentação, que é separate)
+ *   Sem Movimentação  → {so: 'no_move', fora: '', nome: 'Sem Movimentação'}  (V4.40)
  *   painel de Lotes   → {so: 'lot_flow', fora: '', nome: 'Criação de Lotes'}
  * No repositório (e em quem instalou um único painel com tudo): vazio = todos os painéis.
  * As Propriedades do script PAINEIS / PAINEIS_FORA / NOME_PAINEL, quando preenchidas, valem mais que o pacote.
@@ -2069,6 +2078,8 @@ const DERIVED_CLIENT_FIELDS_ = {dock: 1, dockDest: 1, orderKind: 1, segmentBase:
 function clientFields_(cfg) {
   const set = {};
   usedFields_(cfg).forEach(k => { if (!DERIVED_CLIENT_FIELDS_[k] && !(cfg.dayOf && cfg.dayOf[k])) set[k] = 1; });
+  // V4.40: painel com um registro por linha (Envio Errado): regNo separa os registros da mesma remessa no mesmo dia.
+  if (cfg.eventRows) set.regNo = 1;
   // V4.9: a data calculada (dayOf) sai do horário de origem, que vai no conjunto de dados.
   Object.keys(cfg.dayOf || {}).forEach(k => { set[cfg.dayOf[k]] = 1; });
   if (cfg.docks) {

@@ -966,6 +966,8 @@ function JTCoreFactory_() {
   // V4.27: 2 meses = ~700 mil remessas — a mesma lista é contada várias vezes ao montar a tela (cartões, selos, tabela). A conta
   // fica guardada por lista (mesmo array e mesmo tamanho) e usa Set (o objeto comum ficava lento com centenas de milhares de chaves).
   var DISTINCT_MEMO = typeof WeakMap === 'function' ? new WeakMap() : null;
+  /** Identidade da linha: data + remessa (V4.40: + regNo, o 2º, 3º… registro da mesma remessa no dia no Envio Errado). */
+  function rowId(r) { return r.date + '|' + r.shipment + (r.regNo ? '|' + r.regNo : ''); }
   function distinctCount(rows) {
     var list = rows || [], memo = DISTINCT_MEMO && rows ? DISTINCT_MEMO.get(rows) : null;
     if (memo && memo.len === list.length) return memo.n;
@@ -975,10 +977,10 @@ function JTCoreFactory_() {
       for (i = 0; i < list.length; i++) n += weight(list[i]);
     } else if (typeof Set === 'function') {
       var seen = new Set();
-      for (i = 0; i < list.length; i++) { r = list[i]; id = r.date + '|' + r.shipment; if (!seen.has(id)) { seen.add(id); n += weight(r); } }
+      for (i = 0; i < list.length; i++) { r = list[i]; id = rowId(r); if (!seen.has(id)) { seen.add(id); n += weight(r); } }
     } else {
       var obj = {};
-      for (i = 0; i < list.length; i++) { r = list[i]; id = r.date + '|' + r.shipment; if (!obj[id]) { obj[id] = 1; n += weight(r); } }
+      for (i = 0; i < list.length; i++) { r = list[i]; id = rowId(r); if (!obj[id]) { obj[id] = 1; n += weight(r); } }
     }
     if (DISTINCT_MEMO && rows) DISTINCT_MEMO.set(rows, {len: list.length, n: n});
     return n;
@@ -1412,7 +1414,9 @@ function JTCoreFactory_() {
     var out = [], fields = ds.fields, nf = fields.length, dicts = [], cols = [], f;
     for (f = 0; f < nf; f++) { dicts.push(ds.dict[fields[f]]); cols.push(ds.cols[fields[f]]); }
     var cD = ds.cols.date, cS = ds.cols.shipment, nS = ds.dict.shipment ? ds.dict.shipment.length : 0;
-    var byIndex = !!(cD && cS && nS && ds.dict.date);
+    // V4.40 (Envio Errado, eventRows): um registro do JMS por linha — o 2º, 3º… da mesma remessa no dia têm regNo (a chave inclui regNo).
+    var hasEv = !!(ds.cols.regNo && ds.dict.regNo && ds.dict.regNo.length > 1);
+    var byIndex = !!(cD && cS && nS && ds.dict.date) && !hasEv;
     var oneDay = byIndex && ds.dict.date.length === 1 && typeof Uint8Array === 'function';
     var seenDay = oneDay ? new Uint8Array(nS) : null, seen = !oneDay && typeof Set === 'function' ? new Set() : null, seenObj = {};
     for (var i = 0; i < ds.n; i++) {
@@ -1421,7 +1425,7 @@ function JTCoreFactory_() {
       var r = {};
       for (f = 0; f < nf; f++) r[fields[f]] = dicts[f][cols[f][i]];
       if (!byIndex) {
-        var id = r.date + '|' + r.shipment;
+        var id = rowId(r);
         if (seen) { if (seen.has(id)) continue; seen.add(id); } else { if (seenObj[id]) continue; seenObj[id] = 1; }
       } else if (!seen && !oneDay) {
         var id2 = cD[i] + '|' + cS[i];

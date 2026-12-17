@@ -45,7 +45,12 @@ const DEFAULTS = {
   // V4.22: pacote sem JMS (Produção do Sorter): a tela Configurações mostra o sorter no lugar do AuthToken.
   semJms: false,
   // V4.33: pacote da Eficiência do SP GRU: a tela Configurações também pede a base do Feishu (App ID, App Secret e link).
-  feishuBase: false
+  feishuBase: false,
+  // V4.40: painel separado do principal (ex.: "no_move" no pacote da Sem Movimentação): traz do banco do principal os dias já
+  // salvos (uma vez) e o AuthToken do JMS. Vazio = desligado.
+  importarDoPrincipal: '',
+  // Banco do painel principal (dashmaster.db). Vazio = a pasta dashmaster ao lado desta (C:\dashmaster\node\dados\dashmaster.db).
+  bancoPrincipal: ''
 };
 /**
  * V4.21: padrões do pacote (node/padrao.json, vem no ZIP). Ex.: o painel de Lotes separado usa a porta 3400 e o link na

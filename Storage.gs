@@ -801,7 +801,7 @@ function dayPayload_(indicator, parts) {
   }
   const rows = [];
   parts.forEach(x => fileRows_(x).forEach(r => rows.push(rederiveRow_(indicator, r))));
-  return {rows: dedupeDetailRows_(rows)};
+  return {rows: dedupeDetailRows_(rows, !!(indicatorCfg_(indicator) && indicatorCfg_(indicator).eventRows))};
 }
 /** Linhas do período (relatórios e testes). Mesmo retorno da V3: {rows, loadedDates, ...}. */
 function getArchivedRange_(indicator, from, to, opts) {
@@ -1400,6 +1400,28 @@ function migrateToV4243_() {
  * fila desses painéis (e de qualquer painel que não existe mais no código) são encerradas uma vez, com o motivo. Os dados antigos
  * deles ficam no banco, sem uso.
  */
+/**
+ * V4.40 (Envio Errado: "não está puxando todos os dados do JMS"): os dias baixados antes guardavam uma linha por remessa (o 2º
+ * envio errado da mesma remessa no dia sumia). Uma vez: os dias dos últimos 120 com a lista gravada no formato antigo são baixados
+ * de novo — só a lista (poucas páginas por dia), do mais novo para o mais antigo. Painéis com eventRows no Config.gs.
+ */
+function migrateToV440_() {
+  if (getProp_('MIGRATION_V440', '')) return 0;
+  const to = isoToday_(), from = addDaysIso_(to, -120);
+  let n = 0;
+  Object.keys(INDICATORS).filter(k => INDICATORS[k].eventRows).forEach(k => {
+    const map = dayFilesMap_(k, from, to);
+    // Só os dias gravados no formato antigo (sem o campo regNo): os já baixados pela V4.40 ficam como estão.
+    const days = Object.keys(map).sort().reverse().filter(d => {
+      try { const x = loadDetailFile_(map[d].fileId); return !isDayDataset_(x) || (x.fields || []).indexOf('regNo') < 0; }
+      catch (e) { return true; }
+    });
+    if (days.length) n += enqueueJobs_(days.map(d => ['DETAIL_INIT', k, d, 1]), {reset: true});
+  });
+  setProp_('MIGRATION_V440', new Date().toISOString());
+  if (n) logSync_('INFO', 'wrong_send', '', 'V4.40: ' + n + ' dia(s) do Envio Errado baixados de novo (um registro do JMS por linha).');
+  return n;
+}
 /**
  * V4.38.4: dias com a lista bloqueada pelo limite de segurança antigo ("Detalhe bloqueado: retorno maior que o resumo" / "acima do
  * limite de segurança") voltam para a fila na hora — sem esperar as 12 h do erro — para baixar com o limite novo. Uma vez.
@@ -2006,7 +2028,7 @@ function processSyncQueue(opts) {
   // V4.4.1: Propriedades do script só com as configurações (o editor do Apps Script não edita mais de 50).
   try { organizePropsCore_(false); } catch (e) { logSync_('WARN', '', '', 'Propriedades não organizadas: ' + String(e && e.message || e).slice(0, 300)); }
   // Antes da checagem de fila ociosa: senão o histórico de um indicador novo esperava até a sincronização horária.
-  try { migrateToV3112_(); migrateToV3114_(); migrateToV313_(); migrateGroupedLayout_(); migrateToV3191_(); migrateToV3201_(); migrateToV325_(); migrateToV327_(); migrateToV335_(); migrateToV41_(); migrateToV44_(); migrateToV46_(); migrateToV48_(); migrateToV412_(); migrateToV4121_(); migrateToV4122_(); migrateToV4243_(); migrateToV425_(); migrateToV4254_(); migrateToV426_(); migrateToV4384_(); queueNewIndicatorsHistory_(); }
+  try { migrateToV3112_(); migrateToV3114_(); migrateToV313_(); migrateGroupedLayout_(); migrateToV3191_(); migrateToV3201_(); migrateToV325_(); migrateToV327_(); migrateToV335_(); migrateToV41_(); migrateToV44_(); migrateToV46_(); migrateToV48_(); migrateToV412_(); migrateToV4121_(); migrateToV4122_(); migrateToV4243_(); migrateToV425_(); migrateToV4254_(); migrateToV426_(); migrateToV4384_(); migrateToV440_(); queueNewIndicatorsHistory_(); }
   catch (e) { logSync_('WARN', '', '', 'Histórico de indicador novo não enfileirado: ' + String(e && e.message || e).slice(0, 300)); }
   // V4.6: modo diário (padrão) — só a AGENDA põe tarefas na fila (6h e 8h; Sem Movimentação a cada 2 h; Lotes a cada 3 h).
   // Fora dos horários, nada é consultado sozinho (o botão Atualizar do painel continua valendo).

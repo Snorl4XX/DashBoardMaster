@@ -176,7 +176,13 @@ function createContext(opts) {
   // V4.22: Sorter.gs só existe nos pacotes Node.js (os do Apps Script rodam sem ele).
   const code = files.filter(f => (f !== 'Sorter' && f !== 'Eficiencia') || fs.existsSync(path.join(root, f + '.gs')))
     .map(f => fs.readFileSync(path.join(root, f + '.gs'), 'utf8')).join('\n;\n');
-  vm.runInContext(code, context, {filename: 'projeto.gs'});
+  // V4.40: a Sem Movimentação virou painel separado (separate). Os testes do repositório (sem opts.root) continuam com ela
+  // ligada, como era o painel com todos — a não ser com opts.semSemMovimentacao (o principal de verdade). Os pacotes
+  // montados (opts.root) ficam como foram gerados.
+  const repo = !opts.root && !opts.semSemMovimentacao;
+  const codeRun = repo ? code.replace(/^const PACOTE_PAINEIS_ = \{so: '', fora: '', nome: ''\};$/m, "const PACOTE_PAINEIS_ = {so: '', fora: '', nome: '', mais: 'no_move'};") : code;
+  if (repo && codeRun === code) throw new Error('mocks.js: linha PACOTE_PAINEIS_ do Config.gs mudou (atualize o teste).');
+  vm.runInContext(codeRun, context, {filename: 'projeto.gs'});
   context.__state = state;
   return context;
 }

@@ -1,8 +1,36 @@
-# J&T DASHMASTER V4.25.7 — Painel de Indicadores (Google Apps Script ou Node.js)
+# J&T DASHMASTER V4.40.0 — Painel de Indicadores (Google Apps Script ou Node.js)
 
 Painel web no padrão J&T (branco e vermelho), bilíngue **PT-BR ⇄ 中文**, publicado como Web App do Google Apps Script — um link para toda a equipe.
 
 *Feito por Caike Oliveira.*
+
+## V4.40.0 — Envio Errado com todos os registros do JMS e Sem Movimentação em painel separado
+
+Pedido: "Ele não está carregando os dados de envio errado, não está puxando todos os dados do JMS" (o cartão bate com o JMS, mas a
+tabela e os gráficos mostram menos) e "tira o código do sem movimentação do dash principal e coloca em um link separado — ele não
+carrega por conta da quantidade de remessas; salva dos dias anteriores os dados puxados pelo JMS".
+
+**Envio Errado**
+- **Causa:** a lista do JMS tem um registro por **envio errado**, e a mesma remessa pode ser enviada errado mais de uma vez no dia
+  (outra saca, outro destino, outro horário). O painel juntava as linhas da mesma remessa e ficava só com a primeira: o cartão
+  (número do JMS) mostrava, por exemplo, 1.250 e a tabela/gráficos 1.180.
+- **Agora:** cada registro do JMS é uma linha, como na lista do JMS. A tabela, os gráficos, as docas, os logins e a janela de
+  remessas somam o mesmo que o cartão. Registro repetido de verdade (o mesmo vindo em duas páginas) continua contando uma vez.
+- **Dias já baixados:** ao abrir a versão nova, os dias dos últimos 120 do Envio Errado gravados no formato antigo entram na fila
+  **uma vez** para baixar de novo (só a lista, poucas páginas por dia). Em alguns minutos os números ficam completos.
+
+**Sem Movimentação fora do principal**
+- O painel principal **não consulta, não baixa e não mostra** mais a Sem Movimentação (nem o Histórico dela). Ele fica mais leve
+  e volta a carregar normal.
+- Ela ganhou **pacote próprio**: `JT_DASHMASTER_V4_40_SEM_MOVIMENTACAO_NODE.zip` (pasta **C:\dashmaster-sem-movimentacao**, porta
+  **4100**, link **https://NOME.xxxx.ts.net/sem-movimentacao**), com processo, fila e banco próprios — se ela demorar, o principal
+  não sente nada. A tela é a mesma de antes (cartões, gráficos, filtros, tabela, Tempo real / Histórico).
+- **Dias anteriores:** na primeira vez que abre, o painel novo **traz sozinho do principal** (C:\dashmaster) os dias da Sem
+  Movimentação que já estavam salvos lá (com as listas). Daí em diante, cada dia fica salvo nele. O principal não é alterado.
+- **AuthToken:** vem sozinho do principal (na primeira vez e sempre que for trocado lá, em até 10 minutos).
+- Passo a passo: `LEIA_SEM_MOVIMENTACAO.md` dentro do ZIP.
+- **Apps Script:** quem usa o painel pelo Google e quiser continuar vendo a Sem Movimentação lá: Propriedade do script
+  `REATIVAR_PAINEIS` = `no_move`.
 
 ## V4.39.0 — Triagem Errada: tabelas por rota de carregamento
 

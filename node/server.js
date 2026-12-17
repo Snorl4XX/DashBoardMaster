@@ -38,6 +38,7 @@ const {GasRuntime} = require('./lib/gas');
 const {Pool} = require('./lib/pool');
 const {Auth, isLocal, viaTunnel} = require('./lib/auth');
 const pages = require('./lib/pages');
+const importar = require('./lib/importar');
 const {safeId} = require('./lib/drive');
 const SERVER_VERSION = require('./package.json').version;
 
@@ -54,6 +55,16 @@ try {
   stopOnError('Não consegui iniciar: ' + (e && e.stack || e), log);
 }
 const props = main.props();
+// V4.40: painel que saiu do principal (Sem Movimentação): traz do banco do principal, no mesmo computador, os dias já salvos
+// (uma vez) e o AuthToken do JMS (na 1ª vez e sempre que for trocado lá). config.json / padrao.json: "importarDoPrincipal".
+if (cfg.importarDoPrincipal) {
+  try {
+    const r = importar.importDays(cfg, main.db, log);
+    if (r.pulado && !/já importado|desligado/.test(r.pulado)) log('info', 'Dias do painel principal: ' + r.pulado + '.');
+  } catch (e) { log('aviso', 'Não consegui trazer os dias do painel principal: ' + String(e && e.message || e).slice(0, 200)); }
+  importar.syncToken(cfg, main.db, log);
+  setInterval(() => importar.syncToken(cfg, main.db, log), 10 * 60000).unref();
+}
 const web = new Pool(cfg, cfg.trabalhadores, 'painel', main.db, log);
 const jobs = new Pool(cfg, 1, 'fila', main.db, log);
 const auth = new Auth(cfg);
